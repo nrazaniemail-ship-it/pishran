@@ -323,7 +323,12 @@ assert.ok(advancedPanel.includes('...cppCpsTraceLedger.completeIncrementalByCost
   'Cost centres containing only unverified items must remain visible in the traceability report')
 assert.ok(advancedPanel.includes('categoryRows.length===0||categoryRows.some(row=>row.sourceStatus!==\'verified\')'),
   'A category with missing or unverified evidence must display as unknown, never as zero')
-assert.ok(advancedPanel.includes('annualVariableCost:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales'))
+assert.ok(advancedPanel.includes('annualVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales'))
+assert.ok(advancedPanel.includes('periodVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales'))
+assert.ok(advancedPanel.includes('annualFixedCost:props.comfarCashFlowFixedCostByPeriod?.length===periods.length?props.comfarCashFlowFixedCostByPeriod:result.years.map(row=>row.fixedCashCost)'))
+assert.ok(advancedPanel.includes('annualFlowsArePeriodTotals:props.comfarCashFlowOpexByPeriod?.length===periods.length&&props.comfarCashFlowFixedCostByPeriod?.length===periods.length'))
+assert.ok(!advancedPanel.includes('periodCostOfGoodsSold:props.comfarCashFlowCostOfSalesByPeriod'),
+  'Cash-flow OPEX must remain production cost; COGS is derived after inventory movement, not overridden by OPEX plus marketing.')
 assert.ok(financialForms.includes('Centre allocation basis'))
 assert.ok(financialForms.includes('Cost-centre driver'))
 assert.ok(financialForms.includes('Cost centre ID'))
