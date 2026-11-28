@@ -18,6 +18,7 @@ export type ComfarSourceInputData = {
   preproduction: { period: string; net: number; capitalizedInterest: number }[]
   operatingCostYear: number
   operatingCostSchedule?: { period:string; rows:{ name:string; amount:number }[] }[]
+  cashFlowOperatingCostSchedule?: { period:string; amount:number; sourceReference:string }[]
   variableCostSharePercentByPeriod?: { period:string; percent:number }[]
   salesUnitPrice?: number
   salesPriceSource?: string
@@ -216,6 +217,18 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     ],
     operatingCostYear: 1405,
     operatingCostSchedule: coldRollingOperatingCostSchedule,
+    // Cash-flow statement operating-cost totals (pp. 49, 58–61) are a separate source basis
+    // from the detailed factory-cost rows on pp. 24–27; both are retained without netting.
+    cashFlowOperatingCostSchedule: [
+      { period: '1403', amount: 53459511.66, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹' },
+      { period: '1404', amount: 59832541.28, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹' },
+      { period: '1405', amount: 66205570.90, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹ و ۵۸' },
+      ...Array.from({ length: 12 }, (_, index) => ({
+        period: String(1406 + index),
+        amount: 66205570.90,
+        sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحات ۵۸ تا ۶۱',
+      })),
+    ],
     variableCostSharePercent: 95.60,
     foreignFixedInvestmentSharePercent: 48.28,
     capacityUtilization: [81.11, 90.14, 100.14, 100],
@@ -461,4 +474,40 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     ],
     missingSourceDetails: ['موازنه فیزیکی DRI هات‌لینک به فولاد مذاب و ترکیب شارژ', 'مصرف ویژه برق، گاز، اکسیژن، آب و فروآلیاژها', 'تخصیص داخلی DRI تولیدی در فولادسازی در برابر Extra DRI مازاد قابل فروش', 'عمر مفید و روش استهلاک تفکیکی تجهیزات احیا و فولادسازی', 'نرخ قراردادی وام‌ها و کارمزدها؛ جدول مبالغ و بازپرداخت‌ها از گزارش استخراج شده است'],
   },
+}
+
+export type ComfarProjectEngineSchedules = {
+  depreciationByPeriod?: number[]
+  equityContributionsByPeriod?: number[]
+  taxAmountOverridesByPeriod?: number[]
+  cashFlowOpexByPeriod?: number[]
+  cashFlowCostOfSalesByPeriod?: number[]
+}
+
+/** Align report-extracted COMFAR schedules to the exact project-period sequence used by the engine. */
+export function buildComfarProjectEngineSchedules(
+  projectId: string,
+  startYear: number,
+  periodCount: number,
+): ComfarProjectEngineSchedules | null {
+  const source = COMFAR_PROJECT_INPUTS[projectId]
+  if (!source || !Number.isInteger(startYear) || !Number.isInteger(periodCount) || periodCount < 1) return null
+  const years = Array.from({ length: periodCount }, (_, index) => startYear + index)
+  const byYear = <T extends { period: string }>(rows: T[] | undefined) =>
+    new Map((rows ?? []).map(row => [Number(row.period), row]))
+  const depreciation = byYear(source.depreciationSchedule)
+  const equity = byYear(source.equityContributionSchedule)
+  const tax = byYear(source.taxAmountSchedule)
+  const cashFlowOpex = byYear(source.cashFlowOperatingCostSchedule)
+  const marketingCost = source.operatingCostRows.find(row => row.name.includes('بازاریابی'))?.amount ?? 0
+  return {
+    ...(depreciation.size ? { depreciationByPeriod: years.map(year => depreciation.get(year)?.totalDepreciation ?? 0) } : {}),
+    ...(equity.size ? { equityContributionsByPeriod: years.map(year => equity.get(year)?.amount ?? 0) } : {}),
+    ...(tax.size ? { taxAmountOverridesByPeriod: years.map(year => tax.get(year)?.amount ?? 0) } : {}),
+    ...(cashFlowOpex.size ? {
+      cashFlowOpexByPeriod: years.map(year => cashFlowOpex.get(year)?.amount ?? 0),
+      cashFlowCostOfSalesByPeriod: years.map(year => cashFlowOpex.has(year)
+        ? (cashFlowOpex.get(year)?.amount ?? 0) + marketingCost : 0),
+    } : {}),
+  }
 }
