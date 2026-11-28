@@ -104,6 +104,8 @@ type Props = {
   comfarDepreciationSchedule?: number[]
   comfarCashFlowOpexByPeriod?: number[]
   comfarCashFlowFixedCostByPeriod?: number[]
+  /** COMFAR's aggregate net-working-capital schedule already includes total inventory. */
+  comfarAggregateWorkingCapitalIncludesInventory?: boolean
   comfarAssetSales?: ComfarAssetSaleInput[]
   comfarDepreciationWarnings?: string[]
   useFixedInvestmentRegister?: boolean
@@ -548,7 +550,7 @@ export default function AdvancedFinancePanel(props: Props) {
     const bindFinishedGoods=(financeInput:PeriodicProjectFinanceInput):PeriodicProjectFinanceInput|null=>{
       let boundInput=financeInput
       if(productOperatingSchedule?.valid){
-        const hasExplicitFinishedGoods=props.workingCapitalDrafts?.some(item=>item.category==='finished-goods')??false
+        const hasExplicitFinishedGoods=(props.workingCapitalDrafts?.some(item=>item.category==='finished-goods')??false)||props.comfarAggregateWorkingCapitalIncludesInventory===true
         const estimatedFinishedGoodsByPeriod=!props.workingCapitalDrafts?.length
           ?workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.finishedGoods)
           :[]
