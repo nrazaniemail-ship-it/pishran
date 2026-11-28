@@ -482,6 +482,7 @@ export type ComfarProjectEngineSchedules = {
   taxAmountOverridesByPeriod?: number[]
   cashFlowOpexByPeriod?: number[]
   cashFlowCostOfSalesByPeriod?: number[]
+  cashFlowFixedCostByPeriod?: number[]
 }
 
 /** Align report-extracted COMFAR schedules to the exact project-period sequence used by the engine. */
@@ -506,6 +507,7 @@ export function buildComfarProjectEngineSchedules(
     ...(tax.size ? { taxAmountOverridesByPeriod: years.map(year => tax.get(year)?.amount ?? 0) } : {}),
     ...(cashFlowOpex.size ? {
       cashFlowOpexByPeriod: years.map(year => cashFlowOpex.get(year)?.amount ?? 0),
+      cashFlowFixedCostByPeriod: years.map(year => cashFlowOpex.has(year) ? marketingCost : 0),
       cashFlowCostOfSalesByPeriod: years.map(year => cashFlowOpex.has(year)
         ? (cashFlowOpex.get(year)?.amount ?? 0) + marketingCost : 0),
     } : {}),
