@@ -18,6 +18,7 @@ export type ComfarSourceInputData = {
   preproduction: { period: string; net: number; capitalizedInterest: number }[]
   operatingCostYear: number
   operatingCostSchedule?: { period:string; rows:{ name:string; amount:number }[] }[]
+  cashFlowOperatingCostSchedule?: { period:string; amount:number; sourceReference:string }[]
   variableCostSharePercentByPeriod?: { period:string; percent:number }[]
   salesUnitPrice?: number
   salesPriceSource?: string
@@ -216,6 +217,18 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     ],
     operatingCostYear: 1405,
     operatingCostSchedule: coldRollingOperatingCostSchedule,
+    // Cash-flow statement operating-cost totals (pp. 49, 58–61) are a separate source basis
+    // from the detailed factory-cost rows on pp. 24–27; both are retained without netting.
+    cashFlowOperatingCostSchedule: [
+      { period: '1403', amount: 53459511.66, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹' },
+      { period: '1404', amount: 59832541.28, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹' },
+      { period: '1405', amount: 66205570.90, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹ و ۵۸' },
+      ...Array.from({ length: 12 }, (_, index) => ({
+        period: String(1406 + index),
+        amount: 66205570.90,
+        sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحات ۵۸ تا ۶۱',
+      })),
+    ],
     variableCostSharePercent: 95.60,
     foreignFixedInvestmentSharePercent: 48.28,
     capacityUtilization: [81.11, 90.14, 100.14, 100],
@@ -251,6 +264,49 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
       { period: '1403', loanDisbursement: 0, principalRepayment: 1327878.79, interestExpense: 1366423.77, capitalizedInterest: 0, closingDebt: 4022121.21 },
       { period: '1404', loanDisbursement: 0, principalRepayment: 1740578.22, interestExpense: 953724.34, capitalizedInterest: 0, closingDebt: 2281542.99 },
       { period: '1405', loanDisbursement: 0, principalRepayment: 2281542.99, interestExpense: 412759.57, capitalizedInterest: 0, closingDebt: 0 },
+    ],
+    // Aggregate depreciation is transcribed from the COMFAR product-cost schedule (pp. 24–27).
+    // It is an annual source total, not an asset-by-asset useful-life register.
+    depreciationSchedule: [
+      { period: '1403', totalDepreciation: 1195263.55 },
+      { period: '1404', totalDepreciation: 1195263.55 },
+      { period: '1405', totalDepreciation: 1195263.55 },
+      { period: '1406', totalDepreciation: 1194168.55 },
+      { period: '1407', totalDepreciation: 1176286.05 },
+      { period: '1408', totalDepreciation: 1160046.05 },
+      { period: '1409', totalDepreciation: 1160046.05 },
+      { period: '1410', totalDepreciation: 1160046.05 },
+      { period: '1411', totalDepreciation: 1160046.05 },
+      { period: '1412', totalDepreciation: 240604.35 },
+      { period: '1413', totalDepreciation: 210364.35 },
+      { period: '1414', totalDepreciation: 210364.35 },
+      { period: '1415', totalDepreciation: 180312.30 },
+      { period: '1416', totalDepreciation: 0 },
+      { period: '1417', totalDepreciation: 0 },
+    ],
+    // Reported cash tax amounts are used as documented overrides; no uniform 25% rate is inferred.
+    taxAmountSchedule: [
+      { period: '1403', amount: 354990.05, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹' },
+      { period: '1404', amount: 451973.54, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۴۹' },
+      { period: '1405', amount: 555370.30, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحات ۴۹ و ۵۸' },
+      { period: '1406', amount: 576063.03, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۵۸' },
+      { period: '1407', amount: 576957.15, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۵۸' },
+      { period: '1408', amount: 2888845.76, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۵۸' },
+      { period: '1409', amount: 2888845.76, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۵۹' },
+      { period: '1410', amount: 2888845.76, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۵۹' },
+      { period: '1411', amount: 2888845.76, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۵۹' },
+      { period: '1412', amount: 3118706.19, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۵۹' },
+      { period: '1413', amount: 3126266.19, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۶۰' },
+      { period: '1414', amount: 3126266.19, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۶۰' },
+      { period: '1415', amount: 3133779.20, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۶۰' },
+      { period: '1416', amount: 3178857.27, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۶۰' },
+      { period: '1417', amount: 3178857.27, sourceReference: 'COMFAR III Expert، جریان نقدی مالی، صفحه ۶۱' },
+    ],
+    // The first amount represents 7/1401–12/1401; the following amounts are annual.
+    equityContributionSchedule: [
+      { period: '1401', amount: 6660810.70 },
+      { period: '1402', amount: 3029561.30 },
+      { period: '1403', amount: 2393498.00 },
     ],
     missingSourceDetails: ['مقادیر و مشخصات کلاف گرم ورودی و ضریب تبدیل به کلاف سرد', 'مصرف ویژه اسید، روغن نورد، آب و برق', 'عمر مفید و روش استهلاک تفکیکی دارایی‌ها', 'نرخ قراردادی و جزئیات وثایق و کارمزد تسهیلات'],
   },
@@ -418,4 +474,42 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     ],
     missingSourceDetails: ['موازنه فیزیکی DRI هات‌لینک به فولاد مذاب و ترکیب شارژ', 'مصرف ویژه برق، گاز، اکسیژن، آب و فروآلیاژها', 'تخصیص داخلی DRI تولیدی در فولادسازی در برابر Extra DRI مازاد قابل فروش', 'عمر مفید و روش استهلاک تفکیکی تجهیزات احیا و فولادسازی', 'نرخ قراردادی وام‌ها و کارمزدها؛ جدول مبالغ و بازپرداخت‌ها از گزارش استخراج شده است'],
   },
+}
+
+export type ComfarProjectEngineSchedules = {
+  depreciationByPeriod?: number[]
+  equityContributionsByPeriod?: number[]
+  taxAmountOverridesByPeriod?: number[]
+  cashFlowOpexByPeriod?: number[]
+  cashFlowCostOfSalesByPeriod?: number[]
+  cashFlowFixedCostByPeriod?: number[]
+}
+
+/** Align report-extracted COMFAR schedules to the exact project-period sequence used by the engine. */
+export function buildComfarProjectEngineSchedules(
+  projectId: string,
+  startYear: number,
+  periodCount: number,
+): ComfarProjectEngineSchedules | null {
+  const source = COMFAR_PROJECT_INPUTS[projectId]
+  if (!source || !Number.isInteger(startYear) || !Number.isInteger(periodCount) || periodCount < 1) return null
+  const years = Array.from({ length: periodCount }, (_, index) => startYear + index)
+  const byYear = <T extends { period: string }>(rows: T[] | undefined) =>
+    new Map((rows ?? []).map(row => [Number(row.period), row]))
+  const depreciation = byYear(source.depreciationSchedule)
+  const equity = byYear(source.equityContributionSchedule)
+  const tax = byYear(source.taxAmountSchedule)
+  const cashFlowOpex = byYear(source.cashFlowOperatingCostSchedule)
+  const marketingCost = source.operatingCostRows.find(row => row.name.includes('بازاریابی'))?.amount ?? 0
+  return {
+    ...(depreciation.size ? { depreciationByPeriod: years.map(year => depreciation.get(year)?.totalDepreciation ?? 0) } : {}),
+    ...(equity.size ? { equityContributionsByPeriod: years.map(year => equity.get(year)?.amount ?? 0) } : {}),
+    ...(tax.size ? { taxAmountOverridesByPeriod: years.map(year => tax.get(year)?.amount ?? 0) } : {}),
+    ...(cashFlowOpex.size ? {
+      cashFlowOpexByPeriod: years.map(year => cashFlowOpex.get(year)?.amount ?? 0),
+      cashFlowFixedCostByPeriod: years.map(year => cashFlowOpex.has(year) ? marketingCost : 0),
+      cashFlowCostOfSalesByPeriod: years.map(year => cashFlowOpex.has(year)
+        ? (cashFlowOpex.get(year)?.amount ?? 0) + marketingCost : 0),
+    } : {}),
+  }
 }

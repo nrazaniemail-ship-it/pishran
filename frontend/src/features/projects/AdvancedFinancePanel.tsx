@@ -102,6 +102,10 @@ type Props = {
   depreciationAssets?: Asset[]
   comfarDepreciationAssets?: ComfarDepreciationAssetInput[]
   comfarDepreciationSchedule?: number[]
+  comfarCashFlowOpexByPeriod?: number[]
+  comfarCashFlowFixedCostByPeriod?: number[]
+  /** COMFAR's aggregate net-working-capital schedule already includes total inventory. */
+  comfarAggregateWorkingCapitalIncludesInventory?: boolean
   comfarAssetSales?: ComfarAssetSaleInput[]
   comfarDepreciationWarnings?: string[]
   useFixedInvestmentRegister?: boolean
@@ -518,10 +522,10 @@ export default function AdvancedFinancePanel(props: Props) {
       if(mismatch)periodicWorkingCapitalByPeriod=Array(periods.length).fill(Number.NaN)
     }
     const periodicInput:PeriodicProjectFinanceInput={
-      periods,fiscalYearStartMonth:fiscalMonth,constructionPeriodCount:periods.filter(period=>fiscalYearIndexForPeriod(period,periods,fiscalMonth)<construction).length,dayCountBasis:props.dayCountBasis,cashFlowTiming:props.cashFlowTiming,
+      periods,fiscalYearStartMonth:fiscalMonth,annualFlowsArePeriodTotals:props.comfarCashFlowOpexByPeriod?.length===periods.length&&props.comfarCashFlowFixedCostByPeriod?.length===periods.length,constructionPeriodCount:periods.filter(period=>fiscalYearIndexForPeriod(period,periods,fiscalMonth)<construction).length,dayCountBasis:props.dayCountBasis,cashFlowTiming:props.cashFlowTiming,
       minimumDscr:state.minimumDscr,periodOtherIncomeByPeriod:props.periodOtherIncomeByPeriod,periodOtherIncomeSourceReference:props.periodOtherIncomeSourceReference,
-      annualRevenue:productOperatingSchedule?.valid?productOperatingSchedule.annualRevenue:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.revenue),periodRevenue:productOperatingSchedule?.valid?productOperatingSchedule.periodRevenue:undefined,periodSubsidyIncome:productOperatingSchedule?.valid?productOperatingSchedule.periodSubsidyIncome:undefined,annualVariableCost:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.variableCashCost),periodVariableCost:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales:undefined,
-      annualFixedCost:result.years.map(row=>row.fixedCashCost),periodAbnormalWasteExpense:productOperatingSchedule?.valid?productOperatingSchedule.periodAbnormalWasteExpense:undefined,annualDepreciation:depreciationValues,
+      annualRevenue:productOperatingSchedule?.valid?productOperatingSchedule.annualRevenue:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.revenue),periodRevenue:productOperatingSchedule?.valid?productOperatingSchedule.periodRevenue:undefined,periodSubsidyIncome:productOperatingSchedule?.valid?productOperatingSchedule.periodSubsidyIncome:undefined,annualVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.variableCashCost),periodVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales:undefined,
+      annualFixedCost:props.comfarCashFlowFixedCostByPeriod?.length===periods.length?props.comfarCashFlowFixedCostByPeriod:result.years.map(row=>row.fixedCashCost),periodAbnormalWasteExpense:productOperatingSchedule?.valid?productOperatingSchedule.periodAbnormalWasteExpense:undefined,annualDepreciation:depreciationValues,
       annualFixedInvestment:fixedInvestmentSchedule,annualPreOperatingCost:activePreOperatingSchedule,
       annualMaintenanceCapex:maintenanceCapexSchedule,annualTaxRates:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.annualTaxRates:Array(years).fill(Number.NaN)):taxRates,annualEquityContributions:equityContributions,
       annualEquityWorkingCapitalContributions:equityWorkingCapitalContributions,
@@ -546,7 +550,7 @@ export default function AdvancedFinancePanel(props: Props) {
     const bindFinishedGoods=(financeInput:PeriodicProjectFinanceInput):PeriodicProjectFinanceInput|null=>{
       let boundInput=financeInput
       if(productOperatingSchedule?.valid){
-        const hasExplicitFinishedGoods=props.workingCapitalDrafts?.some(item=>item.category==='finished-goods')??false
+        const hasExplicitFinishedGoods=(props.workingCapitalDrafts?.some(item=>item.category==='finished-goods')??false)||props.comfarAggregateWorkingCapitalIncludesInventory===true
         const estimatedFinishedGoodsByPeriod=!props.workingCapitalDrafts?.length
           ?workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.finishedGoods)
           :[]
@@ -588,7 +592,7 @@ export default function AdvancedFinancePanel(props: Props) {
       return {result:calculateIntegratedPeriodicFinance(invalidInput),input:invalidInput}
     }
     return {result:calculateIntegratedPeriodicFinance(withFinishedGoods),input:withFinishedGoods}
-  },[JSON.stringify(input),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),productOperatingSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
+  },[JSON.stringify(input),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),JSON.stringify(props.comfarCashFlowOpexByPeriod??[]),JSON.stringify(props.comfarCashFlowFixedCostByPeriod??[]),productOperatingSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
   const periodicFinanceResult=periodicFinanceBundle?.result??null
   const periodicFinanceInput=periodicFinanceBundle?.input??null
   const periodicTaxSourceReference=[...new Set((periodicFinanceResult?.rows??[]).map(row=>row.taxAmountSourceReference).filter((value):value is string=>!!value))].join(' | ')

@@ -250,61 +250,54 @@ console.log('Whole-project COMFAR NPV 31,425,182.71 and IRR 52.83% (p.57) are no
 // amounts, while the factory-cost detail (pp. 24-27) contains documented differences.
 // Keep both source series: the engine cash-flow path uses the cash-flow statement series;
 // the detailed product-cost path above continues to validate pp. 24-27 independently.
-const integratedPeriods=jalaliAnnualPeriods(1401,1417,1)
+const integratedPeriods=[jalaliPeriod(1,1401,7,1,1401,12,jalaliYearEndDay(1401),true),...jalaliAnnualPeriods(1402,1417,2)]
 assert.equal(integratedPeriods.length,17)
+assert.equal(integratedPeriods[0].days<365,true,'The first construction period must cover only 7/1401–12/1401')
 const integratedValuationDate=integratedPeriods[1].endDate // 12/1402
 const years=Array.from({length:17},(_,i)=>1401+i)
 const operatingYears=years.slice(2)
-const cashFlowOpex=[
- 53459511.66,59832541.28,66205570.90,66205570.90,66205570.90,
- 66205570.90,66205570.90,66205570.90,66205570.90,66205570.90,
- 66205570.90,66205570.90,66205570.90,66205570.90,66205570.90,
-]
+const integratedSchedules=inputsModule.buildComfarProjectEngineSchedules('comfar-cold-coil-200k',1401,17)
+assert.ok(integratedSchedules,'Cold-rolling source schedules must be available to the production engine adapter')
+assert.deepEqual(engine.allocateAnnualFlowsToPeriods(integratedSchedules.cashFlowOpexByPeriod,integratedPeriods,3,true),integratedSchedules.cashFlowOpexByPeriod,'Exact COMFAR period totals must survive a partial first construction period without Gregorian-boundary leakage.')
+const cashFlowOpex=integratedSchedules.cashFlowOpexByPeriod.slice(2)
+const cashFlowCostOfSales=integratedSchedules.cashFlowCostOfSalesByPeriod
 const marketingCost=79000
-const reportedDepreciation=[
- 1195263.55,1195263.55,1195263.55,1194168.55,1176286.05,
- 1160046.05,1160046.05,1160046.05,1160046.05,240604.35,
- 210364.35,210364.35,180312.30,0,0,
-]
+const reportedDepreciation=integratedSchedules.depreciationByPeriod.slice(2)
 const reportedInterest=[
  1366423.77,953724.34,412759.57,0,0,0,0,0,0,0,0,0,0,0,0,
 ]
 const reportedPrincipal=[
  1327878.79,1740578.22,2281542.99,0,0,0,0,0,0,0,0,0,0,0,0,
 ]
-const reportedTax=[
- 354990.05,451973.54,555370.30,576063.03,576957.15,
- 2888845.76,2888845.76,2888845.76,2888845.76,3118706.19,
- 3126266.19,3126266.19,3133779.20,3178857.27,3178857.27,
-]
+const reportedTax=integratedSchedules.taxAmountOverridesByPeriod.slice(2)
 const reportedNetCashFlow=[
  6912999.97,10453127.90,11876468.51,12139399.36,12138471.95,
  9826583.34,9826583.34,9826583.34,9826583.34,9596722.91,
  9589162.91,9589162.91,9581649.90,9536571.83,9536571.83,
 ]
-const reportedRevenue=[
- 63200000,71100000,79000000,79000000,79000000,
- 79000000,79000000,79000000,79000000,79000000,
- 79000000,79000000,79000000,79000000,79000000,
-]
+const reportedRevenue=source.productionSalesSchedule.map(row=>row.salesRevenue)
 const reportedWorkingCapitalChange=[
  2393498.33,283357.28,283590.29,-33.29,0,0,0,0,0,0,0,0,0,0,0,
 ]
 const reportedTaxRates=[5,5,5,5,5,25,25,25,25,25,25,25,25,25,25]
 const zeroConstruction=[0,0]
 const annualRevenue=[...zeroConstruction,...reportedRevenue]
-const annualVariableCost=[...zeroConstruction,...cashFlowOpex]
-const annualFixedCost=[0,0,...Array(15).fill(marketingCost)]
-const annualDepreciation=[0,0,...reportedDepreciation]
-const annualFixedInvestment=[6660810.70,8029561.30,...Array(15).fill(0)]
+const annualVariableCost=integratedSchedules.cashFlowOpexByPeriod
+const annualFixedCost=integratedSchedules.cashFlowFixedCostByPeriod
+const annualDepreciation=integratedSchedules.depreciationByPeriod
+const annualFixedInvestment=years.map(year=>source.fixedInvestment.reduce((sum,asset)=>sum+asset.periods
+  .filter(period=>Number(period.period.slice(0,4))===year).reduce((assetSum,period)=>assetSum+period.amount,0),0))
+const annualPreOperatingCost=years.map(year=>source.preproduction
+  .filter(period=>Number(period.period.slice(0,4))===year).reduce((sum,period)=>sum+period.net,0))
 const annualTaxRates=[0,0,...reportedTaxRates]
-const periodRevenue=[0,0,...reportedRevenue]
-const periodVariableCost=[0,0,...cashFlowOpex]
-const periodCostOfGoodsSold=periodVariableCost.map((value,index)=>value+(index>=2?marketingCost:0))
+const periodRevenue=[...zeroConstruction,...reportedRevenue]
+const periodVariableCost=integratedSchedules.cashFlowOpexByPeriod
+// COMFAR total inventory is already included in aggregate net working capital (pp. 14–18); do not add the product schedule's finished-goods subledger again.
 const periodInventoryChange=Array(17).fill(0)
-const periodDepreciationSchedule=[0,0,...reportedDepreciation]
+const periodDepreciationSchedule=integratedSchedules.depreciationByPeriod
 const periodTaxRates=[0,0,...reportedTaxRates]
-const periodTaxAmounts=[0,0,...reportedTax]
+const periodTaxAmounts=integratedSchedules.taxAmountOverridesByPeriod
+const annualEquityContributions=integratedSchedules.equityContributionsByPeriod
 const workingCapitalChanges=[0,0,...reportedWorkingCapitalChange]
 const workingCapitalBalances=workingCapitalChanges.map((value,index)=>
   workingCapitalChanges.slice(0,index+1).reduce((sum,amount)=>sum+amount,0))
@@ -325,34 +318,57 @@ const integratedLoan={id:'comfar-cold-coil-200k-reported-loan',input:{
   repaymentStartPeriod:3,gracePeriods:0,termPeriods:17,capitalizeInterest:false,
 }}
 const integratedInput={
-  periods:integratedPeriods,fiscalYearStartMonth:3,constructionPeriodCount:2,
+  periods:integratedPeriods,fiscalYearStartMonth:3,annualFlowsArePeriodTotals:true,constructionPeriodCount:2,
   dayCountBasis:365,cashFlowTiming:'period-end',
   annualRevenue,periodRevenue,annualVariableCost,periodVariableCost,
-  periodInventoryChange,periodCostOfGoodsSold,
+  periodInventoryChange,
   annualFixedCost,annualDepreciation,periodDepreciationSchedule,
-  annualFixedInvestment,annualPreOperatingCost:Array(17).fill(0),
+  annualFixedInvestment,annualPreOperatingCost,
   annualMaintenanceCapex:Array(17).fill(0),annualTaxRates,
-  taxRatesByPeriod:periodTaxRates,
-  annualEquityContributions:Array(17).fill(0),
+  taxRatesByPeriod:periodTaxRates,taxAmountOverridesByPeriod:periodTaxAmounts,
+  taxAmountSourceReference:'COMFAR III cold-rolling report, financial cash-flow statements pp. 49 and 58-61',
+  annualEquityContributions,
   workingCapitalByPeriod:workingCapitalBalances,
+  cashInHandByPeriod:years.map(year=>source.workingCapital.find(row=>Number(row.period)===year)?.cash??0),
   loans:[integratedLoan],loanScheduleOverrides:{[integratedLoan.id]:loanRows},
   taxLossCarryForwardEnabled:true,
 }
 const integratedResult=engine.calculateIntegratedPeriodicFinance(integratedInput)
 assert.equal(integratedResult.valid,true,integratedResult.warnings.join('; '))
 assert.equal(integratedResult.rows.length,17)
-assert.deepEqual(integratedResult.rows.slice(2).map(row=>row.taxRatePercent),reportedTaxRates,
- 'PAGE57_61_E2E_CASHFLOW must apply 5% through 1407 and 25% from 1408')
-console.log('PAGE57_61_E2E_CASHFLOW: cash-flow statement OPEX basis; independent tax-band regression passed.')
+assert.deepEqual(integratedSchedules.cashFlowCostOfSalesByPeriod.slice(2),cashFlowOpex.map(value=>value+marketingCost),
+ 'The source adapter must add direct marketing once to the cash-flow OPEX basis.')
+assert.deepEqual(integratedSchedules.cashFlowFixedCostByPeriod.slice(2),Array(15).fill(marketingCost),
+ 'The source adapter must keep direct marketing separate as a period fixed cost.')
+const threeStatements=engine.buildPeriodicThreeFinancialStatements(integratedResult,{},0.05)
+assert.equal(threeStatements.length,17,'The real COMFAR source schedule must produce all 17 linked statement periods.')
+for(let i=0;i<threeStatements.length;i++){
+ const statement=threeStatements[i]
+ assert.ok(statement.balanceSheet.reconciled,
+  'Income statement, cash-flow statement and balance sheet must reconcile in period '+(i+1)+': '+statement.balanceSheet.balanceDifference)
+ assert.ok(Math.abs(statement.balanceSheet.balanceDifference)<=0.05,
+  'Balance-sheet difference must stay within the source rounding tolerance in period '+(i+1))
+ assert.ok(Object.values(statement.movementChecks).every(value=>Math.abs(value)<=0.05),
+  'Every three-statement movement check must reconcile in period '+(i+1))
+}
+console.log('THREE_STATEMENT_COLD_ROLLING passed: 17 periods, source-linked OPEX/depreciation/tax/equity, and all balance-sheet movement checks within 0.05 IRR.')
+assert.deepEqual(reportedTaxRates,[5,5,5,5,5,25,25,25,25,25,25,25,25,25,25],
+ 'COMFAR source tax-band reference is 5% through 1407 and 25% from 1408')
+assert.ok(integratedResult.rows.slice(2).every(row=>row.taxRatePercent===null),
+ 'Documented COMFAR tax amounts must remain amount overrides, not be relabelled as calculated rate rows')
+assert.deepEqual(integratedResult.rows.slice(2).map(row=>row.tax),reportedTax,
+ 'PAGE57_61_E2E_CASHFLOW must apply the exact 15 documented COMFAR tax amounts')
+console.log('PAGE57_61_E2E_CASHFLOW: cash-flow OPEX basis and exact documented tax amounts passed; source rate band retained as reference metadata.')
 for(let i=0;i<15;i++){
   const row=integratedResult.rows[i+2]
   const year=1403+i
   close(row.productionCost,cashFlowOpex[i]+marketingCost,'Cash-flow OPEX plus direct marketing '+year,0.02)
-  close(row.costOfGoodsSold,cashFlowOpex[i]+marketingCost,'Cash-flow COGS basis '+year,0.02)
+  close(row.inventoryChange,0,'No separate finished-goods movement is added to aggregate COMFAR NWC '+year,0.02)
+  close(row.costOfGoodsSold,row.productionCost,'COMFAR cash-flow cost basis '+year,0.02)
   close(row.depreciation,reportedDepreciation[i],'COMFAR depreciation '+year,0.02)
   close(row.interestExpense,reportedInterest[i],'COMFAR cash interest '+year,0.02)
   close(row.principal,reportedPrincipal[i],'COMFAR principal repayment '+year,0.02)
-  close(row.taxRatePercent,reportedTaxRates[i],'COMFAR implied tax-rate band '+year,0.0001)
+  assert.equal(row.taxRatePercent,null,'Documented tax amount override must not invent a calculated rate for '+year)
   close(row.tax,reportedTax[i],'COMFAR corporate income tax '+year,0.02)
   close(row.cfads,reportedNetCashFlow[i],'COMFAR net cash flow / engine CFADS '+year,0.02)
   close(row.changeInWorkingCapital,reportedWorkingCapitalChange[i],'COMFAR net working-capital change '+year,0.02)

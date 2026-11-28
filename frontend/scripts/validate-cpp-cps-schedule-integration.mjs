@@ -306,6 +306,16 @@ assert.deepEqual(wcWithAutomaticFg.inventoryAddedByPeriod,
   [p1.closingInventoryValue-120,p2.closingInventoryValue-80],
   'The inventory adjustment must be the net replacement of the estimated finished-goods allowance')
 
+const aggregateNwc=[2393498.33,2676855.61]
+const sourceAggregateBinding=integrationModule.bindFinishedGoodsInventoryToWorkingCapital(
+  aggregateNwc,schedule,true,[]
+)
+assert.equal(sourceAggregateBinding.valid,true,sourceAggregateBinding.issues.join('; '))
+assert.deepEqual(sourceAggregateBinding.closingWorkingCapitalByPeriod,aggregateNwc,
+  'When source net working capital already includes total inventory, finished goods remain a disclosure subledger and do not increase aggregate NWC.')
+assert.deepEqual(sourceAggregateBinding.inventoryAddedByPeriod,[0,0],
+  'Inventory already included in COMFAR aggregate NWC must not be added a second time.')
+
 // Guard the actual UI-to-engine wiring, not just the standalone calculation helpers.
 const advancedPanel = await readFile(new URL('../src/features/projects/AdvancedFinancePanel.tsx', import.meta.url), 'utf8')
 const financialForms = await readFile(new URL('../src/features/projects/ProjectModelFinancialFormsPanel.tsx', import.meta.url), 'utf8')
@@ -319,17 +329,24 @@ assert.ok(advancedPanel.includes('Driver and unit'))
 assert.ok(advancedPanel.includes('Complete total'))
 assert.ok(advancedPanel.includes('bindCppCpsTraceLedgerToProductSchedule'))
 assert.ok(advancedPanel.includes('bindFinishedGoodsInventoryToWorkingCapital'))
+assert.ok(advancedPanel.includes('props.comfarAggregateWorkingCapitalIncludesInventory===true'), 'Imported COMFAR aggregate working capital must suppress a second finished-goods addition.')
 assert.ok(advancedPanel.includes('...cppCpsTraceLedger.completeIncrementalByCostCentre'),
   'Cost centres containing only unverified items must remain visible in the traceability report')
 assert.ok(advancedPanel.includes('categoryRows.length===0||categoryRows.some(row=>row.sourceStatus!==\'verified\')'),
   'A category with missing or unverified evidence must display as unknown, never as zero')
-assert.ok(advancedPanel.includes('annualVariableCost:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales'))
+assert.ok(advancedPanel.includes('annualVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales'))
+assert.ok(advancedPanel.includes('periodVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales'))
+assert.ok(advancedPanel.includes('annualFixedCost:props.comfarCashFlowFixedCostByPeriod?.length===periods.length?props.comfarCashFlowFixedCostByPeriod:result.years.map(row=>row.fixedCashCost)'))
+assert.ok(advancedPanel.includes('annualFlowsArePeriodTotals:props.comfarCashFlowOpexByPeriod?.length===periods.length&&props.comfarCashFlowFixedCostByPeriod?.length===periods.length'))
+assert.ok(!advancedPanel.includes('periodCostOfGoodsSold:props.comfarCashFlowCostOfSalesByPeriod'),
+  'Cash-flow OPEX must remain production cost; COGS is derived after inventory movement, not overridden by OPEX plus marketing.')
 assert.ok(financialForms.includes('Centre allocation basis'))
 assert.ok(financialForms.includes('Cost-centre driver'))
 assert.ok(financialForms.includes('Cost centre ID'))
 assert.ok(financialForms.includes('Source reference'))
 assert.ok(financialForms.includes('baseCoveredAmounts'))
 assert.ok(wizard.includes('cppCpsTraceItems={m.financialForms.cppCpsTraceItems??[]}'))
+assert.ok(wizard.includes('comfarAggregateWorkingCapitalIncludesInventory={Boolean(projectComfarSourceInputs?.workingCapital?.length)}'))
 assert.ok(wizard.includes('wasteLedgerEntries:m.financialForms.wasteLedgerEntries??[]'))
 assert.ok(wizard.includes('productionTransfers:m.financialForms.productionTransfers??[]'))
 assert.ok(wizard.includes('inventoryReferenceBenchmarks:m.financialForms.inventoryReferenceBenchmarks??[]'))
