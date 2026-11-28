@@ -283,7 +283,7 @@ const reportedTaxRates=[5,5,5,5,5,25,25,25,25,25,25,25,25,25,25]
 const zeroConstruction=[0,0]
 const annualRevenue=[...zeroConstruction,...reportedRevenue]
 const annualVariableCost=integratedSchedules.cashFlowOpexByPeriod
-const annualFixedCost=[0,0,...Array(15).fill(marketingCost)]
+const annualFixedCost=integratedSchedules.cashFlowFixedCostByPeriod
 const annualDepreciation=integratedSchedules.depreciationByPeriod
 const annualFixedInvestment=years.map(year=>source.fixedInvestment.reduce((sum,asset)=>sum+asset.periods
   .filter(period=>Number(period.period.slice(0,4))===year).reduce((assetSum,period)=>assetSum+period.amount,0),0))
@@ -338,6 +338,8 @@ assert.equal(integratedResult.valid,true,integratedResult.warnings.join('; '))
 assert.equal(integratedResult.rows.length,17)
 assert.deepEqual(integratedSchedules.cashFlowCostOfSalesByPeriod.slice(2),cashFlowOpex.map(value=>value+marketingCost),
  'The source adapter must add direct marketing once to the cash-flow OPEX basis.')
+assert.deepEqual(integratedSchedules.cashFlowFixedCostByPeriod.slice(2),Array(15).fill(marketingCost),
+ 'The source adapter must keep direct marketing separate as a period fixed cost.')
 const threeStatements=engine.buildPeriodicThreeFinancialStatements(integratedResult,{},0.05)
 assert.equal(threeStatements.length,17,'The real COMFAR source schedule must produce all 17 linked statement periods.')
 for(let i=0;i<threeStatements.length;i++){
