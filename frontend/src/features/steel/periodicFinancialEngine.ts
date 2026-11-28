@@ -230,6 +230,7 @@ export function allocateAnnualFlowsToPeriods(
   annualAmounts: number[],
   periods: ProjectCalendarPeriod[],
   fiscalYearStartMonth: number,
+  preserveExactPeriodTotals = false,
 ): number[] {
   if (!annualAmounts.length || annualAmounts.some(value => !validFinite(value)) ||
       !periods.length || !Number.isInteger(fiscalYearStartMonth) ||
@@ -243,6 +244,11 @@ export function allocateAnnualFlowsToPeriods(
   for (let index = 1; index < periods.length; index++) {
     if ((starts[index] as Date).getTime() !== (ends[index - 1] as Date).getTime() + 86400000) return []
   }
+  // Some imported source reports provide exact cash flows for each modeled
+  // project period, including a partial first construction period. In that
+  // mode, preserve the supplied period totals instead of prorating them across
+  // Gregorian month boundaries.
+  if (preserveExactPeriodTotals) return annualAmounts.length === periods.length ? [...annualAmounts] : []
   // COMFAR annual periods can follow a non-Gregorian year boundary (e.g. Jalali
   // 1 Farvardin = 21 March). When each supplied period is already a complete
   // annual reporting bucket, preserve its one-to-one annual flow instead of
@@ -662,6 +668,8 @@ export type PeriodicProjectFinanceInput = {
   dayCountBasis: 360 | 365
   cashFlowTiming: PeriodCashFlowTiming
   annualRevenue: number[]
+  /** When true, annual arrays are already aligned to exact project periods (including partial construction periods). */
+  annualFlowsArePeriodTotals?: boolean
   /** Optional product-led revenue by exact project period; fiscal-year totals must reconcile to annualRevenue. */
   periodRevenue?: number[]
   /** Subsidy income included in product revenue but removed as a transfer in economic appraisal. */
@@ -1065,7 +1073,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     warnings.push('Period-specific tax-rate schedule must contain one rate from 0% to 100% for every project period.')
     return empty()
   }
-  const allocated = annualSeries.map(series => allocateAnnualFlowsToPeriods(series, periods, fiscalYearStartMonth))
+  const allocated = annualSeries.map(series => allocateAnnualFlowsToPeriods(series, periods, fiscalYearStartMonth, input.annualFlowsArePeriodTotals === true))
   if (allocated.some(series => series.length !== periods.length || series.some(value => !validFinite(value)))) {
     warnings.push('Annual model horizon does not cover every project fiscal period; annual flows cannot be allocated.')
     return empty()
