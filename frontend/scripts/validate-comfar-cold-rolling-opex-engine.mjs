@@ -258,6 +258,7 @@ const years=Array.from({length:17},(_,i)=>1401+i)
 const operatingYears=years.slice(2)
 const integratedSchedules=inputsModule.buildComfarProjectEngineSchedules('comfar-cold-coil-200k',1401,17)
 assert.ok(integratedSchedules,'Cold-rolling source schedules must be available to the production engine adapter')
+assert.deepEqual(engine.allocateAnnualFlowsToPeriods(integratedSchedules.cashFlowOpexByPeriod,integratedPeriods,3,true),integratedSchedules.cashFlowOpexByPeriod,'Exact COMFAR period totals must survive a partial first construction period without Gregorian-boundary leakage.')
 const cashFlowOpex=integratedSchedules.cashFlowOpexByPeriod.slice(2)
 const cashFlowCostOfSales=integratedSchedules.cashFlowCostOfSalesByPeriod
 const marketingCost=79000
@@ -317,7 +318,7 @@ const integratedLoan={id:'comfar-cold-coil-200k-reported-loan',input:{
   repaymentStartPeriod:3,gracePeriods:0,termPeriods:17,capitalizeInterest:false,
 }}
 const integratedInput={
-  periods:integratedPeriods,fiscalYearStartMonth:3,constructionPeriodCount:2,
+  periods:integratedPeriods,fiscalYearStartMonth:3,annualFlowsArePeriodTotals:true,constructionPeriodCount:2,
   dayCountBasis:365,cashFlowTiming:'period-end',
   annualRevenue,periodRevenue,annualVariableCost,periodVariableCost,
   periodInventoryChange,periodCostOfGoodsSold,
