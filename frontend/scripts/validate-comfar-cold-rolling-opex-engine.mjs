@@ -292,7 +292,7 @@ const annualPreOperatingCost=years.map(year=>source.preproduction
 const annualTaxRates=[0,0,...reportedTaxRates]
 const periodRevenue=[...zeroConstruction,...reportedRevenue]
 const periodVariableCost=integratedSchedules.cashFlowOpexByPeriod
-const periodInventoryChange=[0,0,...productSchedule.periodInventoryChange]
+const periodInventoryChange=[0,0,...productSchedule.rows.map(row=>row.closingInventoryValue-row.openingInventoryValue)]
 const periodDepreciationSchedule=integratedSchedules.depreciationByPeriod
 const periodTaxRates=[0,0,...reportedTaxRates]
 const periodTaxAmounts=integratedSchedules.taxAmountOverridesByPeriod
