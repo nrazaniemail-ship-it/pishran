@@ -350,9 +350,13 @@ for(let i=0;i<threeStatements.length;i++){
   'Every three-statement movement check must reconcile in period '+(i+1))
 }
 console.log('THREE_STATEMENT_COLD_ROLLING passed: 17 periods, source-linked OPEX/depreciation/tax/equity, and all balance-sheet movement checks within 0.05 IRR.')
-assert.deepEqual(integratedResult.rows.slice(2).map(row=>row.taxRatePercent),reportedTaxRates,
- 'PAGE57_61_E2E_CASHFLOW must apply 5% through 1407 and 25% from 1408')
-console.log('PAGE57_61_E2E_CASHFLOW: cash-flow statement OPEX basis; independent tax-band regression passed.')
+assert.deepEqual(reportedTaxRates,[5,5,5,5,5,25,25,25,25,25,25,25,25,25,25],
+ 'COMFAR source tax-band reference is 5% through 1407 and 25% from 1408')
+assert.ok(integratedResult.rows.slice(2).every(row=>row.taxRatePercent===null),
+ 'Documented COMFAR tax amounts must remain amount overrides, not be relabelled as calculated rate rows')
+assert.deepEqual(integratedResult.rows.slice(2).map(row=>row.tax),reportedTax,
+ 'PAGE57_61_E2E_CASHFLOW must apply the exact 15 documented COMFAR tax amounts')
+console.log('PAGE57_61_E2E_CASHFLOW: cash-flow OPEX basis and exact documented tax amounts passed; source rate band retained as reference metadata.')
 for(let i=0;i<15;i++){
   const row=integratedResult.rows[i+2]
   const year=1403+i
@@ -361,7 +365,7 @@ for(let i=0;i<15;i++){
   close(row.depreciation,reportedDepreciation[i],'COMFAR depreciation '+year,0.02)
   close(row.interestExpense,reportedInterest[i],'COMFAR cash interest '+year,0.02)
   close(row.principal,reportedPrincipal[i],'COMFAR principal repayment '+year,0.02)
-  close(row.taxRatePercent,reportedTaxRates[i],'COMFAR implied tax-rate band '+year,0.0001)
+  assert.equal(row.taxRatePercent,null,'Documented tax amount override must not invent a calculated rate for '+year)
   close(row.tax,reportedTax[i],'COMFAR corporate income tax '+year,0.02)
   close(row.cfads,reportedNetCashFlow[i],'COMFAR net cash flow / engine CFADS '+year,0.02)
   close(row.changeInWorkingCapital,reportedWorkingCapitalChange[i],'COMFAR net working-capital change '+year,0.02)
