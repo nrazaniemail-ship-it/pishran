@@ -40,7 +40,7 @@ const scrapSales=new Map(input.byproductSalesSchedule.map(row=>[row.period,row.s
 for(const row of input.reportedTotalSalesSchedule){
  close((coilSales.get(row.period)??0)+(scrapSales.get(row.period)??0),row.amount,
   'COMFAR total sales = Hot Rolled Coil + Scrape# '+row.period,0.02)
- assert.match(row.sourceReference,/printed page (29|pages 29–31)/,'Every total-sales row must retain its printed COMFAR page reference')
+ assert.match(row.sourceReference,/printed pages? 29(?:[–-]31)?/,'Every total-sales row must retain its printed COMFAR page reference')
 }
 close(reportedSales.get('1408').amount,62259600,'COMFAR page 29 total sales 1408')
 close(coilSales.get('1408')+scrapSales.get('1408'),62259600,'Separate coil and scrap sales must reconcile to COMFAR total sales')
