@@ -292,7 +292,8 @@ const annualPreOperatingCost=years.map(year=>source.preproduction
 const annualTaxRates=[0,0,...reportedTaxRates]
 const periodRevenue=[...zeroConstruction,...reportedRevenue]
 const periodVariableCost=integratedSchedules.cashFlowOpexByPeriod
-const periodInventoryChange=[0,0,...productSchedule.rows.map(row=>row.closingInventoryValue-row.openingInventoryValue)]
+const finishedGoodsInventoryMovement=productSchedule.rows.map(row=>row.closingInventoryValue-row.openingInventoryValue)
+const periodInventoryChange=[0,0,...finishedGoodsInventoryMovement]
 const periodDepreciationSchedule=integratedSchedules.depreciationByPeriod
 const periodTaxRates=[0,0,...reportedTaxRates]
 const periodTaxAmounts=integratedSchedules.taxAmountOverridesByPeriod
@@ -362,7 +363,7 @@ for(let i=0;i<15;i++){
   const row=integratedResult.rows[i+2]
   const year=1403+i
   close(row.productionCost,cashFlowOpex[i]+marketingCost,'Cash-flow OPEX plus direct marketing '+year,0.02)
-  close(row.inventoryChange,productSchedule.periodInventoryChange[i],'finished-goods inventory movement '+year,0.02)
+  close(row.inventoryChange,finishedGoodsInventoryMovement[i],'finished-goods inventory movement '+year,0.02)
   close(row.costOfGoodsSold,row.productionCost-row.inventoryChange,'COGS after inventory movement '+year,0.02)
   close(row.depreciation,reportedDepreciation[i],'COMFAR depreciation '+year,0.02)
   close(row.interestExpense,reportedInterest[i],'COMFAR cash interest '+year,0.02)
