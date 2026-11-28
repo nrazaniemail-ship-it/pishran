@@ -292,8 +292,8 @@ const annualPreOperatingCost=years.map(year=>source.preproduction
 const annualTaxRates=[0,0,...reportedTaxRates]
 const periodRevenue=[...zeroConstruction,...reportedRevenue]
 const periodVariableCost=integratedSchedules.cashFlowOpexByPeriod
-const finishedGoodsInventoryMovement=productSchedule.rows.map(row=>row.closingInventoryValue-row.openingInventoryValue)
-const periodInventoryChange=[0,0,...finishedGoodsInventoryMovement]
+// COMFAR total inventory is already included in aggregate net working capital (pp. 14–18); do not add the product schedule's finished-goods subledger again.
+const periodInventoryChange=Array(17).fill(0)
 const periodDepreciationSchedule=integratedSchedules.depreciationByPeriod
 const periodTaxRates=[0,0,...reportedTaxRates]
 const periodTaxAmounts=integratedSchedules.taxAmountOverridesByPeriod
@@ -363,8 +363,8 @@ for(let i=0;i<15;i++){
   const row=integratedResult.rows[i+2]
   const year=1403+i
   close(row.productionCost,cashFlowOpex[i]+marketingCost,'Cash-flow OPEX plus direct marketing '+year,0.02)
-  close(row.inventoryChange,finishedGoodsInventoryMovement[i],'finished-goods inventory movement '+year,0.02)
-  close(row.costOfGoodsSold,row.productionCost-row.inventoryChange,'COGS after inventory movement '+year,0.02)
+  close(row.inventoryChange,0,'No separate finished-goods movement is added to aggregate COMFAR NWC '+year,0.02)
+  close(row.costOfGoodsSold,row.productionCost,'COMFAR cash-flow cost basis '+year,0.02)
   close(row.depreciation,reportedDepreciation[i],'COMFAR depreciation '+year,0.02)
   close(row.interestExpense,reportedInterest[i],'COMFAR cash interest '+year,0.02)
   close(row.principal,reportedPrincipal[i],'COMFAR principal repayment '+year,0.02)
