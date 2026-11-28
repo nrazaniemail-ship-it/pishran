@@ -124,16 +124,16 @@ jobs:
           npx cap sync ios
           xcodebuild -version
       - name: Archive iOS app (unsigned)
-        run: |
-          xcodebuild \\
-            -workspace ios/App/App.xcworkspace \\
-            -scheme App \\
-            -configuration Release \\
-            -sdk iphoneos \\
-            -destination 'generic/platform=iOS' \\
-            -archivePath "$RUNNER_TEMP/Pishran.xcarchive" \\
-            CODE_SIGNING_ALLOWED=NO \\
-            archive
+        run: >-
+          xcodebuild
+          -workspace ios/App/App.xcworkspace
+          -scheme App
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -archivePath "$RUNNER_TEMP/Pishran.xcarchive"
+          CODE_SIGNING_ALLOWED=NO
+          archive
       - name: Package unsigned IPA
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
