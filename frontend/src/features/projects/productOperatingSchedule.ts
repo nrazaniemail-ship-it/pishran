@@ -278,7 +278,12 @@ export function buildProductOperatingSchedule(
         issues.push('Product '+sale.productId+' requires explicit opening inventory quantity and value in period '+(index+1)+'.')
         continue
       }
-      const salesQuantity=source.salesQuantity as number
+      const inventoryLiquidationAtCost=source.inventoryLiquidationAtCost===true
+      if(inventoryLiquidationAtCost&&(index!==count-1||sale.inventoryPolicy!=='manual')){
+        issues.push('Product '+sale.productId+' may liquidate finished goods at carrying value only in the final manual-inventory period.')
+        continue
+      }
+      const salesQuantity=inventoryLiquidationAtCost?openingQuantity:source.salesQuantity as number
       if(sale.inventoryPolicy==='manual'&&
         (source.finishedGoodsClosingQuantity===null||!Number.isFinite(source.finishedGoodsClosingQuantity)||source.finishedGoodsClosingQuantity<0)){
         issues.push('Product '+sale.productId+' requires a non-negative manual closing inventory quantity in period '+(index+1)+'.')
@@ -359,11 +364,13 @@ export function buildProductOperatingSchedule(
       const weightedAverageUnitCost:number=availableQuantity>0?availableValue/availableQuantity:0
       const costOfSales=salesQuantity*weightedAverageUnitCost
       const closingInventoryValue:number=closingQuantity*weightedAverageUnitCost
-      const baseRevenue=salesQuantity*(source.netUnitPrice as number)
-      const subsidyIncome=source.subsidyPercent!=null
+      const baseRevenue=inventoryLiquidationAtCost?0:salesQuantity*(source.netUnitPrice as number)
+      const subsidyIncome=inventoryLiquidationAtCost?0:source.subsidyPercent!=null
         ?baseRevenue*source.subsidyPercent/100
         :source.subsidyAmount??0
-      const netSalesRevenue=baseRevenue+subsidyIncome
+      // At-cost liquidation clears the final inventory balance without creating a trading margin.
+      // Its cash realization is reflected by the working-capital release, not a fabricated selling price.
+      const netSalesRevenue=inventoryLiquidationAtCost?costOfSales:baseRevenue+subsidyIncome
       // The declared sales-tax rate applies to the explicit tax-exclusive unit price;
       // subsidy is excluded from the taxable base until its legal treatment is sourced.
       const salesTaxPercent=source.salesTaxPercent as number

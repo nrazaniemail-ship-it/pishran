@@ -66,7 +66,8 @@ jobs:
           npm run preview -- --host 127.0.0.1 --port 4178 > /tmp/pishran-preview.log 2>&1 &
           for attempt in $(seq 1 30); do
             if curl --fail --silent "$PISHRA_RANKING_BASE_URL" >/dev/null; then
-              node scripts/validate-public-ranking-browser.mjs
+              node scripts/validate-public-ranking-browser.mjs || exit $?
+              node scripts/validate-hrcr200-periodic-report-browser.mjs
               exit $?
             fi
             sleep 1
