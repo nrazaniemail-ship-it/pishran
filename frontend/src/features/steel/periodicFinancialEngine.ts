@@ -665,6 +665,8 @@ export type PeriodicProjectFinanceInput = {
   fiscalYearStartMonth: number
   /** Number of initial periods belonging to construction; subsequent deficits use an automatic overdraft. */
   constructionPeriodCount?: number
+  /** Capitalized interest is outside pre-operating cash cost and is separately added to the project investment/deferred asset. */
+  capitalizedInterestIsSeparateFromPreOperatingCost?: boolean
   dayCountBasis: 360 | 365
   cashFlowTiming: PeriodCashFlowTiming
   annualRevenue: number[]
