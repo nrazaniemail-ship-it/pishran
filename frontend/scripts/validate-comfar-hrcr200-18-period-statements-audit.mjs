@@ -6,7 +6,7 @@ const source = await readFile(new URL('../src/features/projects/comfarProjectInp
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+const { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules, buildComfarOtherIncomeByPeriod, buildComfarTerminalOtherIncomeByPeriod } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
 const project = COMFAR_PROJECT_INPUTS['comfar-hr-coil-200k']
 assert.ok(project, 'HRCR200 COMFAR source fixture must exist')
 
@@ -39,6 +39,14 @@ for (let index = 0; index < years15.length; index++) {
 }
 assert.deepEqual(project.cashFlowOperatingCostSchedule.map(row => Number(row.period)), years15)
 assert.equal(project.otherIncomeSchedule.find(row => row.period === '1420')?.amount, 13735466.82)
+assert.equal(project.otherIncomeSchedule.find(row => row.period === '1420')?.terminal, true,
+  'COMFAR 1420 other income is a terminal valuation flow, not 1419 operating P&L income')
+const mappedOtherIncome = buildComfarOtherIncomeByPeriod('comfar-hr-coil-200k', 1403, 18, project.otherIncomeSchedule)
+const mappedTerminalOtherIncome = buildComfarTerminalOtherIncomeByPeriod('comfar-hr-coil-200k', 1403, 18, project.otherIncomeSchedule)
+assert.equal(mappedOtherIncome[16], 13735466.82)
+assert.equal(mappedOtherIncome[17], 0)
+assert.equal(mappedTerminalOtherIncome[16], 13735466.82)
+assert.equal(mappedTerminalOtherIncome[17], 0)
 
 // 2) Net working capital: inventory + cash - payables, reconciled for all 18 rows.
 const closingNwc = project.workingCapital.map(row =>
