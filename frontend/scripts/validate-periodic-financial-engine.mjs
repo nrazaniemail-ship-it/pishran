@@ -443,6 +443,11 @@ assert.equal(capitalizedInterestStatements.length,3)
 assert.ok(capitalizedInterestStatements.every(row=>Math.abs(row.cashFlowStatement.closingCash)<0.01))
 assert.ok(capitalizedInterestStatements.every(row=>row.balanceSheet.reconciled),
   'Three statements must reconcile when capitalized interest is included once in deferred assets and debt')
+const capitalizedInterestFiscalSummaries=engine.aggregatePeriodicFinanceByFiscalYear(capitalizedInterestBridgeCase.rows,1,3)
+assert.equal(capitalizedInterestFiscalSummaries[0].netDebtFinancingFlow,3816496,
+  'Capitalized interest increases debt but must not be reported as a cash financing inflow')
+assert.equal(capitalizedInterestFiscalSummaries[1].netDebtFinancingFlow,1794355,
+  'The fiscal-year debt cash flow includes drawdowns less principal only; capitalized interest is noncash')
 const capitalizedInterestMismatchCase=engine.calculateIntegratedPeriodicFinance({
   periods,fiscalYearStartMonth:1,constructionPeriodCount:2,dayCountBasis:365,cashFlowTiming:'period-end',
   annualRevenue:[0,0,0],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
@@ -685,4 +690,14 @@ assert.equal(terminalOtherIncomeTiming.rows[2].dscr,null);
 const terminalOtherIncomeStatements=engine.buildPeriodicThreeFinancialStatements(terminalOtherIncomeTiming);
 assert.equal(terminalOtherIncomeStatements.length,2,
   'The terminal cash-flow-only period must not fabricate a source-comparable balance sheet or income statement');
+const terminalOtherIncomeFiscalSummaries=engine.aggregatePeriodicFinanceByFiscalYear(terminalOtherIncomeTiming.rows,1,3)
+assert.equal(terminalOtherIncomeFiscalSummaries[1].otherIncome,0,
+  'Fiscal-year cash-flow summary must not recognize terminal proceeds before the actual cash period')
+assert.equal(terminalOtherIncomeFiscalSummaries[1].valuationOtherIncome,50,
+  'The COMFAR discounting convention remains separately visible as valuation-only income')
+assert.equal(terminalOtherIncomeFiscalSummaries[2].otherIncome,50,
+  'Fiscal-year cash-flow summary recognizes proceeds in the actual terminal period')
+assert.equal(terminalOtherIncomeFiscalSummaries[2].valuationOtherIncome,0)
+assert.equal(terminalOtherIncomeFiscalSummaries[1].valuationOtherIncomeSourceReference,'COMFAR valuation timing reference')
+assert.equal(terminalOtherIncomeFiscalSummaries[2].otherIncomeSourceReference,'COMFAR terminal cash-flow timing reference')
 console.log('PASS: valuation-only and actual terminal cash-flow timing are separated; statement period count excludes terminal-only periods');
