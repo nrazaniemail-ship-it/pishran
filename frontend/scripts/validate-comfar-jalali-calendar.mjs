@@ -23,6 +23,9 @@ assert.equal(jalaliYearEndDay(1402), 29, '1402 must have 29 Esfand days')
 const hrCoil = jalaliAnnualPeriods(1403, 1419, 1)
 assert.equal(hrCoil.length, 17)
 assertJalaliPeriodSequence(hrCoil, '2024-03-20', '2041-03-19')
+const hrCoilWithLiquidation = jalaliAnnualPeriods(1403, 1420, 1)
+assert.equal(hrCoilWithLiquidation.length, 18, 'HRCR200 must have 18 exact Jalali project periods including liquidation')
+assertJalaliPeriodSequence(hrCoilWithLiquidation, '2024-03-20', '2042-03-20')
 
 const coldRolling = [
   jalaliPeriod(1, 1401, 7, 1, 1401, 12, jalaliYearEndDay(1401), false),
