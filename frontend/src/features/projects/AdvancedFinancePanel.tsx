@@ -491,10 +491,10 @@ export default function AdvancedFinancePanel(props: Props) {
     const shortTermDepositsByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.shortTermDeposits??0)
     let periodicWorkingCapitalByPeriod=workingCapitalDraftSchedule
       ?workingCapitalDraftSchedule.valid?[...workingCapitalDraftSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN)
-      :scalarWorkingCapitalSchedule
-        ?scalarWorkingCapitalSchedule.valid?[...scalarWorkingCapitalSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN)
-        :props.comfarWorkingCapitalByPeriod?.length===periods.length
-          ?[...props.comfarWorkingCapitalByPeriod]
+      :props.comfarWorkingCapitalByPeriod?.length===periods.length
+        ?[...props.comfarWorkingCapitalByPeriod]
+        :scalarWorkingCapitalSchedule
+          ?scalarWorkingCapitalSchedule.valid?[...scalarWorkingCapitalSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN)
           :[...estimatedWorkingCapitalByPeriod]
     const inventoryDetailByCategory=(category:'inventory'|'work-in-progress',fallback:number[])=>{
       if(props.workingCapitalDrafts?.length&&!workingCapitalDraftSchedule?.valid)return Array(periods.length).fill(Number.NaN)
