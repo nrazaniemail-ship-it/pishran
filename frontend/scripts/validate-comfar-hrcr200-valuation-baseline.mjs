@@ -83,6 +83,24 @@ const equityNpv = engine.calculatePeriodicNpv(
 )
 const equityIrr = calculateComfarPeriodCountIrr(equityCashFlows)
 
+// Regression reconstruction of the historical 049ef3a equity-NPV defect.
+// The old result omitted the full operating NWC increases in 1406-1408 from
+// shareholder cash flow, even though they were deducted in project CFADS.
+// Re-introducing those three cash uses reconstructs the old, overstated NPV.
+const omittedNwcIncreases = [
+  { periodIndex: 3, year: 1406, amount: 409_216.08 },
+  { periodIndex: 4, year: 1407, amount: 441_167.49 },
+  { periodIndex: 5, year: 1408, amount: 441_167.50 },
+]
+const legacyEquityCashFlowsWithoutNwcInvestment = [...equityCashFlows]
+for (const item of omittedNwcIncreases)
+  legacyEquityCashFlowsWithoutNwcInvestment[item.periodIndex] += item.amount
+const legacyEquityNpv = engine.calculatePeriodicNpv(
+  legacyEquityCashFlowsWithoutNwcInvestment, periods, 30, 365,
+  'period-end', valuationDate, 'period-count', 1,
+)
+const omittedNwcPresentValue = legacyEquityNpv - equityNpv
+
 const close = (actual, expected, label, tolerance) => assert.ok(
   Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance,
   label + ': expected ' + expected + ', received ' + actual,
@@ -91,9 +109,23 @@ close(projectNpv, 31_399_764.27, 'COMFAR total-capital NPV at 25%', 0.02)
 close(projectIrr, 48.31, 'COMFAR total-capital IRR (%)', 0.01)
 close(equityNpv, 23_579_675.01, 'COMFAR shareholder NPV at 30%', 0.02)
 close(equityIrr, 57.99, 'COMFAR shareholder IRR (%)', 0.01)
+close(legacyEquityNpv, 24_177_084.22,
+  'Reconstructed historical equity NPV before 1406-1408 NWC deductions', 0.02)
+close(omittedNwcPresentValue, 597_409.20,
+  '30% present value of the omitted 1406-1408 NWC increases', 0.02)
+close(omittedNwcIncreases.reduce((sum, item) => sum + item.amount, 0), 1_291_551.07,
+  'Undiscounted 1406-1408 operating NWC increase', 0.01)
 close(projectCashFlows.reduce((sum, value) => sum + value, 0), 217_560_216.57,
   'COMFAR total-capital cumulative net cash flow including salvage', 0.05)
 close(equityCashFlows.reduce((sum, value) => sum + value, 0), 209_649_855.29,
   'COMFAR shareholder cumulative net cash flow including salvage', 0.05)
 
+console.log('HRCR200 equity NPV working-capital bridge:', JSON.stringify({
+  correctedEquityNpv: equityNpv,
+  reconstructedLegacyEquityNpv: legacyEquityNpv,
+  omittedNwcIncreases,
+  omittedNwcTotal: omittedNwcIncreases.reduce((sum, item) => sum + item.amount, 0),
+  omittedNwcPresentValue,
+  discountRatePercent: 30,
+}))
 console.log('HRCR200 COMFAR annual valuation baseline passed: total and shareholder NPV/IRR.')
