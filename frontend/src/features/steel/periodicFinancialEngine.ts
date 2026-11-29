@@ -678,6 +678,8 @@ export type PeriodicProjectFinanceInput = {
   periodSubsidyIncome?: number[]
   /** Other operating / liquidation income documented separately from product sales. */
   periodOtherIncomeByPeriod?: number[]
+  /** Terminal liquidation portion of other income; valued in its mapped period but reported after the final operating statements. */
+  periodTerminalOtherIncomeByPeriod?: number[]
   periodOtherIncomeSourceReference?: string
   /** Optional product-led variable production cost by exact project period. */
   periodVariableCost?: number[]
@@ -758,6 +760,8 @@ export type PeriodicProjectFinanceRow = {
   revenue: number
   subsidyIncome: number
   otherIncome: number
+  /** Portion of otherIncome transferred to the terminal statement period for reporting only. */
+  terminalOtherIncome?: number
   otherIncomeSourceReference?: string | null
   shortTermDepositInterest: number
   variableCost: number
@@ -1195,6 +1199,15 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     warnings.push('Other-income schedule requires one finite amount per project period and a source reference.')
     return empty()
   }
+  if (input.periodTerminalOtherIncomeByPeriod && (
+      input.periodTerminalOtherIncomeByPeriod.length !== periods.length ||
+      input.periodTerminalOtherIncomeByPeriod.some((amount,index) => !validFinite(amount) || amount < 0 ||
+        amount > (input.periodOtherIncomeByPeriod?.[index] ?? 0) + 0.01) ||
+      !input.periodOtherIncomeByPeriod
+  )) {
+    warnings.push('Terminal other income must be a finite non-negative subset of the documented other-income schedule.')
+    return empty()
+  }
   if (input.taxAmountOverridesByPeriod && (
       input.taxAmountOverridesByPeriod.length !== periods.length ||
       input.taxAmountOverridesByPeriod.some(amount => !validFinite(amount) || amount < 0) ||
@@ -1287,6 +1300,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     const salvageGainLoss = terminalSalvage - salvageBookValueDisposed
     const abnormalWasteExpense=input.periodAbnormalWasteExpense?.[index]??0
     const otherIncome=input.periodOtherIncomeByPeriod?.[index]??0
+    const terminalOtherIncome=input.periodTerminalOtherIncomeByPeriod?.[index]??0
     const productionCost = variableCost[index] + fixedCost[index]
     const inventoryChange = input.periodInventoryChange?.[index] ?? 0
     const costOfGoodsSold = input.periodCostOfGoodsSold?.[index] ?? productionCost - inventoryChange
@@ -1323,11 +1337,8 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     const equityWorkingCapitalContributionAmount = input.annualEquityWorkingCapitalContributions
       ? equityWorkingCapitalContribution[index]
       : 0
-    const equityWorkingCapitalCashFlow = input.annualEquityWorkingCapitalContributions
-      ? (changeInWorkingCapital < 0
-        ? changeInWorkingCapital + equityWorkingCapitalContributionAmount
-        : equityWorkingCapitalContributionAmount)
-      : changeInWorkingCapital
+    // Shareholder WC funding is a financing source; it does not replace the full NWC investment in equity cash flow.
+    const equityWorkingCapitalCashFlow = changeInWorkingCapital
     if (input.annualEquityWorkingCapitalContributions &&
         (!validFinite(equityWorkingCapitalContributionAmount) || equityWorkingCapitalContributionAmount < 0)) {
       warnings.push('Shareholder working-capital funding must be finite and non-negative (period ' + (index + 1) + ').')
@@ -1359,7 +1370,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     if (fundingGap > 0.01) warnings.push('Funding shortfall at the end of project period ' + (index + 1) + ': ' + fundingGap.toFixed(2) + '.')
     rows.push({
       period:index+1,startDate:periods[index].startDate,endDate:periods[index].endDate,days:periods[index].days,
-      revenue:revenue[index],subsidyIncome:input.periodSubsidyIncome?.[index]??0,otherIncome,otherIncomeSourceReference:otherIncome!==0?input.periodOtherIncomeSourceReference??null:null,shortTermDepositInterest:shortTermDepositInterest[index],variableCost:variableCost[index],fixedCost:fixedCost[index],productionCost,inventoryChange,costOfGoodsSold,abnormalWasteExpense,depreciation:depreciation[index],ebit,
+      revenue:revenue[index],subsidyIncome:input.periodSubsidyIncome?.[index]??0,otherIncome,terminalOtherIncome,otherIncomeSourceReference:otherIncome!==0?input.periodOtherIncomeSourceReference??null:null,shortTermDepositInterest:shortTermDepositInterest[index],variableCost:variableCost[index],fixedCost:fixedCost[index],productionCost,inventoryChange,costOfGoodsSold,abnormalWasteExpense,depreciation:depreciation[index],ebit,
       assetSaleProceeds:assetSale.saleProceeds,assetReturnOfCapital:assetSale.returnOfCapital,
       assetSaleOtherIncomeLoss:assetSale.otherIncomeLoss,assetBookValueDisposed:assetSale.bookValueDisposed,
       interestExpense,cashInterestExpense,financingFeeExpense,commitmentFeeExpense,
@@ -1889,8 +1900,23 @@ export function buildPeriodicThreeFinancialStatements(
   let automaticFundingCashBalance = 0
   let automaticOverdraftBalance = 0
   const statements: PeriodicFinancialStatement[] = []
-  for (let index = 0; index < result.rows.length; index++) {
-    const row = result.rows[index]
+  // COMFAR terminal liquidation proceeds are valued at the end of the final operating year,
+  // but belong after that year's published P&L and balance-sheet snapshot. Move only their
+  // statement presentation to the terminal row; the valuation cash-flow result remains unchanged.
+  const statementRows = result.rows.map(row => ({ ...row }))
+  for (let index = 0; index < statementRows.length - 1; index++) {
+    const terminalAmount = statementRows[index].terminalOtherIncome ?? 0
+    if (terminalAmount > 0) {
+      if (terminalAmount > statementRows[index].otherIncome + tolerance ||
+          statementRows[index].closingCash + tolerance < terminalAmount) return []
+      statementRows[index].otherIncome -= terminalAmount
+      statementRows[index].closingCash -= terminalAmount
+      statementRows[index + 1].otherIncome += terminalAmount
+      statementRows[index + 1].otherIncomeSourceReference = statementRows[index].otherIncomeSourceReference
+    }
+  }
+  for (let index = 0; index < statementRows.length; index++) {
+    const row = statementRows[index]
     const foreignExchangeLoss=row.foreignExchangeLoss??0
     const automaticFunding = result.automaticFundingSchedule?.[index] ?? {
       period: row.period, automaticEquity: 0, automaticOverdraftDrawdown: 0,
