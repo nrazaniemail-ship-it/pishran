@@ -124,17 +124,17 @@ try {
  for (let index = 0; index < 17; index++) {
   const year = 1403 + index
   close(statements[index]?.balanceSheet?.totalAssets, expectedAssets[index],
-   'Engine balance-sheet total assets ' + year)
+   'Engine balance-sheet total assets ' + year, 0.05)
   close(statements[index]?.balanceSheet?.totalLiabilitiesAndEquity, expectedAssets[index],
-   'Engine balance-sheet liabilities and equity ' + year)
+   'Engine balance-sheet liabilities and equity ' + year, 0.05)
   close(statements[index]?.balanceSheet?.debt, expectedDebt[index],
-   'Engine balance-sheet debt ' + year)
+   'Engine balance-sheet debt ' + year, 0.05)
   close(statements[index]?.balanceSheet?.totalEquity, expectedNetWorth[index],
-   'Engine balance-sheet total equity / COMFAR net worth ' + year)
+   'Engine balance-sheet total equity / COMFAR net worth ' + year, 0.05)
   close(statements[index]?.balanceSheet?.paidInCapital, expectedPaidInCapital[index],
-   'Engine balance-sheet paid-in capital ' + year)
+   'Engine balance-sheet paid-in capital ' + year, 0.05)
   close(statements[index]?.balanceSheet?.retainedEarnings, expectedRetainedEarnings[index],
-   'Engine balance-sheet retained earnings ' + year)
+   'Engine balance-sheet retained earnings ' + year, 0.05)
   close((statements[index]?.balanceSheet?.netFixedAssets ?? 0) +
    (statements[index]?.balanceSheet?.deferredPreOperatingAssets ?? 0), expectedNetFixedAssets[index],
    'Engine balance-sheet net fixed assets plus deferred pre-operating assets ' + year, 0.05)
@@ -145,9 +145,9 @@ try {
  for (let index = 0; index < 15; index++) {
   const year = 1405 + index
   close(statements[index + 2]?.incomeStatement?.profitBeforeTax, expectedProfitBeforeTax[index],
-   'Engine P&L profit before tax ' + year)
+   'Engine P&L profit before tax ' + year, 0.05)
   close(statements[index + 2]?.incomeStatement?.netIncome, expectedNetIncome[index],
-   'Engine P&L net income ' + year)
+   'Engine P&L net income ' + year, 0.05)
  }
  console.log('HRCR200 three-statement diagnostics:', JSON.stringify(statements.map(row=>({period:row.period,balanceDifference:row.balanceSheet.balanceDifference,reconciled:row.balanceSheet.reconciled,movementChecks:row.movementChecks,closingCash:row.cashFlowStatement.closingCash,totalAssets:row.balanceSheet.totalAssets,totalLiabilitiesAndEquity:row.balanceSheet.totalLiabilitiesAndEquity}))))
  assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
