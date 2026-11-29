@@ -38,6 +38,9 @@ try {
   'COMFAR-documented shareholder working-capital funding must be explicitly mapped to the periodic engine')
  assert.ok(Math.abs(engineInput.annualEquityWorkingCapitalContributions[2] - 3309144.53) < 0.02,
   'COMFAR initial working-capital equity contribution 1405: expected 3309144.53, received ' + engineInput.annualEquityWorkingCapitalContributions[2])
+ assert.ok(Math.abs(engineInput.periodTerminalOtherIncomeByPeriod?.[16] - 13735466.82) < 0.02,
+  'COMFAR terminal other income must be marked separately while retaining the valuation-date period')
+ assert.equal(engineInput.periodTerminalOtherIncomeByPeriod?.[17], 0)
  assert.ok(Math.abs(engineOutput.rows?.[0]?.equityFreeCashFlow - (-8905157.30)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.equityFreeCashFlow - (-4186827.70)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[2]?.equityFreeCashFlow - 6238373.52) < 0.05)
@@ -114,12 +117,15 @@ try {
  const expectedPrincipal = [964925.63,1264820.67,1657921.89,2173197.39,2848618.47]
  const expectedInterest = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59]
  const expectedCfads = [9602342.59,14451793.80,16364704.85,18303107.76,18712850.68]
+ const expectedEquityCashFlow = [6238373.52,11087824.73,13000735.78,14939138.70,15348881.62]
  for (let index = 0; index < 5; index++) {
   const row = engineOutput.rows?.[index + 2]
   const year = 1405 + index
   close(row?.principal, expectedPrincipal[index], 'Engine principal ' + year)
   close(row?.interestExpense, expectedInterest[index], 'Engine interest ' + year)
   close(row?.cfads, expectedCfads[index], 'Engine CFADS ' + year, 0.02)
+  close(row?.equityFreeCashFlow, expectedEquityCashFlow[index],
+   'Engine shareholder free cash flow retains the full NWC movement ' + year, 0.05)
  }
  for (let index = 0; index < 17; index++) {
   const year = 1403 + index
@@ -149,6 +155,12 @@ try {
   close(statements[index + 2]?.incomeStatement?.netIncome, expectedNetIncome[index],
    'Engine P&L net income ' + year, 0.05)
  }
+ close(statements[16]?.cashFlowStatement?.closingCash, 212315518.00,
+  'COMFAR closing cash before terminal liquidation in 1419', 0.05)
+ close(statements[17]?.cashFlowStatement?.closingCash, 226050984.82,
+  'COMFAR terminal cash after liquidation in 1420', 0.05)
+ close(statements[17]?.incomeStatement?.netIncome, 13735466.82,
+  'Terminal income is carried to the terminal statement row only', 0.05)
  console.log('HRCR200 three-statement diagnostics:', JSON.stringify(statements.map(row=>({period:row.period,balanceDifference:row.balanceSheet.balanceDifference,reconciled:row.balanceSheet.reconciled,movementChecks:row.movementChecks,closingCash:row.cashFlowStatement.closingCash,totalAssets:row.balanceSheet.totalAssets,totalLiabilitiesAndEquity:row.balanceSheet.totalLiabilitiesAndEquity}))))
  assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
   'All 18 HRCR200 income statement, cash-flow and balance-sheet movements must reconcile within 0.05.')
