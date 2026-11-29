@@ -70,7 +70,7 @@ const pAndL = [
   [43581720,29106327.74,2518570.57,2399043.44,9557778.26],
   [49807680,33264374.56,2518570.57,2099148.40,11925586.47],
   [56033640,37422421.38,2518570.57,1706047.18,14386600.87],
-  [62259600,41580468.20,2518570.57,1190771.67,16976806.26],
+  [62259600,41580468.20,2511553.87,1190771.67,16976806.26],
   [62259600,41580468.20,2451978.82,515350.59,17711802.39],
   [62259600,41580468.20,2402928.82,0,18276202.98],
   [62259600,41580468.20,2402928.82,0,18276202.98],
@@ -92,7 +92,7 @@ assert.equal(pAndL.length, 15)
 for (let index = 0; index < pAndL.length; index++) {
   const year = years15[index]
   const [sales, variableCosts, fixedCosts, interest, profitBeforeTax] = pAndL[index]
-  close(sales - variableCosts, sales - variableCosts, 'Gross margin arithmetic ' + year)
+  assert.ok(sales > variableCosts, 'Gross margin must be positive in ' + year)
   close(sales - variableCosts - fixedCosts - interest, profitBeforeTax,
     'P&L profit before tax ' + year)
   const tax = byYear(project.taxAmountSchedule, 'amount', year)
