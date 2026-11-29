@@ -6,7 +6,7 @@ const source = await readFile(new URL('../src/features/projects/comfarProjectInp
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const { COMFAR_PROJECT_INPUTS } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+const { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
 const project = COMFAR_PROJECT_INPUTS['comfar-hr-coil-200k']
 assert.ok(project, 'HRCR200 COMFAR source fixture must exist')
 
@@ -35,14 +35,32 @@ assert.equal(project.otherIncomeSchedule.find(row => row.period === '1420')?.amo
 // 2) Net working capital: inventory + cash - payables, reconciled for all 18 rows.
 const closingNwc = project.workingCapital.map(row =>
   row.inventory + row.cash - (row.payables ?? 0))
+// Independent report-transcribed control totals; do not compare a formula with itself.
+const expectedClosingNwc = [
+  0, 0, 3309144.53, 3718360.61, 4159528.10, 4600695.60,
+  ...Array(12).fill(4595370.36),
+]
 assert.equal(closingNwc.length, 18)
-close(closingNwc[0], 0, '1403 opening NWC')
-close(closingNwc[1], 0, '1404 construction NWC')
-close(closingNwc[2], 3309144.53, '1405 initial NWC')
+assert.equal(expectedClosingNwc.length, 18)
+const expectedNwcMovement = expectedClosingNwc.map((closing, index) =>
+  closing - (index === 0 ? 0 : expectedClosingNwc[index - 1]))
 for (let index = 0; index < 18; index++) {
-  close(project.workingCapital[index].inventory + project.workingCapital[index].cash -
-    (project.workingCapital[index].payables ?? 0), closingNwc[index],
-  'NWC source arithmetic ' + years18[index])
+  const year = years18[index]
+  close(closingNwc[index], expectedClosingNwc[index], 'COMFAR closing NWC ' + year)
+  const sourceRow = project.workingCapital[index]
+  close(sourceRow.inventory + sourceRow.cash - (sourceRow.payables ?? 0),
+    expectedClosingNwc[index], 'Independent source NWC arithmetic ' + year)
+}
+const mappedSchedules = buildComfarProjectEngineSchedules('comfar-hr-coil-200k', 1403, 18)
+assert.ok(mappedSchedules, 'HRCR200 mapped engine schedules must exist')
+assert.equal(mappedSchedules.workingCapitalByPeriod.length, 18)
+for (let index = 0; index < 18; index++) {
+  const year = years18[index]
+  close(mappedSchedules.workingCapitalByPeriod[index], expectedClosingNwc[index],
+    'Engine-input closing NWC mapping ' + year)
+  const mappedMovement = mappedSchedules.workingCapitalByPeriod[index] -
+    (index === 0 ? 0 : mappedSchedules.workingCapitalByPeriod[index - 1])
+  close(mappedMovement, expectedNwcMovement[index], 'Engine-input NWC movement ' + year)
 }
 
 // 3) Loan ledger: construction drawdowns and capitalized interest increase debt;
