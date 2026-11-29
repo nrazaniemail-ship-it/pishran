@@ -140,6 +140,35 @@ try {
   close(row?.equityFreeCashFlow, expectedEquityCashFlow[index],
    'Engine shareholder free cash flow retains the full NWC movement ' + year, 0.05)
  }
+ // Independent reconstruction of COMFAR III Expert HRCR200 page 104.
+ // Page-104 coverage is NOT the standard DSCR: it includes the one-time
+ // shareholder-funded opening NWC contribution in the 1405 numerator only.
+ const initialWorkingCapitalEquity = 3309144.53
+ const firstOperatingRow = engineOutput.rows?.[2]
+ const page104DebtService = firstOperatingRow?.principal + firstOperatingRow?.interestExpense
+ const page104Numerator = firstOperatingRow?.cfads + firstOperatingRow?.equityWorkingCapitalContribution
+ const page104CoverageRatio = page104Numerator / page104DebtService
+ const standardDscr = firstOperatingRow?.cfads / page104DebtService
+ close(firstOperatingRow?.equityWorkingCapitalContribution, initialWorkingCapitalEquity,
+  'Page-104 opening working-capital equity contribution is counted once in 1405')
+ close(page104Numerator, 12911487.12, 'COMFAR page-104 numerator 1405')
+ close(page104DebtService, 3363969.07, 'COMFAR page-104 debt service 1405')
+ close(page104CoverageRatio, 3.83817, 'COMFAR page-104 coverage ratio 1405', 0.00002)
+ close(standardDscr, 2.85447, 'Standard operating DSCR 1405', 0.00002)
+ for (let index = 1; index < 5; index++) {
+  const year = 1405 + index
+  const row = engineOutput.rows?.[index + 2]
+  close(row?.equityWorkingCapitalContribution, 0,
+   'Opening working-capital equity contribution must not repeat in ' + year, 0.02)
+  close(engineInput.annualEquityWorkingCapitalContributions?.[index + 2], 0,
+   'Mapped opening working-capital equity funding must not repeat in ' + year, 0.02)
+ }
+ console.log('HRCR200 COMFAR page-104 ratio audit:', JSON.stringify({
+  year: 1405, numerator: page104Numerator, debtService: page104DebtService,
+  page104CoverageRatio, standardDscr,
+  oneTimeWorkingCapitalEquity: initialWorkingCapitalEquity,
+  laterYearContributions: engineOutput.rows?.slice(3, 7).map(row => row?.equityWorkingCapitalContribution),
+ }))
  for (let index = 0; index < 17; index++) {
   const year = 1403 + index
   close(statements[index]?.balanceSheet?.totalAssets, expectedAssets[index],
