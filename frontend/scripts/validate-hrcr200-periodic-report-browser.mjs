@@ -21,6 +21,8 @@ try {
  const outputDiagnostic = await page.getByTestId('hrcr200-periodic-output-diagnostic').textContent()
  const engineInput = JSON.parse(inputDiagnostic ?? '{}').input
  const engineOutput = JSON.parse(outputDiagnostic ?? '{}')
+ const statementsDiagnostic = await page.getByTestId('hrcr200-periodic-statements-diagnostic').textContent()
+ const statements = JSON.parse(statementsDiagnostic ?? '[]')
  console.log('HRCR200 periodic input diagnostics:', inputDiagnostic)
  console.log('HRCR200 periodic engine output rows:', outputDiagnostic)
  assert.equal(engineInput?.dayCountBasis, 365, 'COMFAR annual IRR must use the 365-day basis')
@@ -38,8 +40,22 @@ try {
  assert.ok(Math.abs(engineOutput.rows?.[1]?.projectFreeCashFlow - (-8093664.03)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[2]?.projectFreeCashFlow - 9602342.59) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[16]?.projectFreeCashFlow - 28443491.36) < 0.05)
- assert.ok(Math.abs((engineOutput.rows?.[17]?.projectFreeCashFlow ?? 0) - 591725.812685827) < 0.05,
-  'The final calendar period must retain the final inventory sale revenue from the source schedule.')
+ assert.ok(Math.abs((engineOutput.rows?.[17]?.revenue ?? 0) - 591725.812685827) < 0.05,
+  'The final calendar period must retain the at-cost liquidation proceeds for the remaining finished goods.')
+ assert.ok(Math.abs((engineOutput.rows?.[17]?.costOfGoodsSold ?? 0) - 591725.812685827) < 0.05,
+  'At-cost finished-goods liquidation must carry its matching cost of sales in the terminal period.')
+ assert.ok(Math.abs(engineOutput.rows?.[17]?.projectFreeCashFlow ?? 0) < 0.05,
+  'At-cost terminal inventory liquidation must not create incremental project profit or NPV.')
+ assert.ok(Math.abs(engineOutput.rows?.[17]?.equityFreeCashFlow ?? 0) < 0.05,
+  'At-cost terminal inventory liquidation must not create incremental shareholder profit or NPV.')
+ assert.ok(Math.abs(engineOutput.totalAutomaticEquity ?? Number.NaN) < 0.05,
+  'Capitalized construction interest must not be funded a second time with automatic shareholder equity.')
+ assert.ok(Math.abs(engineOutput.peakFundingGap ?? Number.NaN) < 0.05,
+  'Separately capitalized construction interest must not create a duplicate construction funding gap.')
+ assert.equal(engineOutput.warnings?.length, 0, 'The HRCR200 base case must not retain unfunded construction warnings after capitalized interest is separated.')
+ assert.equal(statements.length, 18, 'All 18 HRCR200 periods must produce linked financial statements')
+ assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
+  'All 18 HRCR200 income statement, cash-flow and balance-sheet movements must reconcile within 0.05.')
  assert.ok(Math.abs(engineOutput.rows?.[16]?.otherIncome - 13735466.82) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[17]?.otherIncome ?? 0) < 0.05)
  assert.ok(periodicStatus?.startsWith('periodic|valid|'), 'final periodic result must be valid and aligned; status=' + periodicStatus + '; inputs=' + inputDiagnostic)
@@ -48,10 +64,10 @@ try {
  const read = async id => parse(await page.getByTestId(id).innerText())
  const values = { projectNpv: await read('hrcr200-kpi-npv'), projectIrrPercent: await read('hrcr200-kpi-irr'), equityNpv: await read('hrcr200-kpi-equity-npv'), equityIrrPercent: await read('hrcr200-kpi-equity-irr') }
  for (const [key,value] of Object.entries(values)) assert.ok(Number.isFinite(value), key+' must come from a valid periodic result')
- assert.ok(Math.abs(values.projectNpv-31399764.27)<20000, 'project NPV must remain within 20,000 currency units of COMFAR at 25%: '+values.projectNpv)
- assert.ok(Math.abs(values.projectIrrPercent-48.31)<0.05, 'project IRR must match COMFAR: '+values.projectIrrPercent)
- assert.ok(Math.abs(values.equityNpv-23579675.01)<10000, 'equity NPV must remain within 10,000 currency units of COMFAR at 30%: '+values.equityNpv)
- assert.ok(Math.abs(values.equityIrrPercent-57.99)<0.05, 'equity IRR must match COMFAR: '+values.equityIrrPercent)
+ assert.ok(Math.abs(values.projectNpv-31399764.27)<0.02, 'project NPV must reconcile to COMFAR at 25% within 0.02: '+values.projectNpv)
+ assert.ok(Math.abs(values.projectIrrPercent-48.31)<0.01, 'project IRR must reconcile to COMFAR: '+values.projectIrrPercent)
+ assert.ok(Math.abs(values.equityNpv-23579675.01)<0.02, 'equity NPV must reconcile to COMFAR at 30% within 0.02: '+values.equityNpv)
+ assert.ok(Math.abs(values.equityIrrPercent-57.99)<0.01, 'equity IRR must reconcile to COMFAR: '+values.equityIrrPercent)
  console.log('HRCR200 periodic finance browser result:', JSON.stringify({ ...values, comfarReference: { projectNpv: 31399764.27, projectIrrPercent: 48.31, equityNpv: 23579675.01, equityIrrPercent: 57.99 }, pageErrors }))
  assert.deepEqual(pageErrors, [], 'HRCR200 wizard must not emit browser runtime errors')
 } finally { await browser.close() }
