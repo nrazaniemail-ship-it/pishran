@@ -45,6 +45,23 @@ assert.deepEqual(result.annualCostOfSales,[1700])
 assert.equal(result.totalProductionQuantity,180)
 assert.equal(result.totalSalesQuantity,170)
 assert.equal(result.totalClosingInventoryValue,500)
+const liquidationAtCost=module.buildProductOperatingSchedule({
+ sales:[{...base.sales[0],periods:[
+  base.sales[0].periods[0],
+  {...base.sales[0].periods[1],salesQuantity:0,netUnitPrice:0,openingFinishedGoodsQuantity:30,openingFinishedGoodsValue:null,
+   finishedGoodsClosingQuantity:0,inventoryLiquidationAtCost:true},
+ ]}],
+ productionCosts:base.productionCosts,
+},periods,1,'IRR')
+assert.equal(liquidationAtCost.valid,true,liquidationAtCost.issues.join('; '))
+assert.equal(liquidationAtCost.rows[1].productionQuantity,0,'Terminal inventory liquidation must not create negative production')
+assert.equal(liquidationAtCost.rows[1].salesQuantity,30,'The terminal period must clear the previous finished-goods balance')
+assert.equal(liquidationAtCost.rows[1].closingInventoryQuantity,0)
+assert.equal(liquidationAtCost.rows[1].costOfSales,300)
+assert.equal(liquidationAtCost.rows[1].netSalesRevenue,300,'Inventory liquidation is recorded at carrying value, not an invented selling price')
+assert.equal(liquidationAtCost.rows[1].grossProfit,0)
+assert.equal(liquidationAtCost.rows[1].taxableSales,0,'At-cost inventory recovery must not fabricate taxable external sales')
+
 const carriedOpeningValue=module.buildProductOperatingSchedule({
  ...base,sales:[{...base.sales[0],periods:base.sales[0].periods.map((row,index)=>index===1?{...row,openingFinishedGoodsValue:null}:row)}]
 },periods,1,'IRR')
