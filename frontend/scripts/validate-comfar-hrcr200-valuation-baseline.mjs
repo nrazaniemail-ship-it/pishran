@@ -4,6 +4,9 @@ import ts from 'typescript'
 import { jalaliAnnualPeriods, jalaliToIso, jalaliYearEndDay, assertJalaliPeriodSequence, calculateComfarPeriodCountIrr } from './comfar-jalali-calendar.mjs'
 
 const source = await readFile(new URL('../src/features/steel/periodicFinancialEngine.ts', import.meta.url), 'utf8')
+const financePanelSource = await readFile(new URL('../src/features/projects/AdvancedFinancePanel.tsx', import.meta.url), 'utf8')
+assert.match(financePanelSource, /buildProductOperatingSchedule\(props\.productFinancialDrafts,projectPeriods,props\.fiscalYearStartMonth\?\?1,props\.projectFoundation\?\.currencies\.localCurrencyCode\?\.trim\(\)\|\|props\.currency\)/,
+  'Product-cost currency validation must use the ISO project base-currency code, not its display label.')
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText

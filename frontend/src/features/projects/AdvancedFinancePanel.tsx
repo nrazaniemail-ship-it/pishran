@@ -344,8 +344,8 @@ export default function AdvancedFinancePanel(props: Props) {
       props.recoverTerminalWorkingCapital??true),
     [props.initialWorkingCapital,JSON.stringify(projectPeriods),props.fiscalYearStartMonth,construction,props.workingCapitalDrafts?.length,props.recoverTerminalWorkingCapital])
   const baseProductOperatingSchedule=useMemo(()=>props.productFinancialDrafts&&(props.productFinancialDrafts.sales.length||props.productFinancialDrafts.productionCosts.length)
-    ?buildProductOperatingSchedule(props.productFinancialDrafts,projectPeriods,props.fiscalYearStartMonth??1,props.currency)
-    :null,[JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(projectPeriods),props.fiscalYearStartMonth,props.currency])
+    ?buildProductOperatingSchedule(props.productFinancialDrafts,projectPeriods,props.fiscalYearStartMonth??1,props.projectFoundation?.currencies.localCurrencyCode?.trim()||props.currency)
+    :null,[JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(projectPeriods),props.fiscalYearStartMonth,props.currency,props.projectFoundation?.currencies.localCurrencyCode])
   const cppCpsTraceLedger=useMemo(()=>buildCppCpsTraceLedger(props.cppCpsTraceItems??[],projectPeriods.length),
     [JSON.stringify(props.cppCpsTraceItems??[]),projectPeriods.length])
   useEffect(()=>{props.onCppCpsTraceLedger?.(cppCpsTraceLedger)},[props.onCppCpsTraceLedger,cppCpsTraceLedger])
