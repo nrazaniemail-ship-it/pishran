@@ -32,9 +32,15 @@ assert.ok(Array.isArray(schedules.equityContributionsByPeriod),
 assert.ok(Array.isArray(schedules.workingCapitalByPeriod),
   'COMFAR net working capital must be mapped into an 18-period engine schedule')
 assert.equal(schedules.workingCapitalByPeriod.length, 18)
+const engineChanges = schedules.workingCapitalByPeriod.map((closing, index, balances) =>
+  closing - (index === 0 ? 0 : balances[index - 1]))
+const expectedChanges = expectedClosing.map((closing, index) =>
+  closing - (index === 0 ? 0 : expectedClosing[index - 1]))
 for (let index = 0; index < 18; index++) {
   assert.ok(Math.abs(schedules.workingCapitalByPeriod[index] - expectedClosing[index]) < 0.01,
-    'Engine working-capital schedule must reconcile to COMFAR source in year ' + (1403 + index))
+    'Engine closing working capital must reconcile to COMFAR source in year ' + (1403 + index))
+  assert.ok(Math.abs(engineChanges[index] - expectedChanges[index]) < 0.01,
+    'Engine change in working capital must reconcile to COMFAR source in year ' + (1403 + index))
 }
 
 // Verify the source-to-engine handoff: wizard -> panel prop -> periodic engine input.
@@ -45,7 +51,9 @@ assert.match(panelSource, /comfarWorkingCapitalByPeriod\?:\s*number\[\]/,
   'AdvancedFinancePanel must declare the COMFAR schedule prop')
 assert.match(panelSource,
   /:props\.comfarWorkingCapitalByPeriod\?\.length===periods\.length\s*\?\[\.\.\.props\.comfarWorkingCapitalByPeriod\]/,
-  'The report schedule must be used when no explicit draft or scalar schedule takes precedence')
+  'The report schedule must be used when no explicit detailed working-capital draft overrides it')
+assert.ok(panelSource.indexOf(':props.comfarWorkingCapitalByPeriod?.length===periods.length') < panelSource.indexOf(':scalarWorkingCapitalSchedule'),
+  'The COMFAR source schedule must take precedence over the imported scalar working-capital default')
 assert.match(panelSource,
   /workingCapitalByPeriod:\s*periodicWorkingCapitalByPeriod/,
   'The selected working-capital balances must reach PeriodicProjectFinanceInput')
