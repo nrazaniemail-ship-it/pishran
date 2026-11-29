@@ -20,7 +20,7 @@ try {
  const inputDiagnostic = await page.getByTestId('hrcr200-engine-input-diagnostic').textContent()
  console.log('HRCR200 periodic input diagnostics:', inputDiagnostic)
  assert.ok(periodicStatus?.startsWith('periodic|valid|'), 'final periodic result must be valid and aligned; status=' + periodicStatus + '; inputs=' + inputDiagnostic)
- assert.match(periodicStatus, /rows=18\\|periods=18\\|first=2024-03-20\\|last=2042-03-20\\|/, 'HRCR200 periods must match the 18 Jalali fiscal years including liquidation')
+ assert.match(periodicStatus, /rows=18\|periods=18\|first=2024-03-20\|last=2042-03-20\|/, 'HRCR200 periods must match the 18 Jalali fiscal years including liquidation')
  const parse = value => Number.parseFloat(String(value).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٬,]/g,'').replace(/٫/g,'.').replace(/[^0-9.+-]/g,''))
  const read = async id => parse(await page.getByTestId(id).innerText())
  const values = { projectNpv: await read('hrcr200-kpi-npv'), projectIrrPercent: await read('hrcr200-kpi-irr'), equityNpv: await read('hrcr200-kpi-equity-npv'), equityIrrPercent: await read('hrcr200-kpi-equity-irr') }
