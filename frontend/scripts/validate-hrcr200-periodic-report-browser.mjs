@@ -36,8 +36,8 @@ try {
  assert.equal(engineInput?.annualFixedCost?.[2], 62260)
  assert.ok(Array.isArray(engineInput?.annualEquityWorkingCapitalContributions),
   'COMFAR-documented shareholder working-capital funding must be explicitly mapped to the periodic engine')
- close(engineInput.annualEquityWorkingCapitalContributions[2], 3309144.53,
-  'COMFAR initial working-capital equity contribution 1405')
+ assert.ok(Math.abs(engineInput.annualEquityWorkingCapitalContributions[2] - 3309144.53) < 0.02,
+  'COMFAR initial working-capital equity contribution 1405: expected 3309144.53, received ' + engineInput.annualEquityWorkingCapitalContributions[2])
  assert.ok(Math.abs(engineOutput.rows?.[0]?.equityFreeCashFlow - (-8905157.30)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.equityFreeCashFlow - (-4186827.70)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[2]?.equityFreeCashFlow - 6238373.52) < 0.05)
