@@ -518,6 +518,8 @@ export function buildComfarProjectEngineSchedules(
     new Map((rows ?? []).map(row => [Number(row.period), row]))
   const depreciation = byYear(source.depreciationSchedule)
   const equity = byYear(source.equityCashFlowOutflowSchedule ?? source.equityContributionSchedule)
+  const workingCapital = byYear(source.workingCapital)
+  const hasCompleteWorkingCapital = years.every(year => workingCapital.has(year))
   const tax = byYear(source.taxAmountSchedule)
   const cashFlowOpex = byYear(source.cashFlowOperatingCostSchedule)
   const marketingCost = source.operatingCostRows.find(row => row.name.includes('بازاریابی'))?.amount ?? 0
