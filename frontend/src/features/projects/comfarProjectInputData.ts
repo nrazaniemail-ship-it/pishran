@@ -530,6 +530,12 @@ export function buildComfarProjectEngineSchedules(
   return {
     ...(depreciation.size ? { depreciationByPeriod: years.map(year => depreciation.get(year)?.totalDepreciation ?? 0) } : {}),
     ...(equity.size ? { equityContributionsByPeriod: years.map(year => equity.get(year)?.amount ?? 0) } : {}),
+    ...(hasCompleteWorkingCapital ? {
+      workingCapitalByPeriod: years.map(year => {
+        const row = workingCapital.get(year)!
+        return row.inventory + row.cash - (row.payables ?? 0)
+      }),
+    } : {}),
     ...(tax.size ? { taxAmountOverridesByPeriod: years.map(year => tax.get(year)?.amount ?? 0) } : {}),
     ...(cashFlowOpex.size ? {
       cashFlowOpexByPeriod: years.map(year => cashFlowOpex.get(year)?.amount ?? 0),
