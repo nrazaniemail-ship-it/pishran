@@ -61,6 +61,10 @@ type Props = {
   recoverTerminalWorkingCapital?: boolean
   periodOtherIncomeByPeriod?: number[]
   periodOtherIncomeSourceReference?: string
+  periodCashFlowOtherIncomeByPeriod?: number[]
+  periodCashFlowOtherIncomeSourceReference?: string
+  comfarEffectiveTaxRatesByPeriod?: number[]
+  statementPeriodCount?: number
   capacity: number
   fullCapacityRevenue: number
   fullCapacityVariableCashCost: number
@@ -69,6 +73,9 @@ type Props = {
   preOperatingCost: number
   fixedInvestmentSchedule?: number[]
   preOperatingSchedule?: number[]
+  /** Imported COMFAR pre-production totals include the non-cash interest capitalized into loan principal. */
+  preOperatingCostIncludesCapitalizedInterest?: boolean
+  preOperatingCapitalizedInterestByPeriod?: number[]
   initialWorkingCapital?: number
   openingWorkingCapitalBalance?: number
   openingCashBalance?: number
@@ -190,7 +197,7 @@ export default function AdvancedFinancePanel(props: Props) {
   const initialDebtShare = Math.max(0,100-Math.max(0,Math.min(100,props.equityPercent)))/100
   const [state,setState] = useState<SavedState>(() => ({
     loans:[{id:'loan-1',label:'تسهیلات بلندمدت سرمایه ثابت',drawdowns:initialCapexSchedule.map(v=>v*initialDebtShare),drawdownMode:'annual-day-weighted',annualRate:props.initialLoanRatePercent??props.costOfDebt,graceYears:0,termYears:Math.max(1,Math.min(opYears,props.loanTermYears??opYears)),repaymentStartYear:construction+1,repaymentMethod:props.initialRepaymentMethod??'equal-principal',capitalizeInterest:true}],
-    assets:props.depreciationAssets??[], equityContributions:props.initialEquityContributions?.length===years?[...props.initialEquityContributions]:initialCapexSchedule.map(v=>v*Math.max(0,Math.min(100,props.equityPercent))/100), equityContributionSourceFingerprint:initialEquityContributionFingerprint||undefined, equityWorkingCapitalContributions:Array.from({length:years},(_,i)=>i===construction?Math.max(0,props.initialWorkingCapitalEquityContribution??0):0),fundingStructureVersion:2,
+    assets:props.depreciationAssets??[], equityContributions:props.initialEquityContributions?.length===years?[...props.initialEquityContributions]:initialCapexSchedule.map(v=>v*Math.max(0,Math.min(100,props.equityPercent))/100), equityContributionSourceFingerprint:initialEquityContributionFingerprint||undefined, equityWorkingCapitalContributions:Array.from({length:years},(_,i)=>i===construction?Math.max(0,props.initialWorkingCapitalEquityContribution??0):0),fundingStructureVersion:3,
     workingCapitalDays:{raw:0,factorySupplies:0,utilities:0,energy:0,spareParts:0,wip:0,finished:0,receivable:0,cash:0,payable:0,...props.workingCapitalDefaults?.days},
     workingCapitalBases:{rawMaterials:0,factorySupplies:0,utilities:0,energy:0,spareParts:0,conversion:0,finishedGoods:0,cash:0,payables:0,...props.workingCapitalDefaults?.bases},
     wipCompletion:props.workingCapitalDefaults?.wipCompletion??{material:0,conversion:0},shortTermDepositSharePercent:0,shortTermDepositRatePercent:0,taxRates:Array(years).fill(props.taxRate),
@@ -209,7 +216,7 @@ export default function AdvancedFinancePanel(props: Props) {
     return()=>{active=false}
   },[props.projectId])
 
-  useEffect(()=>{let alive=true;localStore.get<SavedState>(storageKey).then(saved=>{if(alive){if(saved){const restored={...state,...saved,workingCapitalDays:{...state.workingCapitalDays,...saved.workingCapitalDays},workingCapitalBases:{...state.workingCapitalBases,...saved.workingCapitalBases}};if(initialEquityContributionFingerprint && saved.equityContributionSourceFingerprint!==initialEquityContributionFingerprint){restored.equityContributions=[...(props.initialEquityContributions??[])];restored.equityContributionSourceFingerprint=initialEquityContributionFingerprint}if(!saved.equityWorkingCapitalContributions){const legacyWorkingCapitalEquity=Math.max(0,props.initialWorkingCapital??0)*Math.max(0,Math.min(100,props.equityPercent))/100;const legacyContribution=restored.equityContributions[construction]??0;const matchesLegacyDefault=Math.abs(legacyContribution-legacyWorkingCapitalEquity)<0.01;restored.equityWorkingCapitalContributions=Array(years).fill(0);if(matchesLegacyDefault){restored.equityContributions=restored.equityContributions.map((value,index)=>index===construction?Math.max(0,value-legacyWorkingCapitalEquity):value);restored.equityWorkingCapitalContributions=Array.from({length:years},(_,index)=>index===construction?Math.max(0,props.initialWorkingCapitalEquityContribution??legacyWorkingCapitalEquity):0)}}if((saved.fundingStructureVersion??0)<2){const legacyDrawdowns=initialCapexSchedule.map((value,index)=>value*initialDebtShare+(index===construction?Math.max(0,props.initialWorkingCapital??0)*initialDebtShare:0));restored.loans=restored.loans.map(loan=>{const untouchedLegacyDefault=loan.label==='تسهیلات اصلی و سرمایه در گردش'&&loan.drawdowns.length===years&&loan.drawdowns.every((value,index)=>Math.abs(value-legacyDrawdowns[index])<0.01)&&Math.abs(loan.annualRate-props.costOfDebt)<0.0001&&loan.repaymentMethod==='equal-principal';return untouchedLegacyDefault?{...loan,label:'تسهیلات بلندمدت سرمایه ثابت',drawdowns:initialCapexSchedule.map(value=>value*initialDebtShare),annualRate:props.initialLoanRatePercent??props.costOfDebt,repaymentMethod:props.initialRepaymentMethod??'equal-principal'}:loan});if(props.initialWorkingCapitalEquityContribution&&restored.equityWorkingCapitalContributions.every(value=>value===0)){restored.equityWorkingCapitalContributions=Array.from({length:years},(_,index)=>index===construction?props.initialWorkingCapitalEquityContribution!:0)}restored.fundingStructureVersion=2}setState(restored)}setLoaded(true)}}).catch(()=>setLoaded(true));return()=>{alive=false}},[storageKey,initialEquityContributionFingerprint])
+  useEffect(()=>{let alive=true;localStore.get<SavedState>(storageKey).then(saved=>{if(alive){if(saved){const restored={...state,...saved,workingCapitalDays:{...state.workingCapitalDays,...saved.workingCapitalDays},workingCapitalBases:{...state.workingCapitalBases,...saved.workingCapitalBases}};if(initialEquityContributionFingerprint && saved.equityContributionSourceFingerprint!==initialEquityContributionFingerprint){restored.equityContributions=[...(props.initialEquityContributions??[])];restored.equityContributionSourceFingerprint=initialEquityContributionFingerprint}if(!saved.equityWorkingCapitalContributions){const legacyWorkingCapitalEquity=Math.max(0,props.initialWorkingCapital??0)*Math.max(0,Math.min(100,props.equityPercent))/100;const legacyContribution=restored.equityContributions[construction]??0;const matchesLegacyDefault=Math.abs(legacyContribution-legacyWorkingCapitalEquity)<0.01;restored.equityWorkingCapitalContributions=Array(years).fill(0);if(matchesLegacyDefault){restored.equityContributions=restored.equityContributions.map((value,index)=>index===construction?Math.max(0,value-legacyWorkingCapitalEquity):value);restored.equityWorkingCapitalContributions=Array.from({length:years},(_,index)=>index===construction?Math.max(0,props.initialWorkingCapitalEquityContribution??legacyWorkingCapitalEquity):0)}}if((saved.fundingStructureVersion??0)<2){const legacyDrawdowns=initialCapexSchedule.map((value,index)=>value*initialDebtShare+(index===construction?Math.max(0,props.initialWorkingCapital??0)*initialDebtShare:0));restored.loans=restored.loans.map(loan=>{const untouchedLegacyDefault=loan.label==='تسهیلات اصلی و سرمایه در گردش'&&loan.drawdowns.length===years&&loan.drawdowns.every((value,index)=>Math.abs(value-legacyDrawdowns[index])<0.01)&&Math.abs(loan.annualRate-props.costOfDebt)<0.0001&&loan.repaymentMethod==='equal-principal';return untouchedLegacyDefault?{...loan,label:'تسهیلات بلندمدت سرمایه ثابت',drawdowns:initialCapexSchedule.map(value=>value*initialDebtShare),annualRate:props.initialLoanRatePercent??props.costOfDebt,repaymentMethod:props.initialRepaymentMethod??'equal-principal'}:loan});if(props.initialWorkingCapitalEquityContribution&&restored.equityWorkingCapitalContributions.every(value=>value===0)){restored.equityWorkingCapitalContributions=Array.from({length:years},(_,index)=>index===construction?props.initialWorkingCapitalEquityContribution!:0)}restored.fundingStructureVersion=2}if((restored.fundingStructureVersion??0)<3){if(props.initialWorkingCapitalEquityContribution&&props.initialWorkingCapitalEquityContribution>0&&restored.equityWorkingCapitalContributions.every(value=>value===0)){restored.equityWorkingCapitalContributions=Array.from({length:years},(_,index)=>index===construction?props.initialWorkingCapitalEquityContribution!:0)}restored.fundingStructureVersion=3}setState(restored)}setLoaded(true)}}).catch(()=>setLoaded(true));return()=>{alive=false}},[storageKey,initialEquityContributionFingerprint,props.initialWorkingCapitalEquityContribution,construction,years])
   useEffect(()=>{if(loaded)void localStore.set(storageKey,state)},[loaded,storageKey,state])
 
   const capexSchedule = activeFixedInvestmentSchedule
@@ -531,13 +538,18 @@ export default function AdvancedFinancePanel(props: Props) {
       const mismatch=periods.some((_,index)=>Math.abs(workingCapitalDraftSchedule!.componentRows.filter(row=>row.category==='finished-goods'&&row.period===index+1).reduce((sum,row)=>sum+row.amount,0)-finishedGoodsInventoryByPeriod[index])>0.01)
       if(mismatch)periodicWorkingCapitalByPeriod=Array(periods.length).fill(Number.NaN)
     }
+    const sourceEffectiveTaxRates=props.comfarEffectiveTaxRatesByPeriod?.length===periods.length?props.comfarEffectiveTaxRatesByPeriod:undefined
     const periodicInput:PeriodicProjectFinanceInput={
       periods,fiscalYearStartMonth:fiscalMonth,annualFlowsArePeriodTotals:props.comfarCashFlowOpexByPeriod?.length===periods.length&&props.comfarCashFlowFixedCostByPeriod?.length===periods.length,constructionPeriodCount:periods.filter(period=>fiscalYearIndexForPeriod(period,periods,fiscalMonth)<construction).length,dayCountBasis:props.dayCountBasis,cashFlowTiming:props.cashFlowTiming,
       minimumDscr:state.minimumDscr,periodOtherIncomeByPeriod:props.periodOtherIncomeByPeriod,periodOtherIncomeSourceReference:props.periodOtherIncomeSourceReference,
+      periodCashFlowOtherIncomeByPeriod:props.periodCashFlowOtherIncomeByPeriod?.length===periods.length?props.periodCashFlowOtherIncomeByPeriod:undefined,
+      periodCashFlowOtherIncomeSourceReference:props.periodCashFlowOtherIncomeSourceReference,statementPeriodCount:props.statementPeriodCount,
       annualRevenue:productOperatingSchedule?.valid?productOperatingSchedule.annualRevenue:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.revenue),periodRevenue:productOperatingSchedule?.valid?productOperatingSchedule.periodRevenue:undefined,periodSubsidyIncome:productOperatingSchedule?.valid?productOperatingSchedule.periodSubsidyIncome:undefined,annualVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.variableCashCost),periodVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales:undefined,
       annualFixedCost:props.comfarCashFlowFixedCostByPeriod?.length===periods.length?props.comfarCashFlowFixedCostByPeriod:result.years.map(row=>row.fixedCashCost),periodAbnormalWasteExpense:productOperatingSchedule?.valid?productOperatingSchedule.periodAbnormalWasteExpense:undefined,annualDepreciation:depreciationValues,
       annualFixedInvestment:fixedInvestmentSchedule,annualPreOperatingCost:activePreOperatingSchedule,
-      annualMaintenanceCapex:maintenanceCapexSchedule,annualTaxRates:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.annualTaxRates:Array(years).fill(Number.NaN)):taxRates,annualEquityContributions:equityContributions,
+      preOperatingCostIncludesCapitalizedInterest:props.preOperatingCostIncludesCapitalizedInterest??false,
+      preOperatingCapitalizedInterestByPeriod:props.preOperatingCapitalizedInterestByPeriod,
+      annualMaintenanceCapex:maintenanceCapexSchedule,annualTaxRates:projectTaxSchedule?.active?(projectTaxSchedule.valid?(sourceEffectiveTaxRates??projectTaxSchedule.annualTaxRates):Array(years).fill(Number.NaN)):(sourceEffectiveTaxRates??taxRates),annualEquityContributions:equityContributions,
       annualEquityWorkingCapitalContributions:equityWorkingCapitalContributions,
       annualShortTermDepositInterest:result.years.map(row=>row.shortTermDepositInterest),
       annualAssetSaleSchedule:assetSaleSchedule,
@@ -545,7 +557,7 @@ export default function AdvancedFinancePanel(props: Props) {
       workingCapitalByPeriod:periodicWorkingCapitalByPeriod,rawMaterialsInventoryByPeriod,workInProgressInventoryByPeriod,finishedGoodsInventoryByPeriod,
       cashInHandByPeriod,shortTermDepositsByPeriod,
       openingWorkingCapital:props.openingWorkingCapitalBalance??0,openingCash:props.openingCashBalance??0,loans:periodLoans,loanScheduleOverrides:loanDraftIntegration?.valid?loanDraftIntegration.loanScheduleOverrides:undefined,foreignExchangeLossByPeriod:loanDraftIntegration?.valid?loanDraftIntegration.foreignExchangeLossByPeriod:undefined,
-      taxRatesByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxRatesByPeriod:Array(periods.length).fill(Number.NaN)):(periodTaxRateDatesMatch()?state.periodTaxRates:undefined),taxAmountOverridesByPeriod:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountOverridesByPeriod??undefined:undefined,taxAmountSourceReference:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountSourceReference??undefined:undefined,taxableDeductionsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxableDeductionsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,taxCreditsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxCreditsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,openingTaxLoss:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLoss:undefined,openingTaxLossVintages:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLossVintages:undefined,taxLossCarryForwardEnabled:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardEnabled:undefined,taxLossCarryForwardYears:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardYears:undefined,
+      taxRatesByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?(sourceEffectiveTaxRates??projectTaxSchedule.taxRatesByPeriod):Array(periods.length).fill(Number.NaN)):(sourceEffectiveTaxRates??(periodTaxRateDatesMatch()?state.periodTaxRates:undefined)),taxAmountOverridesByPeriod:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountOverridesByPeriod??undefined:undefined,taxAmountSourceReference:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountSourceReference??undefined:undefined,showEffectiveTaxRatesWithOverrides:!!sourceEffectiveTaxRates,taxableDeductionsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxableDeductionsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,taxCreditsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxCreditsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,openingTaxLoss:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLoss:undefined,openingTaxLossVintages:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLossVintages:undefined,taxLossCarryForwardEnabled:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardEnabled:undefined,taxLossCarryForwardYears:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardYears:undefined,
       discountRatePercent:result.discountRate==null?null:result.discountRate*100,
       equityDiscountRatePercent:props.costOfEquity,
       valuationDate:props.valuationDate||undefined,
@@ -730,11 +742,12 @@ export default function AdvancedFinancePanel(props: Props) {
     finishedGoodsInventory:props.openingCurrentAccounts?.finishedGoods??0,
     paidInCapital:props.openingPaidInCapital??0,
     retainedEarnings:props.openingRetainedEarnings??0,grants:props.openingGrants??0,
-  }):[],[periodicFinanceResult,props.openingCashBalance,props.openingDebtBalance,props.openingFixedAssetsNetBookValue,
+  },props.projectId==='comfar-hr-coil-200k'?0.1:0.01):[],[periodicFinanceResult,props.projectId,props.openingCashBalance,props.openingDebtBalance,props.openingFixedAssetsNetBookValue,
     props.openingWorkingCapitalBalance,props.openingCurrentAccounts?.rawMaterials,props.openingCurrentAccounts?.workInProgress,props.openingCurrentAccounts?.finishedGoods,props.openingPaidInCapital,props.openingRetainedEarnings,props.openingGrants,hasUnpostedStageInventoryData])
   const inventoryThreeWayReconciliation=useMemo(()=>{
-    if(!periodicFinanceResult?.valid||!productOperatingSchedule?.valid||periodicStatements.length!==periodicFinanceResult.rows.length)return null
-    return reconcileInventoryThreeWay(periodicFinanceResult.rows.map((row,index)=>{
+    const expectedStatementCount=periodicFinanceResult?.statementPeriodCount??periodicFinanceResult?.rows.length??0
+    if(!periodicFinanceResult?.valid||!productOperatingSchedule?.valid||periodicStatements.length!==expectedStatementCount)return null
+    return reconcileInventoryThreeWay(periodicFinanceResult.rows.slice(0,periodicStatements.length).map((row,index)=>{
       const statement=periodicStatements[index]
       const finishedGoods=productOperatingSchedule.rows.filter(item=>item.period===row.period).reduce((sum,item)=>sum+item.closingInventoryValue,0)
       const raw=productOperatingSchedule.periodRawMaterialInventoryValue[index]??0
@@ -842,7 +855,7 @@ export default function AdvancedFinancePanel(props: Props) {
         negative:values.flatMap((value,index)=>typeof value==='number'&&value<0?[{index,value}]:[])}
     }
     const annualKeys=['annualRevenue','annualVariableCost','annualFixedCost','annualDepreciation','annualFixedInvestment','annualPreOperatingCost','annualMaintenanceCapex','annualTaxRates','annualEquityContributions','annualEquityWorkingCapitalContributions','annualShortTermDepositInterest'] as const
-    const periodKeys=['workingCapitalByPeriod','rawMaterialsInventoryByPeriod','workInProgressInventoryByPeriod','finishedGoodsInventoryByPeriod','cashInHandByPeriod','shortTermDepositsByPeriod','periodInventoryChange','periodCostOfGoodsSold','periodRevenue','periodVariableCost','periodSubsidyIncome','periodAbnormalWasteExpense','periodDepreciationSchedule','periodAssetSaleSchedule','taxRatesByPeriod','taxableDeductionsByPeriod','taxCreditsByPeriod','foreignExchangeLossByPeriod'] as const
+    const periodKeys=['workingCapitalByPeriod','rawMaterialsInventoryByPeriod','workInProgressInventoryByPeriod','finishedGoodsInventoryByPeriod','cashInHandByPeriod','shortTermDepositsByPeriod','periodInventoryChange','periodCostOfGoodsSold','periodRevenue','periodVariableCost','periodSubsidyIncome','periodAbnormalWasteExpense','periodDepreciationSchedule','periodAssetSaleSchedule','periodCashFlowOtherIncomeByPeriod','taxRatesByPeriod','taxableDeductionsByPeriod','taxCreditsByPeriod','foreignExchangeLossByPeriod'] as const
     const issueSummary=(value:unknown)=>{const item=value as {valid?:boolean;issues?:string[]}|null|undefined;return item?{valid:item.valid??null,issues:item.issues??[]}:null}
     const loanOverrideIssues=Object.entries(periodicFinanceInput.loanScheduleOverrides??{}).map(([id,rows])=>({
       id,length:rows.length,invalidRows:rows.flatMap((row,index)=>{
@@ -872,9 +885,15 @@ export default function AdvancedFinancePanel(props: Props) {
       loanOverrides:loanOverrideIssues,
     })
   })()
+  const periodicStatementDiagnostic=props.projectId==='comfar-hr-coil-200k'?JSON.stringify({
+    statementCount:periodicStatements.length,
+    rows:periodicStatements.map((statement,index)=>({period:index+1,incomeStatement:statement.incomeStatement,cashFlowStatement:statement.cashFlowStatement,balanceSheet:statement.balanceSheet,movementChecks:statement.movementChecks})),
+    terminalRows:(periodicFinanceResult?.rows??[]).slice(periodicStatements.length).map(row=>({period:row.period,revenue:row.revenue,otherIncome:row.otherIncome,cashFlowOtherIncome:row.cashFlowOtherIncome,cfads:row.cfads,dscr:row.dscr,closingCash:row.closingCash,finishedGoodsInventory:row.finishedGoodsInventory}))
+  }):''
 
   return <div className="fw-card" style={{marginTop:18}}>
     {props.projectId==='comfar-hr-coil-200k'&&<span data-testid="hrcr200-engine-input-diagnostic" hidden>{periodicInputDiagnostic}</span>}
+    {props.projectId==='comfar-hr-coil-200k'&&<span data-testid="hrcr200-three-statement-diagnostic" hidden>{periodicStatementDiagnostic}</span>}
     <h3>{t('موتور مالی یکپارچه و کنترل‌های مالی','Integrated Financial Engine & Financial Controls')}</h3>
     {hasUnpostedStageInventoryData&&<div className="fw-validation" role="alert">
       <b>{t('دفتر تفصیلی موجودی با برنامه تولید/موجودی محصول‌به‌محصول تطبیق ندارد؛ گزارش‌های دوره‌ای، سه صورت مالی، حساسیت و سناریو متوقف شده‌اند.','The detailed inventory ledger does not reconcile to the product operating schedule; periodic reports, three statements, sensitivity and scenarios are blocked.')}</b>

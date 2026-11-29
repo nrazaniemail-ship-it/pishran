@@ -402,6 +402,77 @@ assert.equal(roundedLocalDebtCase.valid,true,roundedLocalDebtCase.warnings.join(
 assert.equal(roundedLocalDebtCase.rows.length,3,
   'A one-cent source rounding residual must not be misclassified as foreign-exchange debt remeasurement')
 
+const capitalizedInterestBridgeCase=engine.calculateIntegratedPeriodicFinance({
+  periods,fiscalYearStartMonth:1,constructionPeriodCount:2,dayCountBasis:365,cashFlowTiming:'period-end',
+  annualRevenue:[0,0,0],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
+  annualDepreciation:[0,0,0],annualFixedInvestment:[12649705.20,5813303.80,0],
+  annualPreOperatingCost:[1258099.83,2280360.23,0],
+  preOperatingCostIncludesCapitalizedInterest:true,
+  preOperatingCapitalizedInterestByPeriod:[1186151.73,2112481.33,0],
+  annualMaintenanceCapex:[0,0,0],annualTaxRates:[0,0,0],
+  annualEquityContributions:[8905157.30,4186827.70,0],workingCapitalByPeriod:[0,0,0],
+  loans:[{id:'hrcr200-source-debt',input:{
+    annualRatePercent:0,drawdowns:[3816496,1794355,0],repaymentMethod:'bullet',
+    repaymentStartPeriod:3,gracePeriods:0,termPeriods:1,capitalizeInterest:false,
+  }}],
+  loanScheduleOverrides:{'hrcr200-source-debt':[
+    {period:1,drawdown:3816496,openingBalance:0,periodRatePercent:0,interestExpense:0,capitalizedInterest:1186151.73,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:5002647.73,debtService:0},
+    {period:2,drawdown:1794355,openingBalance:5002647.73,periodRatePercent:0,interestExpense:0,capitalizedInterest:2112481.33,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+    {period:3,drawdown:0,openingBalance:8909484.06,periodRatePercent:0,interestExpense:0,capitalizedInterest:0,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+  ]},
+})
+assert.equal(capitalizedInterestBridgeCase.valid,true,capitalizedInterestBridgeCase.warnings.join('; '))
+assert.ok(capitalizedInterestBridgeCase.rows.every(row=>Math.abs(row.closingCash)<0.01),
+  'Capitalized interest embedded in pre-production assets must not create a fictitious cash deficit')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.map(row=>Math.round(row.fundingGap)),[0,0,0])
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.preOperatingCashCost)),[71948,167879],
+  'Only the net cash pre-production cost is included in the cash roll-forward')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.preOperatingAssetAddition)),[1258100,2280360],
+  'The deferred pre-production asset includes capitalized interest exactly once')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.projectFreeCashFlow)),[-13907805,-8093664],
+  'Project valuation cash flows retain the full COMFAR pre-production cost')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.equityFreeCashFlow)),[-8905157,-4186828],
+  'Shareholder cash flows remain on the source-reported equity schedule')
+assert.equal(capitalizedInterestBridgeCase.totalAutomaticEquity,0,
+  'No automatic shareholder funding is required when capitalized interest is separated from cash costs')
+const capitalizedInterestStatements=engine.buildPeriodicThreeFinancialStatements(capitalizedInterestBridgeCase)
+assert.equal(capitalizedInterestStatements.length,3)
+assert.ok(capitalizedInterestStatements.every(row=>Math.abs(row.cashFlowStatement.closingCash)<0.01))
+assert.ok(capitalizedInterestStatements.every(row=>row.balanceSheet.reconciled),
+  'Three statements must reconcile when capitalized interest is included once in deferred assets and debt')
+const capitalizedInterestFiscalSummaries=engine.aggregatePeriodicFinanceByFiscalYear(capitalizedInterestBridgeCase.rows,1,3)
+assert.equal(capitalizedInterestFiscalSummaries[0].netDebtFinancingFlow,3816496,
+  'Capitalized interest increases debt but must not be reported as a cash financing inflow')
+assert.equal(capitalizedInterestFiscalSummaries[1].netDebtFinancingFlow,1794355,
+  'The fiscal-year debt cash flow includes drawdowns less principal only; capitalized interest is noncash')
+const capitalizedInterestMismatchCase=engine.calculateIntegratedPeriodicFinance({
+  periods,fiscalYearStartMonth:1,constructionPeriodCount:2,dayCountBasis:365,cashFlowTiming:'period-end',
+  annualRevenue:[0,0,0],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
+  annualDepreciation:[0,0,0],annualFixedInvestment:[12649705.20,5813303.80,0],
+  annualPreOperatingCost:[1258099.83,2280360.23,0],
+  preOperatingCostIncludesCapitalizedInterest:true,
+  preOperatingCapitalizedInterestByPeriod:[1000000,2112481.33,0],
+  annualMaintenanceCapex:[0,0,0],annualTaxRates:[0,0,0],
+  annualEquityContributions:[8905157.30,4186827.70,0],workingCapitalByPeriod:[0,0,0],
+  loans:[{id:'hrcr200-source-debt-mismatch',input:{
+    annualRatePercent:0,drawdowns:[3816496,1794355,0],repaymentMethod:'bullet',
+    repaymentStartPeriod:3,gracePeriods:0,termPeriods:1,capitalizeInterest:false,
+  }}],
+  loanScheduleOverrides:{'hrcr200-source-debt-mismatch':[
+    {period:1,drawdown:3816496,openingBalance:0,periodRatePercent:0,interestExpense:0,capitalizedInterest:1186151.73,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:5002647.73,debtService:0},
+    {period:2,drawdown:1794355,openingBalance:5002647.73,periodRatePercent:0,interestExpense:0,capitalizedInterest:2112481.33,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+    {period:3,drawdown:0,openingBalance:8909484.06,periodRatePercent:0,interestExpense:0,capitalizedInterest:0,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+  ]},
+})
+assert.equal(capitalizedInterestMismatchCase.valid,false,
+  'The engine must fail closed if the loan capitalized interest differs from the pre-production source schedule')
+
 const brokenForeignCurrencyCase=engine.calculateIntegratedPeriodicFinance({
   periods,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',
   annualRevenue:[100,100,100],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
@@ -586,3 +657,58 @@ const incompleteAbnormalWasteSchedule=engine.calculateIntegratedPeriodicFinance(
 assert.equal(incompleteAbnormalWasteSchedule.valid,false,
   'An incomplete abnormal-waste schedule must block finance results');
 console.log('PASS: abnormal waste is expensed once through EBIT, tax losses, CFADS, project/equity cash flow and reconciled three statements');
+
+const terminalOtherIncomeTiming=engine.calculateIntegratedPeriodicFinance({
+  periods,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',
+  annualRevenue:[0,0,0],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
+  annualDepreciation:[0,0,0],annualFixedInvestment:[0,0,0],
+  annualPreOperatingCost:[0,0,0],annualMaintenanceCapex:[0,0,0],
+  annualTaxRates:[0,0,0],annualEquityContributions:[0,0,0],
+  workingCapitalByPeriod:[0,0,0],loans:[],
+  periodOtherIncomeByPeriod:[0,50,0],
+  periodOtherIncomeSourceReference:'COMFAR valuation timing reference',
+  periodCashFlowOtherIncomeByPeriod:[0,0,50],
+  periodCashFlowOtherIncomeSourceReference:'COMFAR terminal cash-flow timing reference',
+  statementPeriodCount:2,
+});
+assert.equal(terminalOtherIncomeTiming.valid,true,terminalOtherIncomeTiming.warnings.join('; '));
+assert.equal(terminalOtherIncomeTiming.statementPeriodCount,2);
+assert.equal(terminalOtherIncomeTiming.rows[1].otherIncome,50,
+  'Valuation-only terminal proceeds remain in the COMFAR discounting period');
+assert.equal(terminalOtherIncomeTiming.rows[1].cashFlowOtherIncome,0,
+  'Valuation timing must not create a premature cash receipt');
+assert.equal(terminalOtherIncomeTiming.rows[2].otherIncome,0,
+  'The valuation-only schedule must not double count terminal proceeds in the final calendar period');
+assert.equal(terminalOtherIncomeTiming.rows[2].cashFlowOtherIncome,50,
+  'Actual terminal proceeds must enter the cash roll-forward in the liquidation period');
+assert.equal(terminalOtherIncomeTiming.rows[1].closingCash,0);
+assert.equal(terminalOtherIncomeTiming.rows[2].closingCash,50);
+assert.equal(terminalOtherIncomeTiming.rows[1].projectFreeCashFlow,50);
+assert.equal(terminalOtherIncomeTiming.rows[2].projectFreeCashFlow,0);
+assert.equal(terminalOtherIncomeTiming.rows[2].cfads,50);
+assert.equal(terminalOtherIncomeTiming.rows[2].dscr,null);
+const terminalOtherIncomeStatements=engine.buildPeriodicThreeFinancialStatements(terminalOtherIncomeTiming);
+assert.equal(terminalOtherIncomeStatements.length,2,
+  'The terminal cash-flow-only period must not fabricate a source-comparable balance sheet or income statement');
+const terminalOtherIncomeFullStatements=engine.buildPeriodicThreeFinancialStatements({
+  ...terminalOtherIncomeTiming,statementPeriodCount:3,
+});
+assert.equal(terminalOtherIncomeFullStatements.length,3)
+assert.equal(terminalOtherIncomeFullStatements[2].incomeStatement.otherIncome,50)
+assert.equal(terminalOtherIncomeFullStatements[2].incomeStatement.ebit,50)
+assert.equal(terminalOtherIncomeFullStatements[2].incomeStatement.netIncome,50)
+assert.equal(terminalOtherIncomeFullStatements[2].cashFlowStatement.operatingCashFlow,50)
+assert.equal(terminalOtherIncomeFullStatements[2].cashFlowStatement.closingCash,50)
+assert.equal(terminalOtherIncomeFullStatements[2].balanceSheet.reconciled,true,
+  'Actual terminal other income must post consistently to P&L, operating cash flow, retained earnings and the balance sheet')
+const terminalOtherIncomeFiscalSummaries=engine.aggregatePeriodicFinanceByFiscalYear(terminalOtherIncomeTiming.rows,1,3)
+assert.equal(terminalOtherIncomeFiscalSummaries[1].otherIncome,0,
+  'Fiscal-year cash-flow summary must not recognize terminal proceeds before the actual cash period')
+assert.equal(terminalOtherIncomeFiscalSummaries[1].valuationOtherIncome,50,
+  'The COMFAR discounting convention remains separately visible as valuation-only income')
+assert.equal(terminalOtherIncomeFiscalSummaries[2].otherIncome,50,
+  'Fiscal-year cash-flow summary recognizes proceeds in the actual terminal period')
+assert.equal(terminalOtherIncomeFiscalSummaries[2].valuationOtherIncome,0)
+assert.equal(terminalOtherIncomeFiscalSummaries[1].valuationOtherIncomeSourceReference,'COMFAR valuation timing reference')
+assert.equal(terminalOtherIncomeFiscalSummaries[2].otherIncomeSourceReference,'COMFAR terminal cash-flow timing reference')
+console.log('PASS: valuation-only and actual terminal cash-flow timing are separated; statement period count excludes terminal-only periods');
