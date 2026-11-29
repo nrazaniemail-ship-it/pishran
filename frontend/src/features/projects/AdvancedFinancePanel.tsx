@@ -493,7 +493,9 @@ export default function AdvancedFinancePanel(props: Props) {
       ?workingCapitalDraftSchedule.valid?[...workingCapitalDraftSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN)
       :scalarWorkingCapitalSchedule
         ?scalarWorkingCapitalSchedule.valid?[...scalarWorkingCapitalSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN)
-        :[...estimatedWorkingCapitalByPeriod]
+        :props.comfarWorkingCapitalByPeriod?.length===periods.length
+          ?[...props.comfarWorkingCapitalByPeriod]
+          :[...estimatedWorkingCapitalByPeriod]
     const inventoryDetailByCategory=(category:'inventory'|'work-in-progress',fallback:number[])=>{
       if(props.workingCapitalDrafts?.length&&!workingCapitalDraftSchedule?.valid)return Array(periods.length).fill(Number.NaN)
       if(!props.workingCapitalDrafts?.length&&!productOperatingSchedule?.hasInventoryFlow&&category==='inventory'&&state.workingCapitalDays.raw>0&&state.workingCapitalBases.rawMaterials<=0)
