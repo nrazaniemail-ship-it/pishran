@@ -10,11 +10,11 @@ const baseline = {
   scenario: 'comfar-base-shareholder-funded-working-capital',
   unit: 'COMFAR report monetary unit',
   rows: [
-    { year: 1405, netCashFlow: 9602342.59, paidInEquity: 3309144.53, workingCapitalIncrease: 3309144.53, shortTermLoan: 0, longTermPrincipal: 964925.63, longTermInterest: 2399043.44, comfarRatioRounded: 3.84 },
-    { year: 1406, netCashFlow: 14451793.80, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 1264820.67, longTermInterest: 2099148.40, comfarRatioRounded: 4.30 },
-    { year: 1407, netCashFlow: 16364704.86, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 1657921.89, longTermInterest: 1706047.18, comfarRatioRounded: 4.86 },
-    { year: 1408, netCashFlow: 18303107.76, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 2173197.39, longTermInterest: 1190771.67, comfarRatioRounded: 5.44 },
-    { year: 1409, netCashFlow: 18712850.69, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 2848618.47, longTermInterest: 515350.59, comfarRatioRounded: 5.56 },
+    { year: 1405, netCashFlow: 9602342.59, cfads: 9602342.59, paidInEquity: 3309144.53, workingCapitalIncrease: 3309144.53, shortTermLoan: 0, longTermPrincipal: 964925.63, longTermInterest: 2399043.44, comfarRatioRounded: 3.84 },
+    { year: 1406, netCashFlow: 14451793.80, cfads: null, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 1264820.67, longTermInterest: 2099148.40, comfarRatioRounded: 4.30 },
+    { year: 1407, netCashFlow: 16364704.86, cfads: null, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 1657921.89, longTermInterest: 1706047.18, comfarRatioRounded: 4.86 },
+    { year: 1408, netCashFlow: 18303107.76, cfads: null, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 2173197.39, longTermInterest: 1190771.67, comfarRatioRounded: 5.44 },
+    { year: 1409, netCashFlow: 18712850.69, cfads: null, paidInEquity: 0, workingCapitalIncrease: null, shortTermLoan: 0, longTermPrincipal: 2848618.47, longTermInterest: 515350.59, comfarRatioRounded: 5.56 },
   ],
 }
 
@@ -57,13 +57,14 @@ for (const [index, row] of baseline.rows.entries()) {
 
   // The standard DSCR remains a separate CFADS / (principal + interest) KPI.
   // Do not add paid-in equity to its numerator.
-  const standardDscrFromSourceCashFlow = row.netCashFlow / longTermDebtService
-  if (row.year === 1405)
-    close(standardDscrFromSourceCashFlow, expectedStandardDscrForFirstOperatingYear,
+  if (row.year === 1405) {
+    assert.equal(row.cfads, 9602342.59, 'The 1405 standard DSCR input must be CFADS, not equity-adjusted cash flow.')
+    const standardDscr = row.cfads / longTermDebtService
+    close(standardDscr, expectedStandardDscrForFirstOperatingYear,
       'Standard DSCR 1405 must exclude shareholder equity')
-  if (row.paidInEquity > 0)
-    assert.ok(comfarRatio > standardDscrFromSourceCashFlow,
+    assert.ok(comfarRatio > standardDscr,
       'The COMFAR-specific ratio may exceed standard DSCR only by the separately disclosed equity contribution.')
+  }
 }
 
 const firstYear = baseline.rows[0]
