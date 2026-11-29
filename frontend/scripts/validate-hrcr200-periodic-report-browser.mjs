@@ -59,6 +59,50 @@ try {
   'Separately capitalized construction interest must not create a duplicate construction funding gap.')
  assert.equal(engineOutput.warnings?.length, 0, 'The HRCR200 base case must not retain unfunded construction warnings after capitalized interest is separated.')
  assert.equal(statements.length, 18, 'All 18 HRCR200 periods must produce linked financial statements')
+ // Independent COMFAR report controls for actual periodic-engine output (not source-to-source arithmetic).
+ const close = (actual, expected, label, tolerance = 0.02) =>
+  assert.ok(Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance,
+   label + ': expected ' + expected + ', received ' + actual)
+ const expectedNwc = [0,0,3309144.53,3718360.61,4159528.10,4600695.60,...Array(12).fill(4595370.36)]
+ const expectedRevenue = [43581720,49807680,56033640,...Array(12).fill(62259600)]
+ const expectedVariableCost = [30130083.97,34288130.79,38446177.61,...Array(12).fill(42604224.43)]
+ const expectedDepreciation = [1432554.34,1432554.34,1432554.34,1425537.64,1365962.59,
+  1316912.59,1316912.59,1316912.59,98840.49,98840.49,98840.49,98840.49,94540.41,60745.69,52751.46]
+ const expectedTax = [477888.91,596279.32,719330.04,848840.31,885590.12,
+  4569050.75,4569050.75,4569050.75,4569050.75,4873568.77,4873568.77,4873568.77,
+  4874643.79,4883092.47,4885091.03]
+ const expectedAssets = [13907805.03,22001469.06,33425577.30,43490063.78,55499412.72,
+  69454181.27,83431775.07,97138927.31,110846079.55,124553231.78,138260384.02,
+  152881090.33,167501796.65,182122502.96,196746434.33,211395711.74,226050984.82]
+ for (let index = 0; index < 18; index++) {
+  close(engineOutput.rows?.[index]?.closingWorkingCapital, expectedNwc[index],
+   'Engine closing NWC ' + (1403 + index))
+ }
+ for (let index = 0; index < 15; index++) {
+  const row = engineOutput.rows?.[index + 2]
+  const year = 1405 + index
+  close(row?.revenue, expectedRevenue[index], 'Engine revenue ' + year)
+  close(row?.variableCost, expectedVariableCost[index], 'Engine variable cost ' + year)
+  close(row?.fixedCost, 62260, 'Engine fixed operating cost ' + year)
+  close(row?.depreciation, expectedDepreciation[index], 'Engine depreciation ' + year)
+  close(row?.tax, expectedTax[index], 'Engine tax ' + year)
+ }
+ const expectedPrincipal = [964925.63,1264820.67,1657921.89,2173197.39,2848618.47]
+ const expectedInterest = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59]
+ const expectedCfads = [9602342.59,14451793.80,16364704.85,18303107.76,18712850.68]
+ for (let index = 0; index < 5; index++) {
+  const row = engineOutput.rows?.[index + 2]
+  const year = 1405 + index
+  close(row?.principal, expectedPrincipal[index], 'Engine principal ' + year)
+  close(row?.interestExpense, expectedInterest[index], 'Engine interest ' + year)
+  close(row?.cfads, expectedCfads[index], 'Engine CFADS ' + year, 0.02)
+ }
+ for (let index = 0; index < 17; index++) {
+  close(statements[index]?.balanceSheet?.totalAssets, expectedAssets[index],
+   'Engine balance-sheet total assets ' + (1403 + index))
+  close(statements[index]?.balanceSheet?.totalLiabilitiesAndEquity, expectedAssets[index],
+   'Engine balance-sheet liabilities and equity ' + (1403 + index))
+ }
  console.log('HRCR200 three-statement diagnostics:', JSON.stringify(statements.map(row=>({period:row.period,balanceDifference:row.balanceSheet.balanceDifference,reconciled:row.balanceSheet.reconciled,movementChecks:row.movementChecks,closingCash:row.cashFlowStatement.closingCash,totalAssets:row.balanceSheet.totalAssets,totalLiabilitiesAndEquity:row.balanceSheet.totalLiabilitiesAndEquity}))))
  assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
   'All 18 HRCR200 income statement, cash-flow and balance-sheet movements must reconcile within 0.05.')
