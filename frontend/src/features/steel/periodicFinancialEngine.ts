@@ -1924,7 +1924,7 @@ export function buildPeriodicThreeFinancialStatements(
     const openingBalances = { cash, debt, netFixedAssets, netWorkingCapital, rawMaterialsInventory, workInProgressInventory, finishedGoodsInventory, deferredPreOperatingAssets, paidInCapital, retainedEarnings, grants }
     const cashOperatingCosts = row.productionCost + row.abnormalWasteExpense
     const assetDisposalGainLoss = row.assetSaleOtherIncomeLoss + row.salvageGainLoss
-    const ebitda = row.revenue - row.costOfGoodsSold - row.abnormalWasteExpense
+    const ebitda = row.revenue + row.otherIncome - row.costOfGoodsSold - row.abnormalWasteExpense
     const ebit = ebitda - row.depreciation + assetDisposalGainLoss
     const profitBeforeTax = ebit + row.shortTermDepositInterest - row.interestExpense - foreignExchangeLoss
     const netIncome = profitBeforeTax - row.tax
