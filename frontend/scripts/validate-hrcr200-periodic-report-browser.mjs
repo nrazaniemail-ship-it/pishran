@@ -17,7 +17,9 @@ try {
  await page.waitForFunction(() => { const marker = document.querySelector('[data-testid="hrcr200-periodic-source"]'); return !!marker && !marker.textContent?.includes('warnings=no-result') }, null, { timeout: 30000 })
  const periodicStatus = await page.getByTestId('hrcr200-periodic-source').textContent()
  console.log('HRCR200 periodic result status:', periodicStatus)
- assert.ok(periodicStatus?.startsWith('periodic|'), 'final periodic result must be valid and aligned; status=' + periodicStatus)
+ const inputDiagnostic = await page.getByTestId('hrcr200-engine-input-diagnostic').textContent()
+ console.log('HRCR200 periodic input diagnostics:', inputDiagnostic)
+ assert.ok(periodicStatus?.startsWith('periodic|valid|'), 'final periodic result must be valid and aligned; status=' + periodicStatus + '; inputs=' + inputDiagnostic)
  const parse = value => Number.parseFloat(String(value).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٬,]/g,'').replace(/٫/g,'.').replace(/[^0-9.+-]/g,''))
  const read = async id => parse(await page.getByTestId(id).innerText())
  const values = { projectNpv: await read('hrcr200-kpi-npv'), projectIrrPercent: await read('hrcr200-kpi-irr'), equityNpv: await read('hrcr200-kpi-equity-npv'), equityIrrPercent: await read('hrcr200-kpi-equity-irr') }

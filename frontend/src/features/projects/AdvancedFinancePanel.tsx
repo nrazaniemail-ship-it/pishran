@@ -832,8 +832,26 @@ export default function AdvancedFinancePanel(props: Props) {
   const totalMovementChecks=statements.filter(r=>Object.values(r.movementChecks).every(value=>Math.abs(value)<=0.01)).length
   const periodicUnreconciledStatements=periodicStatements.filter(row=>!row.balanceSheet.reconciled)
   const maximumPeriodicBalanceDifference=Math.max(0,...periodicStatements.map(row=>Math.abs(row.balanceSheet.balanceDifference)))
+  const periodicInputDiagnostic=(()=>{
+    if(!periodicFinanceInput)return 'no-periodic-input'
+    const inspect=(values:unknown)=>{
+      if(!Array.isArray(values))return {type:typeof values}
+      return {length:values.length,nonFinite:values.flatMap((value,index)=>Number.isFinite(value)?[]:[{index,value:String(value)}]),
+        negative:values.flatMap((value,index)=>typeof value==='number'&&value<0?[{index,value}]:[])}
+    }
+    const annualKeys=['annualRevenue','annualVariableCost','annualFixedCost','annualDepreciation','annualFixedInvestment','annualPreOperatingCost','annualMaintenanceCapex','annualTaxRates','annualEquityContributions','annualEquityWorkingCapitalContributions','annualShortTermDepositInterest'] as const
+    const periodKeys=['workingCapitalByPeriod','rawMaterialsInventoryByPeriod','workInProgressInventoryByPeriod','finishedGoodsInventoryByPeriod','cashInHandByPeriod','shortTermDepositsByPeriod','periodInventoryChange','periodCostOfGoodsSold','periodRevenue','periodVariableCost','periodSubsidyIncome','periodAbnormalWasteExpense','periodDepreciationSchedule','periodAssetSaleSchedule','taxRatesByPeriod','taxableDeductionsByPeriod','taxCreditsByPeriod','foreignExchangeLossByPeriod'] as const
+    return JSON.stringify({
+      periods:periodicFinanceInput.periods.length,
+      annual:Object.fromEntries(annualKeys.map(key=>[key,inspect(periodicFinanceInput[key])])),
+      byPeriod:Object.fromEntries(periodKeys.filter(key=>periodicFinanceInput[key]!=null).map(key=>[key,inspect(periodicFinanceInput[key])])),
+      loans:(periodicFinanceInput.loans??[]).map(loan=>({id:loan.id,hasInput:!!loan.input,drawdowns:inspect(loan.input?.drawdowns)})),
+      loanOverrides:Object.entries(periodicFinanceInput.loanScheduleOverrides??{}).map(([id,rows])=>({id,...inspect(rows)})),
+    })
+  })()
 
   return <div className="fw-card" style={{marginTop:18}}>
+    {props.projectId==='comfar-hr-coil-200k'&&<span data-testid="hrcr200-engine-input-diagnostic" hidden>{periodicInputDiagnostic}</span>}
     <h3>{t('موتور مالی یکپارچه و کنترل‌های مالی','Integrated Financial Engine & Financial Controls')}</h3>
     {hasUnpostedStageInventoryData&&<div className="fw-validation" role="alert">
       <b>{t('دفتر تفصیلی موجودی با برنامه تولید/موجودی محصول‌به‌محصول تطبیق ندارد؛ گزارش‌های دوره‌ای، سه صورت مالی، حساسیت و سناریو متوقف شده‌اند.','The detailed inventory ledger does not reconcile to the product operating schedule; periodic reports, three statements, sensitivity and scenarios are blocked.')}</b>
