@@ -113,7 +113,20 @@ try {
   close(row?.fixedCost, 62260, 'Engine fixed operating cost ' + year)
   close(row?.depreciation, expectedDepreciation[index], 'Engine depreciation ' + year)
   close(row?.tax, expectedTax[index], 'Engine tax ' + year)
+  close(row?.interestExpense, expectedInterestByOperatingYear[index],
+   'Engine P&L financing cost ' + year)
+  close((statements[index + 2]?.incomeStatement?.profitBeforeTax ?? Number.NaN),
+   (row?.ebit ?? Number.NaN) - expectedInterestByOperatingYear[index],
+   'Engine P&L profit before tax bridge (EBIT less financing cost) ' + year, 0.05)
+  close((statements[index + 2]?.incomeStatement?.netIncome ?? Number.NaN),
+   expectedProfitBeforeTax[index] - expectedTax[index],
+   'Engine P&L net income bridge (PBT less income tax) ' + year, 0.05)
  }
+ // COMFAR III Expert HRCR200: P&L pages 82-85; balance sheet pages 89-93.
+ // The report publishes 15 operating-year P&L periods (1405-1419) and
+ // 17 balance-sheet periods (1403-1419); it does not publish a 1420 P&L/BS.
+ const expectedInterestByOperatingYear = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59,
+  ...Array(10).fill(0)]
  const expectedPrincipal = [964925.63,1264820.67,1657921.89,2173197.39,2848618.47]
  const expectedInterest = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59]
  const expectedCfads = [9602342.59,14451793.80,16364704.85,18303107.76,18712850.68]
@@ -134,13 +147,22 @@ try {
   close(statements[index]?.balanceSheet?.totalLiabilitiesAndEquity, expectedAssets[index],
    'Engine balance-sheet liabilities and equity ' + year, 0.05)
   close(statements[index]?.balanceSheet?.debt, expectedDebt[index],
-   'Engine balance-sheet debt ' + year, 0.05)
+   'Engine balance-sheet long-term debt ' + year, 0.05)
+  close(statements[index]?.balanceSheet?.totalLiabilities, expectedDebt[index],
+   'Engine balance-sheet total liabilities ' + year, 0.05)
+  close((statements[index]?.balanceSheet?.totalLiabilities ?? Number.NaN) -
+   (statements[index]?.balanceSheet?.debt ?? Number.NaN), 0,
+   'Engine balance-sheet current liabilities (COMFAR reports zero) ' + year, 0.05)
   close(statements[index]?.balanceSheet?.totalEquity, expectedNetWorth[index],
    'Engine balance-sheet total equity / COMFAR net worth ' + year, 0.05)
   close(statements[index]?.balanceSheet?.paidInCapital, expectedPaidInCapital[index],
    'Engine balance-sheet paid-in capital ' + year, 0.05)
   close(statements[index]?.balanceSheet?.retainedEarnings, expectedRetainedEarnings[index],
    'Engine balance-sheet retained earnings ' + year, 0.05)
+  close((statements[index]?.balanceSheet?.paidInCapital ?? 0) +
+   (statements[index]?.balanceSheet?.retainedEarnings ?? 0) +
+   (statements[index]?.balanceSheet?.grants ?? 0), expectedNetWorth[index],
+   'Engine balance-sheet equity component roll-up ' + year, 0.05)
   close((statements[index]?.balanceSheet?.netFixedAssets ?? 0) +
    (statements[index]?.balanceSheet?.deferredPreOperatingAssets ?? 0), expectedNetFixedAssets[index],
    'Engine balance-sheet net fixed assets plus deferred pre-operating assets ' + year, 0.05)
