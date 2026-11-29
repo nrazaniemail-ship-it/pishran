@@ -34,11 +34,15 @@ try {
  assert.ok(Math.abs(engineInput?.annualPreOperatingCost?.[1] - 167878.90) < 0.01)
  assert.equal(engineInput?.annualVariableCost?.[2], 30130083.97)
  assert.equal(engineInput?.annualFixedCost?.[2], 62260)
- assert.equal(Object.hasOwn(engineInput ?? {}, 'annualEquityWorkingCapitalContributions'), false,
-   'No explicit equity working-capital funding schedule means the full WC change remains in shareholder cash flow')
+ assert.ok(Array.isArray(engineInput?.annualEquityWorkingCapitalContributions),
+  'COMFAR-documented shareholder working-capital funding must be explicitly mapped to the periodic engine')
+ close(engineInput.annualEquityWorkingCapitalContributions[2], 3309144.53,
+  'COMFAR initial working-capital equity contribution 1405')
  assert.ok(Math.abs(engineOutput.rows?.[0]?.equityFreeCashFlow - (-8905157.30)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.equityFreeCashFlow - (-4186827.70)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[2]?.equityFreeCashFlow - 6238373.52) < 0.05)
+ assert.ok(Math.abs(engineOutput.rows?.[2]?.equityWorkingCapitalContribution - 3309144.53) < 0.02,
+  'The 1405 shareholder working-capital contribution must reach the actual engine row.')
  assert.ok(Math.abs(engineOutput.rows?.[0]?.projectFreeCashFlow - (-13907805.03)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.projectFreeCashFlow - (-8093664.03)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[0]?.capitalizedInterest - 1186151.73) < 0.05)
@@ -74,6 +78,16 @@ try {
  const expectedAssets = [13907805.03,22001469.06,33425577.30,43490063.78,55499412.72,
   69454181.27,83431775.07,97138927.31,110846079.55,124553231.78,138260384.02,
   152881090.33,167501796.65,182122502.96,196746434.33,211395711.74,226050984.82]
+ const expectedDebt = [5002647.73,8909484.06,7944558.42,6679737.75,5021815.87,2848618.47,...Array(11).fill(0)]
+ const expectedNetWorth = [8905157.30,13091985.00,25481018.88,36810326.03,50477596.85,
+  66605562.80,83431775.07,97138927.31,110846079.55,124553231.78,138260384.02,
+  152881090.33,167501796.65,182122502.96,196746434.33,211395711.74,226050984.82]
+ const expectedProfitBeforeTax = [9557778.26,11925586.47,14386600.87,16976806.26,17711802.39,
+  18276202.98,18276202.98,18276202.98,18276202.98,19494275.08,19494275.08,19494275.08,
+  19498575.16,19532369.88,19540364.11]
+ const expectedNetIncome = [9079889.35,11329307.15,13667270.83,16127965.95,16826212.27,
+  13707152.24,13707152.24,13707152.24,13707152.24,14620706.31,14620706.31,14620706.31,
+  14623931.37,14649277.41,14655273.08]
  for (let index = 0; index < 18; index++) {
   close(engineOutput.rows?.[index]?.closingWorkingCapital, expectedNwc[index],
    'Engine closing NWC ' + (1403 + index))
@@ -98,10 +112,22 @@ try {
   close(row?.cfads, expectedCfads[index], 'Engine CFADS ' + year, 0.02)
  }
  for (let index = 0; index < 17; index++) {
+  const year = 1403 + index
   close(statements[index]?.balanceSheet?.totalAssets, expectedAssets[index],
-   'Engine balance-sheet total assets ' + (1403 + index))
+   'Engine balance-sheet total assets ' + year)
   close(statements[index]?.balanceSheet?.totalLiabilitiesAndEquity, expectedAssets[index],
-   'Engine balance-sheet liabilities and equity ' + (1403 + index))
+   'Engine balance-sheet liabilities and equity ' + year)
+  close(statements[index]?.balanceSheet?.debt, expectedDebt[index],
+   'Engine balance-sheet debt ' + year)
+  close(statements[index]?.balanceSheet?.totalEquity, expectedNetWorth[index],
+   'Engine balance-sheet total equity / COMFAR net worth ' + year)
+ }
+ for (let index = 0; index < 15; index++) {
+  const year = 1405 + index
+  close(statements[index + 2]?.incomeStatement?.profitBeforeTax, expectedProfitBeforeTax[index],
+   'Engine P&L profit before tax ' + year)
+  close(statements[index + 2]?.incomeStatement?.netIncome, expectedNetIncome[index],
+   'Engine P&L net income ' + year)
  }
  console.log('HRCR200 three-statement diagnostics:', JSON.stringify(statements.map(row=>({period:row.period,balanceDifference:row.balanceSheet.balanceDifference,reconciled:row.balanceSheet.reconciled,movementChecks:row.movementChecks,closingCash:row.cashFlowStatement.closingCash,totalAssets:row.balanceSheet.totalAssets,totalLiabilitiesAndEquity:row.balanceSheet.totalLiabilitiesAndEquity}))))
  assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
