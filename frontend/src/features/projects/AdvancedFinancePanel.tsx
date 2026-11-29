@@ -841,12 +841,32 @@ export default function AdvancedFinancePanel(props: Props) {
     }
     const annualKeys=['annualRevenue','annualVariableCost','annualFixedCost','annualDepreciation','annualFixedInvestment','annualPreOperatingCost','annualMaintenanceCapex','annualTaxRates','annualEquityContributions','annualEquityWorkingCapitalContributions','annualShortTermDepositInterest'] as const
     const periodKeys=['workingCapitalByPeriod','rawMaterialsInventoryByPeriod','workInProgressInventoryByPeriod','finishedGoodsInventoryByPeriod','cashInHandByPeriod','shortTermDepositsByPeriod','periodInventoryChange','periodCostOfGoodsSold','periodRevenue','periodVariableCost','periodSubsidyIncome','periodAbnormalWasteExpense','periodDepreciationSchedule','periodAssetSaleSchedule','taxRatesByPeriod','taxableDeductionsByPeriod','taxCreditsByPeriod','foreignExchangeLossByPeriod'] as const
+    const issueSummary=(value:unknown)=>{const item=value as {valid?:boolean;issues?:string[]}|null|undefined;return item?{valid:item.valid??null,issues:item.issues??[]}:null}
+    const loanOverrideIssues=Object.entries(periodicFinanceInput.loanScheduleOverrides??{}).map(([id,rows])=>({
+      id,length:rows.length,invalidRows:rows.flatMap((row,index)=>{
+        const values=row as Record<string,unknown>
+        const keys=['drawdown','openingBalance','periodRatePercent','interestExpense','capitalizedInterest','financingFeeExpense','commitmentFeeExpense','capitalizedFinancingFees','principal','closingBalance','debtService']
+        const invalid=keys.filter(key=>!Number.isFinite(values[key]))
+        return invalid.length?[{period:index+1,fields:invalid}]:[]
+      })
+    }))
     return JSON.stringify({
       periods:periodicFinanceInput.periods.length,
       annual:Object.fromEntries(annualKeys.map(key=>[key,inspect(periodicFinanceInput[key])])),
       byPeriod:Object.fromEntries(periodKeys.filter(key=>periodicFinanceInput[key]!=null).map(key=>[key,inspect(periodicFinanceInput[key])])),
+      schedules:{
+        baseProduct:issueSummary(baseProductOperatingSchedule),
+        productOperating:issueSummary(productOperatingSchedule),
+        projectTax:issueSummary(projectTaxSchedule),
+        workingCapitalDraft:issueSummary(workingCapitalDraftSchedule),
+        scalarWorkingCapital:issueSummary(scalarWorkingCapitalSchedule),
+        salesTax:issueSummary(salesTaxLedgerResult),
+        loanDraft:issueSummary(loanDraftIntegration),
+        stageJournalLoaded,
+      },
+      draftCounts:{workingCapital:props.workingCapitalDrafts?.length??0,sales:props.productFinancialDrafts?.sales?.length??0,productionCosts:props.productFinancialDrafts?.productionCosts?.length??0},
       loans:(periodicFinanceInput.loans??[]).map(loan=>({id:loan.id,hasInput:!!loan.input,drawdowns:inspect(loan.input?.drawdowns)})),
-      loanOverrides:Object.entries(periodicFinanceInput.loanScheduleOverrides??{}).map(([id,rows])=>({id,...inspect(rows)})),
+      loanOverrides:loanOverrideIssues,
     })
   })()
 
