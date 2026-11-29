@@ -1343,8 +1343,9 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     if (dscrCovenantStatus === 'breach') warnings.push('Minimum DSCR covenant breached in period ' + (index + 1) + ': actual ' + dscr!.toFixed(4) + ', minimum ' + input.minimumDscr!.toFixed(4) + '.')
     const projectCashFlowTax = input.taxAmountOverridesByPeriod ? periodTax.tax : unleveredPeriodTax.tax
     const projectFreeCashFlow = ebit + shortTermDepositInterest[index] - assetSale.otherIncomeLoss - salvageGainLoss - projectCashFlowTax + depreciation[index]
-      - fixedInvestment[index] - preOperatingCost[index] - maintenanceCapex[index]
-      - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage
+      - fixedInvestment[index] - preOperatingCost[index]
+      - (input.capitalizedInterestIsSeparateFromPreOperatingCost ? capitalizedInterest + capitalizedFinancingFees : 0)
+      - maintenanceCapex[index] - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage
     const equityFreeCashFlow = -equityContribution[index] + revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense
       - periodTax.tax - interestExpense - principal - maintenanceCapex[index]
       - equityWorkingCapitalCashFlow + assetSale.saleProceeds + terminalSalvage
@@ -1407,7 +1408,8 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const closingAutomaticOverdraft = automaticFundingSchedule.length ? automaticFundingSchedule[automaticFundingSchedule.length-1].automaticOverdraftBalance : 0
   const projectFlows = rows.map(row=>row.projectFreeCashFlow)
   const equityFlows = rows.map(row=>row.equityFreeCashFlow)
-  const investmentFlows = rows.map(row=>row.fixedInvestment + row.preOperatingCost + Math.max(0,row.changeInWorkingCapital))
+  const investmentFlows = rows.map(row=>row.fixedInvestment + row.preOperatingCost +
+    (input.capitalizedInterestIsSeparateFromPreOperatingCost ? row.capitalizedInterest + row.capitalizedFinancingFees : 0) + Math.max(0,row.changeInWorkingCapital))
   const discountRate = input.discountRatePercent
   const npvProject = discountRate == null ? null : calculatePeriodicNpv(projectFlows,periods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
   const presentValueInvestment = discountRate == null ? null : calculatePeriodicNpv(investmentFlows,periods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
