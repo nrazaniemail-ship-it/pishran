@@ -622,9 +622,6 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
     stage:defaults.stage,
     foundation:resolvedFoundation,
     financialForms,
-    finance:imported&&project.id==='comfar-hr-coil-200k'
-      ?{...defaults.finance,...v.finance,equityCost:Number(v.finance?.equityCost)>0?Number(v.finance.equityCost):30}
-      :v.finance??defaults.finance,
     fixedInvestmentItems:legacyBlankComfarPlate?defaults.fixedInvestmentItems:(imported&&!hasFixedAcquisitions?defaults.fixedInvestmentItems:savedFixedItems).map(item=>({...item,depreciationBasis:item.depreciationBasis??'unresolved',acquisitions:item.acquisitions.map(acquisition=>({...acquisition,allocationBasis:acquisition.allocationBasis??'unallocated'})),depreciation:{...item.depreciation,lengthMonths:item.depreciation?.lengthMonths??0,firstDepreciationMonths:item.depreciation?.firstDepreciationMonths??12}})),
     fixedInvestmentSeedVersion:legacyBlankComfarPlate?defaults.fixedInvestmentSeedVersion:Math.max(Number(v.fixedInvestmentSeedVersion)||0,defaults.fixedInvestmentSeedVersion),
     startingFixedAssets:legacyBlankComfarPlate?[]:Array.isArray(v.startingFixedAssets)?v.startingFixedAssets:[],
@@ -637,7 +634,9 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
     balance:legacyBlankComfarPlate?defaults.balance:Array.isArray(v.balance)?v.balance:defaults.balance,
     utilities:legacyBlankComfarPlate?defaults.utilities:Array.isArray(v.utilities)?v.utilities:defaults.utilities,
     risks:legacyBlankComfarPlate?defaults.risks:Array.isArray(v.risks)?v.risks:defaults.risks,
-    finance:legacyBlankComfarPlate?defaults.finance:{...defaults.finance,...v.finance},
+    finance:legacyBlankComfarPlate?defaults.finance:imported&&project.id==='comfar-hr-coil-200k'
+      ?{...defaults.finance,...v.finance,equityCost:Number(v.finance?.equityCost)>0?Number(v.finance.equityCost):30}
+      :{...defaults.finance,...v.finance},
     capex:legacyBlankComfarPlate?defaults.capex:imported&&!hasPositiveRows(v.capex)?defaults.capex:(Array.isArray(v.capex)?v.capex:defaults.capex),
     opex:legacyBlankComfarPlate?defaults.opex:imported&&!hasPositiveRows(v.opex)?defaults.opex:(Array.isArray(v.opex)?v.opex:defaults.opex),
     scope:legacyBlankComfarPlate?defaults.scope:{...defaults.scope,...v.scope}
