@@ -497,6 +497,8 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
 export type ComfarProjectEngineSchedules = {
   depreciationByPeriod?: number[]
   equityContributionsByPeriod?: number[]
+  /** Source-derived net working-capital closing balances, aligned to the requested fiscal years. */
+  workingCapitalByPeriod?: number[]
   taxAmountOverridesByPeriod?: number[]
   cashFlowOpexByPeriod?: number[]
   cashFlowCostOfSalesByPeriod?: number[]
