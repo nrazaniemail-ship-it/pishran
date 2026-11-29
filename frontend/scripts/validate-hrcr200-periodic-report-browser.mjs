@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+const baseUrl = process.env.PISHRA_HRCR200_BASE_URL ?? 'http://127.0.0.1:4178/'
+const browser = await chromium.launch({ headless: true })
+try {
+ const page = await browser.newPage()
+ const pageErrors = []
+ page.on('pageerror', error => pageErrors.push(error.message))
+ await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+ await page.getByRole('button', { name: 'پروژه‌ها' }).click()
+ const project = page.locator('.project-card').filter({ hasText: '۲۰۰ هزار تن' })
+ await project.waitFor({ state: 'visible', timeout: 20000 })
+ await project.click()
+ await page.locator('.fw-steps button').filter({ hasText: 'جریان نقدی و شاخص‌های مالی' }).click()
+ await page.getByTestId('hrcr200-periodic-source').waitFor({ state: 'attached', timeout: 30000 })
+ const parse = value => Number.parseFloat(String(value).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٬,]/g,'').replace(/٫/g,'.').replace(/[^0-9.+-]/g,''))
+ const read = async id => parse(await page.getByTestId(id).innerText())
+ const values = { projectNpv: await read('hrcr200-kpi-npv'), projectIrrPercent: await read('hrcr200-kpi-irr'), equityNpv: await read('hrcr200-kpi-equity-npv'), equityIrrPercent: await read('hrcr200-kpi-equity-irr') }
+ for (const [key,value] of Object.entries(values)) assert.ok(Number.isFinite(value), key+' must come from a valid periodic result')
+ console.log('HRCR200 periodic finance browser result:', JSON.stringify({ ...values, comfarReference: { projectNpv: 31399764.27, projectIrrPercent: 48.31, equityNpv: 23579675.01, equityIrrPercent: 57.99 }, pageErrors }))
+ assert.deepEqual(pageErrors, [], 'HRCR200 wizard must not emit browser runtime errors')
+} finally { await browser.close() }

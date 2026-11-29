@@ -5,7 +5,7 @@ import { allocateJointVentureCashFlows, type JointVenturePartner, type PartnerFi
 import { listFinancialMethods } from './financialMethodDirectory'
 import type { ProjectCalendarPeriod, ProjectPeriodFrequency, ProjectDiscountConvention, OpeningCurrentAccounts, ProjectFoundation } from './projectFoundation'
 import type { WorkingCapitalComponentFormDraft } from './projectModelFormDrafts'
-import { buildWorkingCapitalScheduleFromDrafts, bindWorkingCapitalDraftsToPeriodicFinance } from './workingCapitalDraftIntegration'
+import { buildWorkingCapitalScheduleFromDrafts, buildScalarWorkingCapitalSchedule, bindWorkingCapitalDraftsToPeriodicFinance } from './workingCapitalDraftIntegration'
 import { buildProductOperatingSchedule } from './productOperatingSchedule'
 import { buildAbnormalWasteAccountingPostings, canPersistStageAccountingPostings, reconcileInventoryThreeWay, reconcileInventoryReference, reconcileStageInventoryMovements } from './inventoryControlLedgers'
 import { loadStageInventoryAccountingPostings, persistStageInventoryAccountingPostings, type PersistedStageInventoryAccountingPosting } from './stageInventoryAccountingStore'
@@ -336,8 +336,13 @@ export default function AdvancedFinancePanel(props: Props) {
   }
   const result=useMemo(()=>calculateIntegratedFinance(input),[JSON.stringify(input)])
   const workingCapitalDraftSchedule=useMemo(()=>props.workingCapitalDrafts?.length
-    ?buildWorkingCapitalScheduleFromDrafts({workingCapital:props.workingCapitalDrafts},projectPeriods,props.openingWorkingCapitalBalance??0)
-    :null,[JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(projectPeriods),props.openingWorkingCapitalBalance])
+    ?buildWorkingCapitalScheduleFromDrafts({workingCapital:props.workingCapitalDrafts},projectPeriods,props.openingWorkingCapitalBalance??0,props.recoverTerminalWorkingCapital??true)
+    :null,[JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(projectPeriods),props.openingWorkingCapitalBalance,props.recoverTerminalWorkingCapital])
+  const scalarWorkingCapitalSchedule=useMemo(()=>props.workingCapitalDrafts?.length?null:
+    buildScalarWorkingCapitalSchedule(props.initialWorkingCapital,projectPeriods,
+      projectPeriods.filter(period=>fiscalYearIndexForPeriod(period,projectPeriods,props.fiscalYearStartMonth??1)<construction).length,
+      props.recoverTerminalWorkingCapital??true),
+    [props.initialWorkingCapital,JSON.stringify(projectPeriods),props.fiscalYearStartMonth,construction,props.workingCapitalDrafts?.length,props.recoverTerminalWorkingCapital])
   const baseProductOperatingSchedule=useMemo(()=>props.productFinancialDrafts&&(props.productFinancialDrafts.sales.length||props.productFinancialDrafts.productionCosts.length)
     ?buildProductOperatingSchedule(props.productFinancialDrafts,projectPeriods,props.fiscalYearStartMonth??1,props.currency)
     :null,[JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(projectPeriods),props.fiscalYearStartMonth,props.currency])
@@ -477,11 +482,14 @@ export default function AdvancedFinancePanel(props: Props) {
       const opexFactor=Math.pow(1+state.opexEscalationPercent/100,operatingYear)
       return calculateOperatingCycleWorkingCapital(workingCapitalPolicy,annualRow.utilization,salesFactor,opexFactor)
     })
-    const estimatedWorkingCapitalByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.netWorkingCapital)
+    const estimatedWorkingCapitalByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1&&props.recoverTerminalWorkingCapital!==false?0:row.netWorkingCapital)
     const cashInHandByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:Math.max(0,row.minimumCash-(row.shortTermDeposits??0)))
     const shortTermDepositsByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.shortTermDeposits??0)
-    let periodicWorkingCapitalByPeriod=workingCapitalDraftSchedule?.valid?[...workingCapitalDraftSchedule.closingWorkingCapital]:[...estimatedWorkingCapitalByPeriod]
-    if(periodicWorkingCapitalByPeriod.length) periodicWorkingCapitalByPeriod[periodicWorkingCapitalByPeriod.length-1]=0
+    let periodicWorkingCapitalByPeriod=workingCapitalDraftSchedule
+      ?workingCapitalDraftSchedule.valid?[...workingCapitalDraftSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN)
+      :scalarWorkingCapitalSchedule
+        ?scalarWorkingCapitalSchedule.valid?[...scalarWorkingCapitalSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN)
+        :[...estimatedWorkingCapitalByPeriod]
     const inventoryDetailByCategory=(category:'inventory'|'work-in-progress',fallback:number[])=>{
       if(props.workingCapitalDrafts?.length&&!workingCapitalDraftSchedule?.valid)return Array(periods.length).fill(Number.NaN)
       if(!props.workingCapitalDrafts?.length&&!productOperatingSchedule?.hasInventoryFlow&&category==='inventory'&&state.workingCapitalDays.raw>0&&state.workingCapitalBases.rawMaterials<=0)
@@ -507,7 +515,7 @@ export default function AdvancedFinancePanel(props: Props) {
           Math.abs((rawMaterialsInventoryByPeriod[index]??Number.NaN)-(productOperatingSchedule.periodRawMaterialInventoryValue[index]??Number.NaN))>0.01||
           Math.abs((workInProgressInventoryByPeriod[index]??Number.NaN)-(productOperatingSchedule.periodWipInventoryValue[index]??Number.NaN))>0.01)
         if(mismatches)periodicWorkingCapitalByPeriod=Array(periods.length).fill(Number.NaN)
-      }else{
+      }else if(!scalarWorkingCapitalSchedule?.valid){
         periodicWorkingCapitalByPeriod=periodicWorkingCapitalByPeriod.map((balance,index)=>{
           const actualInventory=(productOperatingSchedule.periodRawMaterialInventoryValue[index]??0)+(productOperatingSchedule.periodWipInventoryValue[index]??0)
           if(index===periods.length-1)return actualInventory
@@ -550,7 +558,7 @@ export default function AdvancedFinancePanel(props: Props) {
     const bindFinishedGoods=(financeInput:PeriodicProjectFinanceInput):PeriodicProjectFinanceInput|null=>{
       let boundInput=financeInput
       if(productOperatingSchedule?.valid){
-        const hasExplicitFinishedGoods=(props.workingCapitalDrafts?.some(item=>item.category==='finished-goods')??false)||props.comfarAggregateWorkingCapitalIncludesInventory===true
+        const hasExplicitFinishedGoods=(props.workingCapitalDrafts?.some(item=>item.category==='finished-goods')??false)||props.comfarAggregateWorkingCapitalIncludesInventory===true||scalarWorkingCapitalSchedule?.valid===true
         const estimatedFinishedGoodsByPeriod=!props.workingCapitalDrafts?.length
           ?workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.finishedGoods)
           :[]
@@ -592,7 +600,7 @@ export default function AdvancedFinancePanel(props: Props) {
       return {result:calculateIntegratedPeriodicFinance(invalidInput),input:invalidInput}
     }
     return {result:calculateIntegratedPeriodicFinance(withFinishedGoods),input:withFinishedGoods}
-  },[JSON.stringify(input),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),JSON.stringify(props.comfarCashFlowOpexByPeriod??[]),JSON.stringify(props.comfarCashFlowFixedCostByPeriod??[]),productOperatingSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
+  },[JSON.stringify(input),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),JSON.stringify(props.comfarCashFlowOpexByPeriod??[]),JSON.stringify(props.comfarCashFlowFixedCostByPeriod??[]),props.initialWorkingCapital,productOperatingSchedule,scalarWorkingCapitalSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
   const periodicFinanceResult=periodicFinanceBundle?.result??null
   const periodicFinanceInput=periodicFinanceBundle?.input??null
   const periodicTaxSourceReference=[...new Set((periodicFinanceResult?.rows??[]).map(row=>row.taxAmountSourceReference).filter((value):value is string=>!!value))].join(' | ')
@@ -838,6 +846,8 @@ export default function AdvancedFinancePanel(props: Props) {
     {props.valueAddedAnalysisEnabled&&valueAddedAnalysisResult?.valid!==true&&<div className="fw-validation" role="alert"><b>{t('دفتر ارزش افزوده COMFAR هنوز آماده تأیید نیست.','The COMFAR value-added ledger is not ready for validation.')}</b>{(valueAddedAnalysisResult?.issues??['Complete all period inputs, source references and CPP/CPS / investment reconciliations.']).map((issue,index)=><p className="fw-hint" key={index}>{issue}</p>)}</div>}
     {props.valueAddedAnalysisEnabled&&valueAddedAnalysisResult?.valid&&<div className="fw-result"><b>{t('ارزش افزوده خالص ملی (NNVA)','Net national value added (NNVA)')}: {money(valueAddedAnalysisResult.totals.netNationalValueAdded)} {props.currency}</b> · {t('نسبت کارایی مطلق','Absolute efficiency')}: {valueAddedAnalysisResult.totals.absoluteEfficiencyRatio===null?'—':money(valueAddedAnalysisResult.totals.absoluteEfficiencyRatio)}</div>}
     {productOperatingSchedule&&!productOperatingSchedule.valid&&<div className="fw-validation" role="alert"><b>{t('برنامه تولید، موجودی و فروش محصول‌به‌محصول کامل یا معتبر نیست؛ گزارش مالی دوره‌ای متوقف شده است.','Product-by-product production, inventory and sales schedules are incomplete or invalid; periodic financial reporting is blocked.')}</b>{productOperatingSchedule.issues.map((issue,index)=><p className="fw-hint" key={index}>{issue}</p>)}</div>}
+    {scalarWorkingCapitalSchedule&&!scalarWorkingCapitalSchedule.valid&&<div className="fw-validation" role="alert"><b>{t('سرمایه در گردش اولیه به برنامه دوره‌ای متصل نشد؛ محاسبه متوقف شده است.','Initial working capital could not be bound to the periodic schedule; calculation is blocked.')}</b>{scalarWorkingCapitalSchedule.issues.map((issue,index)=><p className="fw-hint" key={index}>{issue}</p>)}</div>}
+    {scalarWorkingCapitalSchedule?.valid&&<p className="fw-hint">{t('مانده سرمایه در گردش اولیه از نخستین دوره بهره‌برداری به موتور دوره‌ای متصل شده است.','The initial working-capital balance is connected to the periodic engine from the first operating period.')}</p>}
     {workingCapitalDraftSchedule&&!workingCapitalDraftSchedule.valid&&<div className="fw-validation" role="alert"><b>{t('برنامه سرمایه در گردش از فرم‌های تفصیلی معتبر نیست؛ محاسبات دوره‌ای متوقف شده است.','The detailed working-capital schedule is invalid; periodic calculations are blocked.')}</b>{workingCapitalDraftSchedule.issues.map((issue,index)=><p className="fw-hint" key={index}>{issue}</p>)}</div>}
     {workingCapitalDraftSchedule?.valid&&<>
       <p className="fw-hint">{t('مانده‌های سرمایه در گردش از فرم‌های تفصیلی به موتور دوره‌ای متصل شده‌اند؛ افزایش/کاهش مانده خالص در جریان نقدی ثبت می‌شود.','Detailed working-capital closing balances are connected to the periodic engine; net balance movements are posted to cash flow.')}</p>

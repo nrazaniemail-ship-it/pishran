@@ -85,3 +85,31 @@ assert.equal(negativeNetWorkingCapital.terminalRecoveryAmount,-35,
 assert.equal(negativeNetWorkingCapital.openingWorkingCapital,-10)
 
 console.log('Working-capital draft integration validation passed.')
+
+
+const scalarPeriods = [...periods,
+  { index: 3, startDate: '2025-07-01', endDate: '2025-09-30', days: 92, partial: false },
+  { index: 4, startDate: '2025-10-01', endDate: '2025-12-31', days: 92, partial: false },
+]
+const scalarRecovered = adapter.buildScalarWorkingCapitalSchedule(100, scalarPeriods, 2, true)
+assert.equal(scalarRecovered.valid, true)
+assert.deepEqual(scalarRecovered.closingWorkingCapital, [0, 0, 100, 0])
+assert.deepEqual(scalarRecovered.changeInWorkingCapital, [0, 0, 100, -100])
+assert.equal(scalarRecovered.terminalRecoveryAmount, 100)
+const scalarRetained = adapter.buildScalarWorkingCapitalSchedule(100, scalarPeriods, 2, false)
+assert.equal(scalarRetained.valid, true)
+assert.deepEqual(scalarRetained.closingWorkingCapital, [0, 0, 100, 100])
+assert.deepEqual(scalarRetained.changeInWorkingCapital, [0, 0, 100, 0])
+assert.equal(scalarRetained.terminalRecoveryAmount, 0)
+assert.equal(adapter.buildScalarWorkingCapitalSchedule(0, periods, 1), null)
+assert.equal(adapter.buildScalarWorkingCapitalSchedule(Number.NaN, periods, 1)?.valid, false)
+assert.equal(adapter.buildScalarWorkingCapitalSchedule(100, periods, periods.length)?.valid, false)
+const reportingSource = await readFile(new URL('../src/features/projects/periodicFinanceReporting.ts', import.meta.url), 'utf8')
+const reportingJs = ts.transpileModule(reportingSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const reporting = await import('data:text/javascript;base64,' + Buffer.from(reportingJs).toString('base64'))
+const periodicResult = { valid: true, rows: [{ projectFreeCashFlow: -100, equityFreeCashFlow: -60 }, { projectFreeCashFlow: 140, equityFreeCashFlow: 100 }] }
+assert.equal(reporting.selectFinalPeriodicFinance(periodicResult, 2), periodicResult)
+assert.equal(reporting.selectFinalPeriodicFinance(periodicResult, 3), null)
+assert.equal(reporting.selectFinalPeriodicFinance({ ...periodicResult, valid: false }, 2), null)
+assert.equal(reporting.selectFinalPeriodicFinance(null, 2), null)
+console.log('Scalar working-capital and periodic-reporting source validation passed.')

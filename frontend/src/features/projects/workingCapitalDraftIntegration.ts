@@ -183,3 +183,27 @@ export function bindWorkingCapitalDraftsToPeriodicFinance(
     schedule,
   }
 }
+
+
+/** Scalar working-capital fallback when no detailed component ledger exists. */
+export function buildScalarWorkingCapitalSchedule(
+  amount: number | null | undefined, periods: ProjectCalendarPeriod[],
+  constructionPeriodCount: number, recoverTerminalWorkingCapital = true,
+): WorkingCapitalDraftSchedule | null {
+  if (amount == null || amount === 0) return null
+  const invalid = (issue: string): WorkingCapitalDraftSchedule => ({
+    valid: false, issues: [issue], componentRows: [], closingWorkingCapital: [],
+    changeInWorkingCapital: [], openingWorkingCapital: 0, terminalRecoveryAmount: 0,
+  })
+  if (!Number.isFinite(amount)) return invalid('Scalar working capital must be a finite amount.')
+  if (!Array.isArray(periods) || !periods.length) return invalid('A non-empty project calendar is required.')
+  if (!Number.isInteger(constructionPeriodCount) || constructionPeriodCount < 0 || constructionPeriodCount >= periods.length)
+    return invalid('Scalar working capital requires at least one operating period after construction.')
+  if (periods.some(period => !period || !Number.isInteger(period.days) || period.days <= 0))
+    return invalid('Scalar working capital requires valid positive-duration periods.')
+  const closingWorkingCapital = periods.map((_, index) => index < constructionPeriodCount ? 0 : amount)
+  const terminalRecoveryAmount = recoverTerminalWorkingCapital ? amount : 0
+  if (recoverTerminalWorkingCapital) closingWorkingCapital[closingWorkingCapital.length - 1] = 0
+  const changeInWorkingCapital = closingWorkingCapital.map((closing, index) => closing - (index === 0 ? 0 : closingWorkingCapital[index - 1]))
+  return { valid: true, issues: [], componentRows: [], closingWorkingCapital, changeInWorkingCapital, openingWorkingCapital: 0, terminalRecoveryAmount }
+}
