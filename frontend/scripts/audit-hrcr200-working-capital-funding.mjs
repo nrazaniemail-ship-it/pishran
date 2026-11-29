@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import ts from 'typescript'
 
-const projectSource = await readFile(new URL('../src/features/projects/comfarProjectInputData.ts', import.meta.url), 'utf8')
-const panelSource = await readFile(new URL('../src/features/projects/AdvancedFinancePanel.tsx', import.meta.url), 'utf8')
+const root = new URL('../src/features/projects/', import.meta.url)
+const projectSource = await readFile(new URL('comfarProjectInputData.ts', root), 'utf8')
+const wizardSource = await readFile(new URL('FeasibilityWizard.tsx', root), 'utf8')
+const panelSource = await readFile(new URL('AdvancedFinancePanel.tsx', root), 'utf8')
+
 const sourceJs = ts.transpileModule(projectSource, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
@@ -11,32 +14,40 @@ const sourceModule = await import('data:text/javascript;base64,' + Buffer.from(s
 const project = sourceModule.COMFAR_PROJECT_INPUTS['comfar-hr-coil-200k']
 assert.ok(project, 'HRCR200 COMFAR source data must exist')
 
-const periods = project.workingCapital.map(row => ({
-  year: Number(row.period),
-  closing: row.inventory + row.cash - (row.payables ?? 0),
-}))
-assert.equal(periods.length, 18, 'HRCR200 source working-capital schedule must contain 18 annual rows')
-assert.equal(periods[0].year, 1403)
-assert.equal(periods[1].year, 1404)
-assert.equal(periods[2].year, 1405)
-assert.ok(Math.abs(periods[1].closing) < 0.01, '1404 opening comparison balance must be zero')
-assert.ok(Math.abs(periods[2].closing - 3309144.53) < 0.01,
+const sourceRows = project.workingCapital
+assert.equal(sourceRows.length, 18, 'HRCR200 source working-capital schedule must contain 18 annual rows')
+assert.deepEqual(sourceRows.map(row => Number(row.period)), Array.from({ length: 18 }, (_, index) => 1403 + index),
+  'HRCR200 source years must be continuous from 1403 through 1420')
+const expectedClosing = sourceRows.map(row => row.inventory + row.cash - (row.payables ?? 0))
+assert.ok(expectedClosing.every(Number.isFinite), 'All source net working-capital balances must be finite')
+assert.ok(Math.abs(expectedClosing[0]) < 0.01, '1403 source working capital must be zero')
+assert.ok(Math.abs(expectedClosing[1]) < 0.01, '1404 source working capital must be zero')
+assert.ok(Math.abs(expectedClosing[2] - 3309144.53) < 0.01,
   '1405 COMFAR closing working capital must equal inventory + cash - payables')
 
 const schedules = sourceModule.buildComfarProjectEngineSchedules('comfar-hr-coil-200k', 1403, 18)
 assert.ok(schedules, 'HRCR200 engine schedules must be buildable')
 assert.ok(Array.isArray(schedules.equityContributionsByPeriod),
-  'ordinary COMFAR shareholder contributions must be mapped')
+  'ordinary COMFAR shareholder contributions must remain mapped')
+assert.ok(Array.isArray(schedules.workingCapitalByPeriod),
+  'COMFAR net working capital must be mapped into an 18-period engine schedule')
+assert.equal(schedules.workingCapitalByPeriod.length, 18)
+for (let index = 0; index < 18; index++) {
+  assert.ok(Math.abs(schedules.workingCapitalByPeriod[index] - expectedClosing[index]) < 0.01,
+    'Engine working-capital schedule must reconcile to COMFAR source in year ' + (1403 + index))
+}
 
-// Important audit finding: the source schedule exists, but the adapter currently
-// does not expose it as periodic working capital. The panel therefore obtains
-// working capital from drafts, scalar inputs, or its operating-cycle estimate.
-assert.equal(Object.hasOwn(schedules, 'workingCapitalByPeriod'), false,
-  'Audit expectation: COMFAR working-capital source is not currently mapped by the schedule adapter')
-assert.match(panelSource, /workingCapitalDraftSchedule\s*\?/)
-assert.match(panelSource, /scalarWorkingCapitalSchedule\s*\?/)
-assert.match(panelSource, /estimatedWorkingCapitalByPeriod/)
-assert.match(panelSource, /workingCapitalByPeriod:\s*periodicWorkingCapitalByPeriod/)
-assert.match(panelSource, /equityWorkingCapitalContributions\s*=\s*props\.projectId===['"]comfar-hr-coil-200k['"]/)
+// Verify the source-to-engine handoff: wizard -> panel prop -> periodic engine input.
+assert.match(wizardSource,
+  /comfarWorkingCapitalByPeriod=\{projectComfarEngineSchedules\?\.workingCapitalByPeriod\}/,
+  'FeasibilityWizard must pass the report-derived schedule into AdvancedFinancePanel')
+assert.match(panelSource, /comfarWorkingCapitalByPeriod\?:\s*number\[\]/,
+  'AdvancedFinancePanel must declare the COMFAR schedule prop')
+assert.match(panelSource,
+  /:props\.comfarWorkingCapitalByPeriod\?\.length===periods\.length\s*\?\[\.\.\.props\.comfarWorkingCapitalByPeriod\]/,
+  'The report schedule must be used when no explicit draft or scalar schedule takes precedence')
+assert.match(panelSource,
+  /workingCapitalByPeriod:\s*periodicWorkingCapitalByPeriod/,
+  'The selected working-capital balances must reach PeriodicProjectFinanceInput')
 
-console.log('HRCR200 audit passed: 18-period COMFAR working-capital source is present; adapter mapping gap and UI fallback path are confirmed.')
+console.log('HRCR200 audit passed: all 18 COMFAR working-capital balances reconcile and the schedule is wired through the wizard and finance panel into the periodic engine input.')
