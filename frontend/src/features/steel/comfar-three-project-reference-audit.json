@@ -9,6 +9,15 @@
       "sourceDocument": "COMFAR III - HRCR200",
       "pdfPages": 135,
       "verifiedPagesReadInThisAudit": [
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
         50,
         51,
         52,
@@ -17,23 +26,41 @@
         55,
         56,
         57,
-        58
+        58,
+        63,
+        64,
+        66,
+        68,
+        69,
+        70,
+        71,
+        82,
+        83,
+        84,
+        85,
+        87,
+        90,
+        92,
+        93
       ],
       "coverage": {
-        "balanceSheet": "not-extracted-completely",
-        "incomeStatement": "not-extracted-completely",
-        "depreciation": "not-extracted-completely",
-        "tax": "not-extracted-completely",
-        "workingCapital": "not-extracted-completely",
-        "debt": "partial-pages-52-to-58",
-        "cashFlow": "partial-pages-50-to-51"
+        "balanceSheet": "summary-lines-read-pages-89-to-93; period rows and engine comparison not yet extracted",
+        "incomeStatement": "selected annual P&L rows read pages 82-85; 1405-1419 sales, variable/fixed cost, financing cost, taxable profit, tax and net profit; not yet normalized into full reference rows",
+        "depreciation": "aggregate depreciation rows read pages 24-27; asset-level methods and useful lives not verified",
+        "tax": "annual tax rows read pages 82-85 and cash-flow pages 67-71; taxable-profit bridge partially available",
+        "workingCapital": "cash-flow changes read pages 66-71; opening and closing working-capital balance detail not yet extracted",
+        "debt": "pages 52-58 debt schedule available; source schedule requires full period reconciliation against balance sheet",
+        "cashFlow": "annual cash-flow pages 67-71 read; selected annual cash-flow lines remain to be normalized and engine-compared"
       },
       "periodRows": [],
       "notes": [
         "Page 52 contains long-term debt drawdown, repayment, closing balance, capitalized interest and payable interest for construction years 1403-1404 and operation year 1405.",
         "Pages 53-55 contain long-term debt schedule through 1413; pages 55-56 show no later long-term or short-term debt movements.",
         "Pages 57-58 contain debt balance roll-forward through 1419.",
-        "The complete periodic balance sheet, P&L, depreciation, tax and working-capital rows have not yet been transcribed."
+        "The complete periodic balance sheet, P&L, depreciation, tax and working-capital rows have not yet been transcribed.",
+        "Second source pass: printed pages 82-85 contain annual P&L rows for 1405-1419; printed pages 89-93 contain projected balance-sheet rows and totals for 1403-1419. These are source observations, not yet normalized into the periodic reference dataset or compared with engine statements.",
+        "Printed pages 29-31 report total net sales of 43,581,720 (1405), 49,807,680 (1406), 56,033,640 (1407), and 62,259,600 (1408-1419) million Rial. These totals reconcile exactly to the separately transcribed Hot Rolled Coil sales plus Scrape# byproduct sales. The 859,600 difference in 1408 is the byproduct sales subledger, not a source discrepancy.",
+        "The production-sales schedule's 61,400,000 coil sales and 859,600 Scrape# sales sum to the COMFAR total 62,259,600 for 1408; preserve main-product and byproduct schedules separately and validate their aggregate against printed total sales."
       ]
     },
     {

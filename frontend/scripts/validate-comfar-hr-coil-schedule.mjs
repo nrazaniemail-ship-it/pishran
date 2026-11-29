@@ -32,6 +32,18 @@ for(const row of input.byproductSalesSchedule){
  close(row.sales*row.netUnitPrice,row.salesRevenue,'Scrape# sales revenue '+row.period,0.02)
  close(row.openingInventory+row.production-row.sales,row.closingInventory,'Scrape# inventory roll-forward '+row.period,0.02)
 }
+
+assert.equal(input.reportedTotalSalesSchedule?.length,15,'COMFAR printed total sales must be extracted separately for 1405–1419')
+const reportedSales=new Map(input.reportedTotalSalesSchedule.map(row=>[row.period,row]))
+const coilSales=new Map(input.productionSalesSchedule.map(row=>[row.period,row.salesRevenue]))
+const scrapSales=new Map(input.byproductSalesSchedule.map(row=>[row.period,row.salesRevenue]))
+for(const row of input.reportedTotalSalesSchedule){
+ close((coilSales.get(row.period)??0)+(scrapSales.get(row.period)??0),row.amount,
+  'COMFAR total sales = Hot Rolled Coil + Scrape# '+row.period,0.02)
+ assert.match(row.sourceReference,/printed pages? 29(?:[–-]31)?/,'Every total-sales row must retain its printed COMFAR page reference')
+}
+close(reportedSales.get('1408').amount,62259600,'COMFAR page 29 total sales 1408')
+close(coilSales.get('1408')+scrapSales.get('1408'),62259600,'Separate coil and scrap sales must reconcile to COMFAR total sales')
 assert.equal(input.financingSchedule.length,7)
 close(input.financingSchedule[0].loanDisbursement,3816496,'1403 documented drawdown')
 close(input.financingSchedule[1].loanDisbursement,1794355,'1404 documented drawdown')
