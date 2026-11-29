@@ -402,6 +402,72 @@ assert.equal(roundedLocalDebtCase.valid,true,roundedLocalDebtCase.warnings.join(
 assert.equal(roundedLocalDebtCase.rows.length,3,
   'A one-cent source rounding residual must not be misclassified as foreign-exchange debt remeasurement')
 
+const capitalizedInterestBridgeCase=engine.calculateIntegratedPeriodicFinance({
+  periods,fiscalYearStartMonth:1,constructionPeriodCount:2,dayCountBasis:365,cashFlowTiming:'period-end',
+  annualRevenue:[0,0,0],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
+  annualDepreciation:[0,0,0],annualFixedInvestment:[12649705.20,5813303.80,0],
+  annualPreOperatingCost:[1258099.83,2280360.23,0],
+  preOperatingCostIncludesCapitalizedInterest:true,
+  preOperatingCapitalizedInterestByPeriod:[1186151.73,2112481.33,0],
+  annualMaintenanceCapex:[0,0,0],annualTaxRates:[0,0,0],
+  annualEquityContributions:[8905157.30,4186827.70,0],workingCapitalByPeriod:[0,0,0],
+  loans:[{id:'hrcr200-source-debt',input:{
+    annualRatePercent:0,drawdowns:[3816496,1794355,0],repaymentMethod:'bullet',
+    repaymentStartPeriod:3,gracePeriods:0,termPeriods:1,capitalizeInterest:false,
+  }}],
+  loanScheduleOverrides:{'hrcr200-source-debt':[
+    {period:1,drawdown:3816496,openingBalance:0,periodRatePercent:0,interestExpense:0,capitalizedInterest:1186151.73,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:5002647.73,debtService:0},
+    {period:2,drawdown:1794355,openingBalance:5002647.73,periodRatePercent:0,interestExpense:0,capitalizedInterest:2112481.33,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+    {period:3,drawdown:0,openingBalance:8909484.06,periodRatePercent:0,interestExpense:0,capitalizedInterest:0,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+  ]},
+})
+assert.equal(capitalizedInterestBridgeCase.valid,true,capitalizedInterestBridgeCase.warnings.join('; '))
+assert.ok(capitalizedInterestBridgeCase.rows.every(row=>Math.abs(row.closingCash)<0.01),
+  'Capitalized interest embedded in pre-production assets must not create a fictitious cash deficit')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.map(row=>Math.round(row.fundingGap)),[0,0,0])
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.preOperatingCashCost)),[71948,167879],
+  'Only the net cash pre-production cost is included in the cash roll-forward')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.preOperatingAssetAddition)),[1258100,2280360],
+  'The deferred pre-production asset includes capitalized interest exactly once')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.projectFreeCashFlow)),[-13907805,-8093664],
+  'Project valuation cash flows retain the full COMFAR pre-production cost')
+assert.deepEqual(capitalizedInterestBridgeCase.rows.slice(0,2).map(row=>Math.round(row.equityFreeCashFlow)),[-8905157,-4186828],
+  'Shareholder cash flows remain on the source-reported equity schedule')
+assert.equal(capitalizedInterestBridgeCase.totalAutomaticEquity,0,
+  'No automatic shareholder funding is required when capitalized interest is separated from cash costs')
+const capitalizedInterestStatements=engine.buildPeriodicThreeFinancialStatements(capitalizedInterestBridgeCase)
+assert.equal(capitalizedInterestStatements.length,3)
+assert.ok(capitalizedInterestStatements.every(row=>Math.abs(row.cashFlowStatement.closingCash)<0.01))
+assert.ok(capitalizedInterestStatements.every(row=>row.balanceSheet.reconciled),
+  'Three statements must reconcile when capitalized interest is included once in deferred assets and debt')
+const capitalizedInterestMismatchCase=engine.calculateIntegratedPeriodicFinance({
+  periods,fiscalYearStartMonth:1,constructionPeriodCount:2,dayCountBasis:365,cashFlowTiming:'period-end',
+  annualRevenue:[0,0,0],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
+  annualDepreciation:[0,0,0],annualFixedInvestment:[12649705.20,5813303.80,0],
+  annualPreOperatingCost:[1258099.83,2280360.23,0],
+  preOperatingCostIncludesCapitalizedInterest:true,
+  preOperatingCapitalizedInterestByPeriod:[1000000,2112481.33,0],
+  annualMaintenanceCapex:[0,0,0],annualTaxRates:[0,0,0],
+  annualEquityContributions:[8905157.30,4186827.70,0],workingCapitalByPeriod:[0,0,0],
+  loans:[{id:'hrcr200-source-debt-mismatch',input:{
+    annualRatePercent:0,drawdowns:[3816496,1794355,0],repaymentMethod:'bullet',
+    repaymentStartPeriod:3,gracePeriods:0,termPeriods:1,capitalizeInterest:false,
+  }}],
+  loanScheduleOverrides:{'hrcr200-source-debt-mismatch':[
+    {period:1,drawdown:3816496,openingBalance:0,periodRatePercent:0,interestExpense:0,capitalizedInterest:1186151.73,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:5002647.73,debtService:0},
+    {period:2,drawdown:1794355,openingBalance:5002647.73,periodRatePercent:0,interestExpense:0,capitalizedInterest:2112481.33,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+    {period:3,drawdown:0,openingBalance:8909484.06,periodRatePercent:0,interestExpense:0,capitalizedInterest:0,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+  ]},
+})
+assert.equal(capitalizedInterestMismatchCase.valid,false,
+  'The engine must fail closed if the loan capitalized interest differs from the pre-production source schedule')
+
 const brokenForeignCurrencyCase=engine.calculateIntegratedPeriodicFinance({
   periods,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',
   annualRevenue:[100,100,100],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],

@@ -69,6 +69,9 @@ type Props = {
   preOperatingCost: number
   fixedInvestmentSchedule?: number[]
   preOperatingSchedule?: number[]
+  /** Imported COMFAR pre-production totals include the non-cash interest capitalized into loan principal. */
+  preOperatingCostIncludesCapitalizedInterest?: boolean
+  preOperatingCapitalizedInterestByPeriod?: number[]
   initialWorkingCapital?: number
   openingWorkingCapitalBalance?: number
   openingCashBalance?: number
@@ -537,6 +540,8 @@ export default function AdvancedFinancePanel(props: Props) {
       annualRevenue:productOperatingSchedule?.valid?productOperatingSchedule.annualRevenue:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.revenue),periodRevenue:productOperatingSchedule?.valid?productOperatingSchedule.periodRevenue:undefined,periodSubsidyIncome:productOperatingSchedule?.valid?productOperatingSchedule.periodSubsidyIncome:undefined,annualVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.variableCashCost),periodVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales:undefined,
       annualFixedCost:props.comfarCashFlowFixedCostByPeriod?.length===periods.length?props.comfarCashFlowFixedCostByPeriod:result.years.map(row=>row.fixedCashCost),periodAbnormalWasteExpense:productOperatingSchedule?.valid?productOperatingSchedule.periodAbnormalWasteExpense:undefined,annualDepreciation:depreciationValues,
       annualFixedInvestment:fixedInvestmentSchedule,annualPreOperatingCost:activePreOperatingSchedule,
+      preOperatingCostIncludesCapitalizedInterest:props.preOperatingCostIncludesCapitalizedInterest??false,
+      preOperatingCapitalizedInterestByPeriod:props.preOperatingCapitalizedInterestByPeriod,
       annualMaintenanceCapex:maintenanceCapexSchedule,annualTaxRates:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.annualTaxRates:Array(years).fill(Number.NaN)):taxRates,annualEquityContributions:equityContributions,
       annualEquityWorkingCapitalContributions:equityWorkingCapitalContributions,
       annualShortTermDepositInterest:result.years.map(row=>row.shortTermDepositInterest),

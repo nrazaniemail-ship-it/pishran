@@ -31,6 +31,19 @@ try {
  assert.equal(engineInput?.annualFixedCost?.[2], 62260)
  assert.equal(Object.hasOwn(engineInput ?? {}, 'annualEquityWorkingCapitalContributions'), false,
    'No explicit equity working-capital funding schedule means the full WC change remains in shareholder cash flow')
+ assert.equal(engineInput?.preOperatingCostIncludesCapitalizedInterest, true,
+   'HRCR200 source pre-production cost already includes its capitalized interest')
+ assert.deepEqual(engineInput?.preOperatingCapitalizedInterestByPeriod?.slice(0,3),[1186151.73,2112481.33,0])
+ assert.ok(Math.abs((engineOutput.rows?.[0]?.preOperatingCashCost ?? 0) - 71948.10) < 0.05)
+ assert.ok(Math.abs((engineOutput.rows?.[1]?.preOperatingCashCost ?? 0) - 167878.90) < 0.05)
+ assert.ok(Math.abs((engineOutput.rows?.[0]?.preOperatingAssetAddition ?? 0) - 1258099.83) < 0.05)
+ assert.ok(Math.abs((engineOutput.rows?.[1]?.preOperatingAssetAddition ?? 0) - 2280360.23) < 0.05)
+ assert.ok(Math.abs(engineOutput.rows?.[0]?.closingCash ?? 0) < 0.05)
+ assert.ok(Math.abs(engineOutput.rows?.[1]?.closingCash ?? 0) < 0.05)
+ assert.ok(Math.abs(engineOutput.peakFundingGap ?? 0) < 0.05,
+   'The construction-period capitalized interest must not create an unfunded cash gap')
+ assert.ok(Math.abs(engineOutput.totalAutomaticEquity ?? 0) < 0.05,
+   'The source-backed equity schedule must not be supplemented by duplicate automatic equity')
  assert.ok(Math.abs(engineOutput.rows?.[0]?.equityFreeCashFlow - (-8905157.30)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.equityFreeCashFlow - (-4186827.70)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[2]?.equityFreeCashFlow - 6238373.52) < 0.05)
