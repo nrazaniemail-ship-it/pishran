@@ -29,6 +29,7 @@ export type ComfarSourceInputData = {
   depreciationSchedule?: { period: string; totalDepreciation: number }[]
   taxAmountSchedule?: { period:string; amount:number; sourceReference:string }[]
   equityContributionSchedule?: { period:string; amount:number }[]
+  equityCashFlowOutflowSchedule?: { period:string; amount:number; sourceReference:string }[]
   otherIncomeSchedule?: { period:string; amount:number; sourceReference:string }[]
   variableCostSharePercent: number
   foreignFixedInvestmentSharePercent: number
@@ -96,6 +97,16 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     byproductSalesSchedule: [{"productName":"Scrape#","period":"1405","openingInventory":0,"production":2838.89,"sales":2800,"closingInventory":38.89,"netUnitPrice":214.9,"salesRevenue":601720},{"productName":"Scrape#","period":"1406","openingInventory":38.89,"production":3205.56,"sales":3200,"closingInventory":44.44,"netUnitPrice":214.9,"salesRevenue":687680},{"productName":"Scrape#","period":"1407","openingInventory":44.44,"production":3605.56,"sales":3600,"closingInventory":50,"netUnitPrice":214.9,"salesRevenue":773640},{"productName":"Scrape#","period":"1408","openingInventory":50,"production":4005.56,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1409","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1410","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1411","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1412","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1413","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1414","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1415","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1416","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1417","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1418","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600},{"productName":"Scrape#","period":"1419","openingInventory":55.56,"production":4000,"sales":4000,"closingInventory":55.56,"netUnitPrice":214.9,"salesRevenue":859600}],
     financingSchedule: [{"period":"1403","loanDisbursement":3816496,"principalRepayment":0,"interestExpense":0,"capitalizedInterest":1186151.73,"closingDebt":5002647.73},{"period":"1404","loanDisbursement":1794355,"principalRepayment":0,"interestExpense":0,"capitalizedInterest":2112481.33,"closingDebt":8909484.06},{"period":"1405","loanDisbursement":0,"principalRepayment":964925.63,"interestExpense":2399043.44,"capitalizedInterest":0,"closingDebt":7944558.42},{"period":"1406","loanDisbursement":0,"principalRepayment":1264820.67,"interestExpense":2099148.4,"capitalizedInterest":0,"closingDebt":6679737.75},{"period":"1407","loanDisbursement":0,"principalRepayment":1657921.89,"interestExpense":1706047.18,"capitalizedInterest":0,"closingDebt":5021815.87},{"period":"1408","loanDisbursement":0,"principalRepayment":2173197.39,"interestExpense":1190771.67,"capitalizedInterest":0,"closingDebt":2848618.47},{"period":"1409","loanDisbursement":0,"principalRepayment":2848618.47,"interestExpense":515350.59,"capitalizedInterest":0,"closingDebt":0}],
     depreciationSchedule: [{"period":"1405","totalDepreciation":1432554.34},{"period":"1406","totalDepreciation":1432554.34},{"period":"1407","totalDepreciation":1432554.34},{"period":"1408","totalDepreciation":1425537.64},{"period":"1409","totalDepreciation":1365962.59},{"period":"1410","totalDepreciation":1316912.59},{"period":"1411","totalDepreciation":1316912.59},{"period":"1412","totalDepreciation":1316912.59},{"period":"1413","totalDepreciation":98840.49},{"period":"1414","totalDepreciation":98840.49},{"period":"1415","totalDepreciation":98840.49},{"period":"1416","totalDepreciation":98840.49},{"period":"1417","totalDepreciation":94540.41},{"period":"1418","totalDepreciation":60745.69},{"period":"1419","totalDepreciation":52751.46}],
+    cashFlowOperatingCostSchedule: [
+      { period:'1405',amount:30130083.97,sourceReference:'COMFAR III Expert؛ جریان نقدی مالی، صفحه ۵۹' },
+      { period:'1406',amount:34288130.79,sourceReference:'COMFAR III Expert؛ جریان نقدی مالی، صفحه ۵۹' },
+      { period:'1407',amount:38446177.61,sourceReference:'COMFAR III Expert؛ جریان نقدی مالی، صفحه ۵۹' },
+      ...Array.from({length:12},(_,index)=>({period:String(1408+index),amount:42604224.43,sourceReference:'COMFAR III Expert؛ جریان نقدی مالی، صفحات ۶۰ تا ۶۲'})),
+    ],
+    equityCashFlowOutflowSchedule: [
+      {period:'1403',amount:8905157.30,sourceReference:'COMFAR III Expert؛ جریان نقدی سهامداران، صفحه ۷۶'},
+      {period:'1404',amount:4186827.70,sourceReference:'COMFAR III Expert؛ جریان نقدی سهامداران، صفحه ۷۶'},
+    ],
     otherIncomeSchedule: [
       {period:'1420',amount:13735466.82,sourceReference:'COMFAR III Expert, pages 62 and 71, other-income row (liquidation period)'},
     ],
@@ -504,7 +515,7 @@ export function buildComfarProjectEngineSchedules(
   const byYear = <T extends { period: string }>(rows: T[] | undefined) =>
     new Map((rows ?? []).map(row => [Number(row.period), row]))
   const depreciation = byYear(source.depreciationSchedule)
-  const equity = byYear(source.equityContributionSchedule)
+  const equity = byYear(source.equityCashFlowOutflowSchedule ?? source.equityContributionSchedule)
   const tax = byYear(source.taxAmountSchedule)
   const cashFlowOpex = byYear(source.cashFlowOperatingCostSchedule)
   const marketingCost = source.operatingCostRows.find(row => row.name.includes('بازاریابی'))?.amount ?? 0
@@ -528,4 +539,14 @@ export function buildComfarProjectEngineSchedules(
       cashFlowFixedCostByPeriod: years.map(year => operatingYears.has(year) ? marketingCost : 0),
     } : {}),
   }
+}
+
+/** Preserve the 18-period HRCR200 calendar while applying COMFAR's terminal salvage to the final operating period for valuation at 12/1404. */
+export function buildComfarOtherIncomeByPeriod(projectId:string,startYear:number,periodCount:number,rows:Array<{period:string;amount:number}>):number[]{
+  const values=Array.from({length:periodCount},(_,index)=>rows.filter(row=>Number(row.period)===startYear+index).reduce((sum,row)=>sum+row.amount,0))
+  if(projectId==='comfar-hr-coil-200k'&&periodCount>1){
+    const terminalIndex=rows.reduce((max,row)=>Math.max(max,Number(row.period)-startYear),-1)
+    if(terminalIndex>0&&terminalIndex<periodCount){values[terminalIndex-1]+=values[terminalIndex];values[terminalIndex]=0}
+  }
+  return values
 }

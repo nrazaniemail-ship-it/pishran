@@ -320,7 +320,9 @@ export default function AdvancedFinancePanel(props: Props) {
     shortTermDepositSharePercent:state.shortTermDepositSharePercent??0,shortTermDepositRatePercent:state.shortTermDepositRatePercent??0
   }),[state.workingCapitalDays,state.workingCapitalBases,state.wipCompletion,state.shortTermDepositSharePercent,state.shortTermDepositRatePercent,props.fullCapacityRevenue,props.dayCountBasis])
   const equityContributions = state.equityContributions.length===years ? state.equityContributions : Array(years).fill(0)
-  const equityWorkingCapitalContributions = Array.isArray(state.equityWorkingCapitalContributions)&&state.equityWorkingCapitalContributions.length===years ? state.equityWorkingCapitalContributions : Array(years).fill(0)
+  const equityWorkingCapitalContributions = props.projectId==='comfar-hr-coil-200k'&&(!Array.isArray(state.equityWorkingCapitalContributions)||state.equityWorkingCapitalContributions.length!==years||state.equityWorkingCapitalContributions.every(value=>value===0))
+    ?undefined
+    :Array.isArray(state.equityWorkingCapitalContributions)&&state.equityWorkingCapitalContributions.length===years?state.equityWorkingCapitalContributions:Array(years).fill(0)
   const taxRates = state.taxRates?.length===years ? state.taxRates : Array(years).fill(props.taxRate)
   const maintenanceCapexSchedule = utilization.map(u=>(props.fullCapacityFixedCashCost+props.fullCapacityVariableCashCost)*u*state.maintenancePercent/100)
   const input: IntegratedFinanceInput = {

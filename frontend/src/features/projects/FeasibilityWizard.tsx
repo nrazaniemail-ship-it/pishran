@@ -3,7 +3,7 @@ import { ArrowRight, ArrowLeft, ArrowUp, ArrowDown, Plus, Trash2, Save, CheckCir
 import { localStore } from '../../core/storage/localStore'
 import type { FeasibilityProject } from '../../core/projects/projectRepository'
 import ComfarReferencePanel from './ComfarReferencePanel'
-import { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules } from './comfarProjectInputData'
+import { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules, buildComfarOtherIncomeByPeriod } from './comfarProjectInputData'
 import { calculateNpv as npv, calculateIrr as irr, calculateMirr as mirr, buildComfarDepreciationAssetsFromFixedInvestmentItems, reconcileFixedInvestmentRegister, type IntegratedFinanceResult, type ComfarDepreciationAssetInput, type ComfarAssetSaleInput } from '../steel/financialModel'
 import AdvancedFinancePanel from './AdvancedFinancePanel'
 import type { OneWaySensitivityAnalysis, SensitivityCell } from '../steel/financialModel'
@@ -246,9 +246,9 @@ function baseModel(project:FeasibilityProject):Model {
   foundation.planning.fiscalYearStartMonth=3
   foundation.planning.balanceDateMonth=3
   foundation.planning.balanceDateDay=20
-  foundation.planning.dayCountBasis=360
+  foundation.planning.dayCountBasis=isHrCoilReference?365:360
   if(isHrCoilReference) foundation.planning.cashFlowTiming='period-end'
-  foundation.planning.valuationDate=jalaliMonthToIso(report.valuationDate,false)
+  foundation.planning.valuationDate=jalaliMonthToIso(report.valuationDate,isHrCoilReference)
   foundation.planning.discountConvention='period-count'
   foundation.currencies.localCurrencyCode=currencyCode
   foundation.currencies.localCurrencyName=report.currency
@@ -451,7 +451,7 @@ function baseModel(project:FeasibilityProject):Model {
   market:{demand:0,domesticProduction:0,imports:0,exports:0,targetShare:0,domesticPrice:0,exportPrice:0,domesticShare:0,growth:0},
   capex:capexRows,
   opex:opexRows,
-  finance:{equity:imported?equityShare:(blankTemplate?0:40),debt:imported?debtShare:(blankTemplate?0:60),equityCost:0,debtCost:0,tax:imported&&!isHrCoilReference?report!.taxPercent:0,manualRate:imported?report!.investmentNpvRate:(blankTemplate?0:30),method:imported?'manual':(blankTemplate?'unspecified':'wacc'),depreciationYears:0,workingCapital:imported?report!.workingCapital:0,financeRate:0,reinvestmentRate:0},
+  finance:{equity:imported?equityShare:(blankTemplate?0:40),debt:imported?debtShare:(blankTemplate?0:60),equityCost:isHrCoilReference?30:0,debtCost:0,tax:imported&&!isHrCoilReference?report!.taxPercent:0,manualRate:imported?report!.investmentNpvRate:(blankTemplate?0:30),method:imported?'manual':(blankTemplate?'unspecified':'wacc'),depreciationYears:0,workingCapital:imported?report!.workingCapital:0,financeRate:0,reinvestmentRate:0},
   risks:blankCustomProject?[]:[makeRow('افزایش قیمت مواد اولیه','درصد',0),makeRow('کاهش قیمت فروش','درصد',0),makeRow('افت ظرفیت تولید','درصد',0),makeRow('تأخیر در راه‌اندازی','ماه',0)]
  }
 }
@@ -580,9 +580,9 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
     ?buildComfarProjectEngineSchedules(project.id,m.project.startYear,Math.max(1,Math.ceil(m.project.constructionYears)+Math.ceil(m.project.operatingYears)+terminalPeriods))
     :undefined
   const periodOtherIncomeByPeriod=projectComfarSourceInputs?.otherIncomeSchedule
-    ?projectCalendarPeriods.map((_,index)=>projectComfarSourceInputs.otherIncomeSchedule!.filter(row=>Number(row.period)===m.project.startYear+index).reduce((sum,row)=>sum+row.amount,0))
+    ?buildComfarOtherIncomeByPeriod(project.id,m.project.startYear,projectCalendarPeriods.length,projectComfarSourceInputs.otherIncomeSchedule)
     :undefined
-  const periodOtherIncomeSourceReference=projectComfarSourceInputs?.otherIncomeSchedule?.map(row=>row.sourceReference).filter(Boolean).join(' | ')
+  const periodOtherIncomeSourceReference=projectComfarSourceInputs?.otherIncomeSchedule?.map(row=>row.sourceReference).filter(Boolean).join(' | ')+(project.id==='comfar-hr-coil-200k'?'؛ ارزش نهایی ۱۴۲۰ در دوره پایانی بهره‌برداری ۱۴۱۹ برای ارزش‌گذاری در پایان ۱۲/۱۴۰۴ منظور شده است.':'')
   const FormField=(props:Parameters<typeof Field>[0])=><Field {...props} blankZero={isRawTemplate||project.templateId==='comfar-import'}/>
  useEffect(()=>{
   let alive=true
@@ -611,7 +611,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    }:savedForms
    const mergedFoundation=mergeProjectFoundation(v.foundation)
    const resolvedFoundation=legacyBlankComfarPlate?defaults.foundation:imported&&project.id==='comfar-hr-coil-200k'
-     ?{...mergedFoundation,planning:{...mergedFoundation.planning,projectEndDate:defaults.foundation.planning.projectEndDate},taxation:{...mergedFoundation.taxation,rates:[]}}
+     ?{...mergedFoundation,planning:{...mergedFoundation.planning,projectEndDate:defaults.foundation.planning.projectEndDate,dayCountBasis:defaults.foundation.planning.dayCountBasis,valuationDate:defaults.foundation.planning.valuationDate},taxation:{...mergedFoundation.taxation,rates:[]}}
      :imported&&!v.foundation?.currencies?.localCurrencyCode?defaults.foundation:mergedFoundation
    setM({
     ...defaults,...v,
@@ -622,6 +622,9 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
     stage:defaults.stage,
     foundation:resolvedFoundation,
     financialForms,
+    finance:imported&&project.id==='comfar-hr-coil-200k'
+      ?{...defaults.finance,...v.finance,equityCost:Number(v.finance?.equityCost)>0?Number(v.finance.equityCost):30}
+      :v.finance??defaults.finance,
     fixedInvestmentItems:legacyBlankComfarPlate?defaults.fixedInvestmentItems:(imported&&!hasFixedAcquisitions?defaults.fixedInvestmentItems:savedFixedItems).map(item=>({...item,depreciationBasis:item.depreciationBasis??'unresolved',acquisitions:item.acquisitions.map(acquisition=>({...acquisition,allocationBasis:acquisition.allocationBasis??'unallocated'})),depreciation:{...item.depreciation,lengthMonths:item.depreciation?.lengthMonths??0,firstDepreciationMonths:item.depreciation?.firstDepreciationMonths??12}})),
     fixedInvestmentSeedVersion:legacyBlankComfarPlate?defaults.fixedInvestmentSeedVersion:Math.max(Number(v.fixedInvestmentSeedVersion)||0,defaults.fixedInvestmentSeedVersion),
     startingFixedAssets:legacyBlankComfarPlate?[]:Array.isArray(v.startingFixedAssets)?v.startingFixedAssets:[],
