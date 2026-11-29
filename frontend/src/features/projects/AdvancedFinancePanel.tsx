@@ -851,6 +851,7 @@ export default function AdvancedFinancePanel(props: Props) {
       })
     }))
     return JSON.stringify({
+      input:periodicFinanceInput,
       periods:periodicFinanceInput.periods.length,
       annual:Object.fromEntries(annualKeys.map(key=>[key,inspect(periodicFinanceInput[key])])),
       byPeriod:Object.fromEntries(periodKeys.filter(key=>periodicFinanceInput[key]!=null).map(key=>[key,inspect(periodicFinanceInput[key])])),
