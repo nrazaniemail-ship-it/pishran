@@ -70,6 +70,11 @@ try {
  const close = (actual, expected, label, tolerance = 0.02) =>
   assert.ok(Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance,
    label + ': expected ' + expected + ', received ' + actual)
+ // COMFAR III Expert HRCR200: P&L pages 82-85; balance sheet pages 89-93.
+ // The report publishes 15 operating-year P&L periods (1405-1419) and
+ // 17 balance-sheet periods (1403-1419); it does not publish a 1420 P&L/BS.
+ const expectedInterestByOperatingYear = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59,
+  ...Array(10).fill(0)]
  const expectedNwc = [0,0,3309144.53,3718360.61,4159528.10,4600695.60,...Array(12).fill(4595370.36)]
  const expectedRevenue = [43581720,49807680,56033640,...Array(12).fill(62259600)]
  const expectedVariableCost = [30130083.97,34288130.79,38446177.61,...Array(12).fill(42604224.43)]
@@ -122,11 +127,6 @@ try {
    expectedProfitBeforeTax[index] - expectedTax[index],
    'Engine P&L net income bridge (PBT less income tax) ' + year, 0.05)
  }
- // COMFAR III Expert HRCR200: P&L pages 82-85; balance sheet pages 89-93.
- // The report publishes 15 operating-year P&L periods (1405-1419) and
- // 17 balance-sheet periods (1403-1419); it does not publish a 1420 P&L/BS.
- const expectedInterestByOperatingYear = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59,
-  ...Array(10).fill(0)]
  const expectedPrincipal = [964925.63,1264820.67,1657921.89,2173197.39,2848618.47]
  const expectedInterest = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59]
  const expectedCfads = [9602342.59,14451793.80,16364704.85,18303107.76,18712850.68]
