@@ -59,6 +59,7 @@ try {
   'Separately capitalized construction interest must not create a duplicate construction funding gap.')
  assert.equal(engineOutput.warnings?.length, 0, 'The HRCR200 base case must not retain unfunded construction warnings after capitalized interest is separated.')
  assert.equal(statements.length, 18, 'All 18 HRCR200 periods must produce linked financial statements')
+ console.log('HRCR200 three-statement diagnostics:', JSON.stringify(statements.map(row=>({period:row.period,balanceDifference:row.balanceSheet.balanceDifference,reconciled:row.balanceSheet.reconciled,movementChecks:row.movementChecks,closingCash:row.cashFlowStatement.closingCash,totalAssets:row.balanceSheet.totalAssets,totalLiabilitiesAndEquity:row.balanceSheet.totalLiabilitiesAndEquity}))))
  assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
   'All 18 HRCR200 income statement, cash-flow and balance-sheet movements must reconcile within 0.05.')
  assert.ok(Math.abs(engineOutput.rows?.[16]?.otherIncome - 13735466.82) < 0.05)
