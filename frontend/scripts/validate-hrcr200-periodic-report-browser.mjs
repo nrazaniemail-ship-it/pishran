@@ -14,6 +14,7 @@ try {
  await project.click()
  await page.locator('.fw-steps button').filter({ hasText: 'جریان نقدی و شاخص‌های مالی' }).click()
  await page.getByTestId('hrcr200-periodic-source').waitFor({ state: 'attached', timeout: 30000 })
+ await page.waitForFunction(() => { const marker = document.querySelector('[data-testid="hrcr200-periodic-source"]'); return !!marker && !marker.textContent?.includes('warnings=no-result') }, null, { timeout: 30000 })
  const periodicStatus = await page.getByTestId('hrcr200-periodic-source').textContent()
  console.log('HRCR200 periodic result status:', periodicStatus)
  assert.ok(periodicStatus?.startsWith('periodic|'), 'final periodic result must be valid and aligned; status=' + periodicStatus)
