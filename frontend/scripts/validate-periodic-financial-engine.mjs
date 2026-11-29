@@ -690,6 +690,17 @@ assert.equal(terminalOtherIncomeTiming.rows[2].dscr,null);
 const terminalOtherIncomeStatements=engine.buildPeriodicThreeFinancialStatements(terminalOtherIncomeTiming);
 assert.equal(terminalOtherIncomeStatements.length,2,
   'The terminal cash-flow-only period must not fabricate a source-comparable balance sheet or income statement');
+const terminalOtherIncomeFullStatements=engine.buildPeriodicThreeFinancialStatements({
+  ...terminalOtherIncomeTiming,statementPeriodCount:3,
+});
+assert.equal(terminalOtherIncomeFullStatements.length,3)
+assert.equal(terminalOtherIncomeFullStatements[2].incomeStatement.otherIncome,50)
+assert.equal(terminalOtherIncomeFullStatements[2].incomeStatement.ebit,50)
+assert.equal(terminalOtherIncomeFullStatements[2].incomeStatement.netIncome,50)
+assert.equal(terminalOtherIncomeFullStatements[2].cashFlowStatement.operatingCashFlow,50)
+assert.equal(terminalOtherIncomeFullStatements[2].cashFlowStatement.closingCash,50)
+assert.equal(terminalOtherIncomeFullStatements[2].balanceSheet.reconciled,true,
+  'Actual terminal other income must post consistently to P&L, operating cash flow, retained earnings and the balance sheet')
 const terminalOtherIncomeFiscalSummaries=engine.aggregatePeriodicFinanceByFiscalYear(terminalOtherIncomeTiming.rows,1,3)
 assert.equal(terminalOtherIncomeFiscalSummaries[1].otherIncome,0,
   'Fiscal-year cash-flow summary must not recognize terminal proceeds before the actual cash period')
