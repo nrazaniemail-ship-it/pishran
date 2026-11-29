@@ -508,15 +508,24 @@ export function buildComfarProjectEngineSchedules(
   const tax = byYear(source.taxAmountSchedule)
   const cashFlowOpex = byYear(source.cashFlowOperatingCostSchedule)
   const marketingCost = source.operatingCostRows.find(row => row.name.includes('بازاریابی'))?.amount ?? 0
+  const operatingYears = new Set([
+    ...(source.operatingCostSchedule ?? []).map(row => Number(row.period)),
+    ...(source.cashFlowOperatingCostSchedule ?? []).map(row => Number(row.period)),
+  ])
   return {
     ...(depreciation.size ? { depreciationByPeriod: years.map(year => depreciation.get(year)?.totalDepreciation ?? 0) } : {}),
     ...(equity.size ? { equityContributionsByPeriod: years.map(year => equity.get(year)?.amount ?? 0) } : {}),
     ...(tax.size ? { taxAmountOverridesByPeriod: years.map(year => tax.get(year)?.amount ?? 0) } : {}),
     ...(cashFlowOpex.size ? {
       cashFlowOpexByPeriod: years.map(year => cashFlowOpex.get(year)?.amount ?? 0),
-      cashFlowFixedCostByPeriod: years.map(year => cashFlowOpex.has(year) ? marketingCost : 0),
       cashFlowCostOfSalesByPeriod: years.map(year => cashFlowOpex.has(year)
         ? (cashFlowOpex.get(year)?.amount ?? 0) + marketingCost : 0),
+    } : {}),
+    // Product operating schedules already include factory production costs.
+    // Keep separately reported marketing costs, but never fall back to the
+    // simplified model's aggregate fixed-cost estimate when COMFAR OPEX exists.
+    ...(operatingYears.size ? {
+      cashFlowFixedCostByPeriod: years.map(year => operatingYears.has(year) ? marketingCost : 0),
     } : {}),
   }
 }

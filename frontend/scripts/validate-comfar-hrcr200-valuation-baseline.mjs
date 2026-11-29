@@ -4,6 +4,14 @@ import ts from 'typescript'
 import { jalaliAnnualPeriods, jalaliToIso, jalaliYearEndDay, assertJalaliPeriodSequence, calculateComfarPeriodCountIrr } from './comfar-jalali-calendar.mjs'
 
 const source = await readFile(new URL('../src/features/steel/periodicFinancialEngine.ts', import.meta.url), 'utf8')
+const comfarInputSource = await readFile(new URL('../src/features/projects/comfarProjectInputData.ts', import.meta.url), 'utf8')
+const comfarInputModule = await import('data:text/javascript;base64,' + Buffer.from(ts.transpileModule(comfarInputSource, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText).toString('base64'))
+const hrcr200Schedules = comfarInputModule.buildComfarProjectEngineSchedules('comfar-hr-coil-200k', 1403, 18)
+assert.deepEqual(hrcr200Schedules.cashFlowFixedCostByPeriod,
+  [0, 0, ...Array(15).fill(62260), 0],
+  'HRCR200 must post only the source-backed marketing cost alongside product COGS; it must not add the simplified model fixed-cost estimate a second time.')
 const financePanelSource = await readFile(new URL('../src/features/projects/AdvancedFinancePanel.tsx', import.meta.url), 'utf8')
 assert.match(financePanelSource, /buildProductOperatingSchedule\(props\.productFinancialDrafts,projectPeriods,props\.fiscalYearStartMonth\?\?1,props\.projectFoundation\?\.currencies\.localCurrencyCode\?\.trim\(\)\|\|props\.currency\)/,
   'Product-cost currency validation must use the ISO project base-currency code, not its display label.')
