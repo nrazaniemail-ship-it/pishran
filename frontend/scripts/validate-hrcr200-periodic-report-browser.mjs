@@ -38,7 +38,7 @@ try {
  assert.equal(engineInput?.equityDiscountRatePercent, 30)
  assert.equal(engineInput?.annualVariableCost?.[2], 29106327.74,
    'The COMFAR P&L variable-cost row must not absorb fixed factory cash costs')
- assert.equal(engineInput?.annualFixedCost?.[2], 1086016.23,
+ near(engineInput?.annualFixedCost?.[2],1086016.23,0.01,
    'Fixed cash costs must include fixed factory costs plus marketing, excluding depreciation')
  assert.ok(Array.isArray(engineInput?.annualEquityWorkingCapitalContributions),
    'The source-backed working-capital equity contribution must reach the periodic engine')
@@ -96,6 +96,12 @@ try {
  const opexByYear=new Map((source.cashFlowOperatingCostSchedule??[]).map(row=>[Number(row.period),row.amount]))
  const otherIncomeByYear=new Map((source.otherIncomeSchedule??[]).map(row=>[Number(row.period),row.amount]))
  const workingCapitalByYear=new Map((source.workingCapital??[]).map(row=>[Number(row.period),(row.inventory??0)+(row.cash??0)-(row.payables??0)]))
+ const fixedInvestmentByYear=new Map()
+ for(const asset of source.fixedInvestment??[]) for(const item of asset.periods??[]) fixedInvestmentByYear.set(Number(item.period),(fixedInvestmentByYear.get(Number(item.period))??0)+item.amount)
+ const preproductionNetByYear=new Map((source.preproduction??[]).map(row=>[Number(row.period),row.net]))
+ const equityByYear=new Map((source.equityCashFlowOutflowSchedule??[]).map(row=>[Number(row.period),row.amount]))
+ const workingCapitalEquityByYear=new Map((source.equityWorkingCapitalContributionSchedule??[]).map(row=>[Number(row.period),row.amount]))
+ const financingByYear=new Map((source.financingSchedule??[]).map(row=>[Number(row.period),row]))
  const marketingCost=source.operatingCostRows?.find(row=>row.name.includes('بازاریابی'))?.amount??0
  for(const sourcePnl of source.incomeStatementSchedule??[]){
    const index=Number(sourcePnl.period)-1403
@@ -125,8 +131,21 @@ try {
    near(bs.totalEquity,sourceBs.totalEquity,0.15,sourceBs.period+' total equity')
    near(bs.totalLiabilitiesAndEquity,sourceBs.totalAssets,0.15,sourceBs.period+' liabilities and equity')
    assert.equal(bs.reconciled,true,sourceBs.period+' three-statement balance sheet must reconcile')
-   const sourceNwc=workingCapitalByYear.get(Number(sourceBs.period))??0
+   const year=Number(sourceBs.period)
+   const sourceNwc=workingCapitalByYear.get(year)??0
    near(cf.closingCash,sourceBs.currentAssets-sourceNwc,0.15,sourceBs.period+' cash-flow closing cash')
+   const priorNwc=workingCapitalByYear.get(year-1)??0
+   const deltaNwc=sourceNwc-priorNwc
+   const pnl=incomeByYear.get(year)
+   const expectedOperating=(pnl?.netIncome??0)+(depreciationByYear.get(year)??0)-deltaNwc
+   const loan=financingByYear.get(year)
+   const expectedInvesting=-(fixedInvestmentByYear.get(year)??0)-(preproductionNetByYear.get(year)??0)
+   const expectedFinancing=(loan?.loanDisbursement??0)+(equityByYear.get(year)??0)+(workingCapitalEquityByYear.get(year)??0)-(loan?.principalRepayment??0)
+   near(cf.operatingCashFlow,expectedOperating,0.15,sourceBs.period+' operating cash flow')
+   near(cf.investingCashFlow,expectedInvesting,0.15,sourceBs.period+' investing cash flow')
+   near(cf.financingCashFlow,expectedFinancing,0.15,sourceBs.period+' financing cash flow')
+   near(cf.netChangeInCash,expectedOperating+expectedInvesting+expectedFinancing,0.15,sourceBs.period+' net change in cash')
+   near(cf.closingCash,cf.openingCash+cf.netChangeInCash,0.15,sourceBs.period+' cash-flow roll-forward')
  }
  const loanRows=Object.values(engineOutput.loanSchedules??{}).flat()
  assert.equal(loanRows.length,18,'The debt schedule must span all 18 project periods')
