@@ -1988,7 +1988,7 @@ export function buildPeriodicThreeFinancialStatements(
     const cashOperatingCosts = row.productionCost + row.abnormalWasteExpense
     const assetDisposalGainLoss = row.assetSaleOtherIncomeLoss + row.salvageGainLoss
     const ebitda = row.revenue - row.costOfGoodsSold - row.abnormalWasteExpense
-    const ebit = ebitda - row.depreciation + assetDisposalGainLoss
+    const ebit = ebitda + row.cashFlowOtherIncome - row.depreciation + assetDisposalGainLoss
     const profitBeforeTax = ebit + row.shortTermDepositInterest - row.interestExpense - foreignExchangeLoss
     const netIncome = profitBeforeTax - row.tax
     const operatingCashFlow = netIncome + row.depreciation - assetDisposalGainLoss - row.changeInWorkingCapital + foreignExchangeLoss
