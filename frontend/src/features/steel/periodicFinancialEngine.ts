@@ -706,6 +706,8 @@ export type PeriodicProjectFinanceInput = {
   /** Final income-tax amounts transcribed from a verified source, by exact project period. */
   taxAmountOverridesByPeriod?: number[]
   taxAmountSourceReference?: string
+  /** Show source-backed effective rates even when the tax amount itself is a documented override. */
+  showEffectiveTaxRatesWithOverrides?: boolean
   taxableDeductionsByPeriod?: number[]
   /** Non-refundable period tax credits; excess credits are not carried forward. */
   taxCreditsByPeriod?: number[]
@@ -1421,7 +1423,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       assetSaleProceeds:assetSale.saleProceeds,assetReturnOfCapital:assetSale.returnOfCapital,
       assetSaleOtherIncomeLoss:assetSale.otherIncomeLoss,assetBookValueDisposed:assetSale.bookValueDisposed,
       interestExpense,cashInterestExpense,financingFeeExpense,commitmentFeeExpense,
-      capitalizedInterest,capitalizedFinancingFees,foreignExchangeLoss,principal,debtDrawdown,debtService,taxRatePercent:taxRates[index]>0?taxRates[index]:null,taxAmountSourceReference:hasDocumentedTaxAmount?input.taxAmountSourceReference??null:null,taxableDeduction,taxCredit,taxBeforeCredits:hasDocumentedTaxAmount?documentedTaxAmount:periodTaxWithExpiry.tax,
+      capitalizedInterest,capitalizedFinancingFees,foreignExchangeLoss,principal,debtDrawdown,debtService,taxRatePercent:(hasDocumentedTaxAmount&&!input.showEffectiveTaxRatesWithOverrides)?null:(taxRates[index]>0?taxRates[index]:null),taxAmountSourceReference:hasDocumentedTaxAmount?input.taxAmountSourceReference??null:null,taxableDeduction,taxCredit,taxBeforeCredits:hasDocumentedTaxAmount?documentedTaxAmount:periodTaxWithExpiry.tax,
       tax:periodTax.tax,unleveredTax:unleveredPeriodTax.tax,taxLossCarryForward:taxLoss,
       fixedInvestment:fixedInvestment[index],preOperatingCost:preOperatingCost[index],preOperatingCashCost,preOperatingAssetAddition,maintenanceCapex:maintenanceCapex[index],
       closingWorkingCapital,rawMaterialsInventory:input.rawMaterialsInventoryByPeriod?.[index]??0,workInProgressInventory:input.workInProgressInventoryByPeriod?.[index]??0,finishedGoodsInventory:input.finishedGoodsInventoryByPeriod?.[index]??0,
