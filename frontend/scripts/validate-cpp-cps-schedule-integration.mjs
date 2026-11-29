@@ -334,8 +334,10 @@ assert.ok(advancedPanel.includes('...cppCpsTraceLedger.completeIncrementalByCost
   'Cost centres containing only unverified items must remain visible in the traceability report')
 assert.ok(advancedPanel.includes('categoryRows.length===0||categoryRows.some(row=>row.sourceStatus!==\'verified\')'),
   'A category with missing or unverified evidence must display as unknown, never as zero')
-assert.ok(advancedPanel.includes('annualVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales'))
-assert.ok(advancedPanel.includes('periodVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales'))
+assert.ok(advancedPanel.includes('const comfarVariableCostByPeriod=props.comfarCashFlowOpexByPeriod?.length===periods.length'))
+assert.ok(advancedPanel.includes('value+terminalInventoryLiquidationCostByPeriod[index]'), 'At-cost terminal inventory liquidation must carry its matching cost of sales into the COMFAR OPEX override.')
+assert.ok(advancedPanel.includes('annualVariableCost:comfarVariableCostByPeriod??'))
+assert.ok(advancedPanel.includes('periodVariableCost:comfarVariableCostByPeriod??'))
 assert.ok(advancedPanel.includes('annualFixedCost:props.comfarCashFlowFixedCostByPeriod?.length===periods.length?props.comfarCashFlowFixedCostByPeriod:result.years.map(row=>row.fixedCashCost)'))
 assert.ok(advancedPanel.includes('annualFlowsArePeriodTotals:props.comfarCashFlowOpexByPeriod?.length===periods.length&&props.comfarCashFlowFixedCostByPeriod?.length===periods.length'))
 assert.ok(!advancedPanel.includes('periodCostOfGoodsSold:props.comfarCashFlowCostOfSalesByPeriod'),
