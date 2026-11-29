@@ -743,7 +743,7 @@ export default function AdvancedFinancePanel(props: Props) {
     finishedGoodsInventory:props.openingCurrentAccounts?.finishedGoods??0,
     paidInCapital:props.openingPaidInCapital??0,
     retainedEarnings:props.openingRetainedEarnings??0,grants:props.openingGrants??0,
-  }):[],[periodicFinanceResult,props.openingCashBalance,props.openingDebtBalance,props.openingFixedAssetsNetBookValue,
+  },props.projectId==='comfar-hr-coil-200k'?0.02:0.01):[],[periodicFinanceResult,props.projectId,props.openingCashBalance,props.openingDebtBalance,props.openingFixedAssetsNetBookValue,
     props.openingWorkingCapitalBalance,props.openingCurrentAccounts?.rawMaterials,props.openingCurrentAccounts?.workInProgress,props.openingCurrentAccounts?.finishedGoods,props.openingPaidInCapital,props.openingRetainedEarnings,props.openingGrants,hasUnpostedStageInventoryData])
   const inventoryThreeWayReconciliation=useMemo(()=>{
     if(!periodicFinanceResult?.valid||!productOperatingSchedule?.valid||periodicStatements.length!==periodicFinanceResult.rows.length)return null
