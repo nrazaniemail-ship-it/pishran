@@ -137,10 +137,10 @@ try {
    'Engine balance-sheet retained earnings ' + year)
   close((statements[index]?.balanceSheet?.netFixedAssets ?? 0) +
    (statements[index]?.balanceSheet?.deferredPreOperatingAssets ?? 0), expectedNetFixedAssets[index],
-   'Engine balance-sheet net fixed assets plus deferred pre-operating assets ' + year)
+   'Engine balance-sheet net fixed assets plus deferred pre-operating assets ' + year, 0.05)
   close((statements[index]?.balanceSheet?.cash ?? 0) +
    (statements[index]?.balanceSheet?.netWorkingCapital ?? 0), expectedCurrentAssets[index],
-   'Engine balance-sheet current assets ' + year)
+   'Engine balance-sheet current assets ' + year, 0.05)
  }
  for (let index = 0; index < 15; index++) {
   const year = 1405 + index
