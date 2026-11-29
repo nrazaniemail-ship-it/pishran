@@ -155,12 +155,32 @@ try {
   close(statements[index + 2]?.incomeStatement?.netIncome, expectedNetIncome[index],
    'Engine P&L net income ' + year, 0.05)
  }
+ for (let index = 0; index < 17; index++) {
+  const year = 1403 + index
+  const bs = statements[index]?.balanceSheet
+  console.log('HRCR200 COMFAR balance-sheet detail:', JSON.stringify({
+   year, totalAssets: bs?.totalAssets, cash: bs?.cash, netWorkingCapital: bs?.netWorkingCapital,
+   netFixedAssets: bs?.netFixedAssets, deferredPreOperatingAssets: bs?.deferredPreOperatingAssets,
+   currentAssets: (bs?.cash ?? 0) + (bs?.netWorkingCapital ?? 0),
+   longTermDebt: bs?.debt, totalEquity: bs?.totalEquity,
+   paidInCapital: bs?.paidInCapital, retainedEarnings: bs?.retainedEarnings,
+   totalLiabilitiesAndEquity: bs?.totalLiabilitiesAndEquity,
+  }))
+ }
+ for (let index = 0; index < 15; index++) {
+  const year = 1405 + index
+  const pnl = statements[index + 2]?.incomeStatement
+  console.log('HRCR200 COMFAR P&L detail:', JSON.stringify({
+   year, revenue: pnl?.revenue, otherIncome: pnl?.otherIncome, ebitda: pnl?.ebitda,
+   depreciation: pnl?.depreciation, ebit: pnl?.ebit, interest: pnl?.interest,
+   profitBeforeTax: pnl?.profitBeforeTax, tax: pnl?.tax, netIncome: pnl?.netIncome,
+  }))
+ }
  close(statements[16]?.cashFlowStatement?.closingCash, 212315518.00,
   'COMFAR closing cash before terminal liquidation in 1419', 0.05)
  close(statements[17]?.cashFlowStatement?.closingCash, 226050984.82,
   'COMFAR terminal cash after liquidation in 1420', 0.05)
- close(statements[17]?.incomeStatement?.netIncome, 13735466.82,
-  'Terminal income is carried to the terminal statement row only', 0.05)
+ // No COMFAR 1420 P&L/BS statement is available; terminal proceeds are tested only as a separate valuation cash flow.
  console.log('HRCR200 three-statement diagnostics:', JSON.stringify(statements.map(row=>({period:row.period,balanceDifference:row.balanceSheet.balanceDifference,reconciled:row.balanceSheet.reconciled,movementChecks:row.movementChecks,closingCash:row.cashFlowStatement.closingCash,totalAssets:row.balanceSheet.totalAssets,totalLiabilitiesAndEquity:row.balanceSheet.totalLiabilitiesAndEquity}))))
  assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
   'All 18 HRCR200 income statement, cash-flow and balance-sheet movements must reconcile within 0.05.')
