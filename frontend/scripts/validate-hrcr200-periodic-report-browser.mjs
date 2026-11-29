@@ -29,6 +29,9 @@ try {
  assert.equal(engineInput?.valuationDate, '2026-03-20', '12/1404 must resolve to the end of the Jalali month')
  assert.equal(engineInput?.discountRatePercent, 25)
  assert.equal(engineInput?.equityDiscountRatePercent, 30)
+ assert.equal(engineInput?.capitalizedInterestIsSeparateFromPreOperatingCost, true)
+ assert.ok(Math.abs(engineInput?.annualPreOperatingCost?.[0] - 71948.10) < 0.01)
+ assert.ok(Math.abs(engineInput?.annualPreOperatingCost?.[1] - 167878.90) < 0.01)
  assert.equal(engineInput?.annualVariableCost?.[2], 30130083.97)
  assert.equal(engineInput?.annualFixedCost?.[2], 62260)
  assert.equal(Object.hasOwn(engineInput ?? {}, 'annualEquityWorkingCapitalContributions'), false,
@@ -38,6 +41,8 @@ try {
  assert.ok(Math.abs(engineOutput.rows?.[2]?.equityFreeCashFlow - 6238373.52) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[0]?.projectFreeCashFlow - (-13907805.03)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.projectFreeCashFlow - (-8093664.03)) < 0.05)
+ assert.ok(Math.abs(engineOutput.rows?.[0]?.capitalizedInterest - 1186151.73) < 0.05)
+ assert.ok(Math.abs(engineOutput.rows?.[1]?.capitalizedInterest - 2112481.33) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[2]?.projectFreeCashFlow - 9602342.59) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[16]?.projectFreeCashFlow - 28443491.36) < 0.05)
  assert.ok(Math.abs((engineOutput.rows?.[17]?.revenue ?? 0) - 591725.812685827) < 0.05,
