@@ -9,16 +9,29 @@ const comfarInputModule = await import('data:text/javascript;base64,' + Buffer.f
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText).toString('base64'))
 const hrcr200Schedules = comfarInputModule.buildComfarProjectEngineSchedules('comfar-hr-coil-200k', 1403, 18)
-assert.deepEqual(hrcr200Schedules.cashFlowFixedCostByPeriod,
-  [0, 0, ...Array(15).fill(62260), 0],
-  'HRCR200 must post only the source-backed marketing cost alongside product COGS; it must not add the simplified model fixed-cost estimate a second time.')
-assert.deepEqual(hrcr200Schedules.cashFlowOpexByPeriod.slice(0,6),[0,0,30130083.97,34288130.79,38446177.61,42604224.43],
-  'HRCR200 cash operating cost must follow the COMFAR cash-flow schedule, not a duplicated simplified OPEX estimate.')
-assert.ok(hrcr200Schedules.cashFlowOpexByPeriod.slice(6,17).every(value=>value===42604224.43))
+assert.ok(hrcr200Schedules.cashFlowFixedCostByPeriod.slice(2,17).every(value=>Math.abs(value-1086016.23)<0.01),
+  'HRCR200 fixed cash costs must follow COMFAR fixed-cost rows less the separately reported depreciation amount.')
+assert.deepEqual(hrcr200Schedules.cashFlowFixedCostByPeriod.slice(0,2),[0,0])
+assert.deepEqual(hrcr200Schedules.cashFlowFixedCostByPeriod.slice(17,18),[0])
+assert.deepEqual(hrcr200Schedules.cashFlowOpexByPeriod.slice(0,6),[0,0,29106327.74,33264374.56,37422421.38,41580468.20],
+  'HRCR200 variable cash costs must follow the COMFAR P&L variable-cost classification.')
+assert.ok(hrcr200Schedules.cashFlowOpexByPeriod.slice(6,17).every(value=>value===41580468.20))
+assert.deepEqual(hrcr200Schedules.cashFlowCostOfSalesByPeriod.slice(0,6),[0,0,30130083.97,34288130.79,38446177.61,42604224.43],
+  'Variable plus fixed cash costs must reconcile to COMFAR cash operating cost plus marketing.')
+assert.ok(hrcr200Schedules.cashFlowCostOfSalesByPeriod.slice(6,17).every(value=>value===42604224.43))
+assert.deepEqual(hrcr200Schedules.equityWorkingCapitalContributionsByPeriod.slice(0,3),[0,0,3309144.53],
+  'The COMFAR 1405 shareholder working-capital contribution must be mapped into the periodic model.')
+assert.equal(hrcr200Schedules.effectiveTaxRatesByPeriod[2],5)
+assert.equal(hrcr200Schedules.effectiveTaxRatesByPeriod[7],25)
+assert.equal(hrcr200Schedules.depreciationByPeriod[10],1316912.59,
+  'COMFAR depreciation remains in the 1413 period; the lower depreciation tranche begins in 1414.')
+assert.equal(hrcr200Schedules.depreciationByPeriod[11],98840.49)
 assert.deepEqual(hrcr200Schedules.equityContributionsByPeriod.slice(0,3),[8905157.30,4186827.70,0],
   'Shareholder cash outflows must use the COMFAR equity cash-flow schedule, not calculated capital-share placeholders.')
 assert.deepEqual(comfarInputModule.buildComfarOtherIncomeByPeriod('comfar-hr-coil-200k',1403,18,[{period:'1420',amount:13735466.82}]).slice(16,18),[13735466.82,0],
   'Terminal salvage must be valued with the final operating period while retaining the terminal calendar row.')
+assert.deepEqual(comfarInputModule.buildComfarCashFlowOtherIncomeByPeriod(1403,18,[{period:'1420',amount:13735466.82}]).slice(16,18),[0,13735466.82],
+  'Actual terminal proceeds must remain in 1420 cash flow rather than being pulled into 1419 cash receipts.')
 const financePanelSource = await readFile(new URL('../src/features/projects/AdvancedFinancePanel.tsx', import.meta.url), 'utf8')
 assert.match(financePanelSource, /buildProductOperatingSchedule\(props\.productFinancialDrafts,projectPeriods,props\.fiscalYearStartMonth\?\?1,props\.projectFoundation\?\.currencies\.localCurrencyCode\?\.trim\(\)\|\|props\.currency\)/,
   'Product-cost currency validation must use the ISO project base-currency code, not its display label.')
