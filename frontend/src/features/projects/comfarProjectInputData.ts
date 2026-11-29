@@ -30,6 +30,7 @@ export type ComfarSourceInputData = {
   taxAmountSchedule?: { period:string; amount:number; sourceReference:string }[]
   equityContributionSchedule?: { period:string; amount:number }[]
   equityCashFlowOutflowSchedule?: { period:string; amount:number; sourceReference:string }[]
+  equityWorkingCapitalContributionSchedule?: { period:string; amount:number; sourceReference:string }[]
   otherIncomeSchedule?: { period:string; amount:number; sourceReference:string }[]
   variableCostSharePercent: number
   foreignFixedInvestmentSharePercent: number
@@ -106,6 +107,9 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     equityCashFlowOutflowSchedule: [
       {period:'1403',amount:8905157.30,sourceReference:'COMFAR III Expert؛ جریان نقدی سهامداران، صفحه ۷۶'},
       {period:'1404',amount:4186827.70,sourceReference:'COMFAR III Expert؛ جریان نقدی سهامداران، صفحه ۷۶'},
+    ],
+    equityWorkingCapitalContributionSchedule: [
+      {period:'1405',amount:3309144.53,sourceReference:'COMFAR III Expert، صفحه ۱۰۴؛ آورده سهامدار مرتبط با سرمایه در گردش اولیه در محاسبه پوشش بدهی بلندمدت'},
     ],
     otherIncomeSchedule: [
       {period:'1420',amount:13735466.82,sourceReference:'COMFAR III Expert, pages 62 and 71, other-income row (liquidation period)'},
@@ -497,6 +501,7 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
 export type ComfarProjectEngineSchedules = {
   depreciationByPeriod?: number[]
   equityContributionsByPeriod?: number[]
+  equityWorkingCapitalContributionsByPeriod?: number[]
   /** Source-derived net working-capital closing balances, aligned to the requested fiscal years. */
   workingCapitalByPeriod?: number[]
   taxAmountOverridesByPeriod?: number[]
@@ -518,6 +523,7 @@ export function buildComfarProjectEngineSchedules(
     new Map((rows ?? []).map(row => [Number(row.period), row]))
   const depreciation = byYear(source.depreciationSchedule)
   const equity = byYear(source.equityCashFlowOutflowSchedule ?? source.equityContributionSchedule)
+  const equityWorkingCapital = byYear(source.equityWorkingCapitalContributionSchedule)
   const workingCapital = byYear(source.workingCapital)
   const hasCompleteWorkingCapital = years.every(year => workingCapital.has(year))
   const tax = byYear(source.taxAmountSchedule)
@@ -530,6 +536,7 @@ export function buildComfarProjectEngineSchedules(
   return {
     ...(depreciation.size ? { depreciationByPeriod: years.map(year => depreciation.get(year)?.totalDepreciation ?? 0) } : {}),
     ...(equity.size ? { equityContributionsByPeriod: years.map(year => equity.get(year)?.amount ?? 0) } : {}),
+    ...(equityWorkingCapital.size ? { equityWorkingCapitalContributionsByPeriod: years.map(year => equityWorkingCapital.get(year)?.amount ?? 0) } : {}),
     ...(hasCompleteWorkingCapital ? {
       workingCapitalByPeriod: years.map(year => {
         const row = workingCapital.get(year)!
