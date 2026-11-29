@@ -29,6 +29,14 @@ assert.deepEqual(project.workingCapital.map(row => Number(row.period)), years18)
 assert.deepEqual(project.taxAmountSchedule.map(row => Number(row.period)), years18)
 assert.deepEqual(project.productionSalesSchedule.map(row => Number(row.period)), years15)
 assert.deepEqual(project.depreciationSchedule.map(row => Number(row.period)), years15)
+const expectedDepreciation = [
+  1432554.34,1432554.34,1432554.34,1425537.64,1365962.59,
+  1316912.59,1316912.59,1316912.59,1316912.59,98840.49,98840.49,98840.49,94540.41,60745.69,52751.46,
+]
+for (let index = 0; index < years15.length; index++) {
+  close(project.depreciationSchedule[index].totalDepreciation, expectedDepreciation[index],
+    'COMFAR depreciation source roll-forward ' + years15[index])
+}
 assert.deepEqual(project.cashFlowOperatingCostSchedule.map(row => Number(row.period)), years15)
 assert.equal(project.otherIncomeSchedule.find(row => row.period === '1420')?.amount, 13735466.82)
 
