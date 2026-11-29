@@ -145,7 +145,8 @@ try {
    near(cf.investingCashFlow,expectedInvesting,0.15,sourceBs.period+' investing cash flow')
    near(cf.financingCashFlow,expectedFinancing,0.15,sourceBs.period+' financing cash flow')
    near(cf.netChangeInCash,expectedOperating+expectedInvesting+expectedFinancing,0.15,sourceBs.period+' net change in cash')
-   near(cf.closingCash,cf.openingCash+cf.netChangeInCash,0.15,sourceBs.period+' cash-flow roll-forward')
+   const openingCash=index===0?0:(statementDiagnostic.rows[index-1]?.cashFlowStatement?.closingCash??0)
+   near(cf.closingCash,openingCash+cf.netChangeInCash,0.15,sourceBs.period+' cash-flow roll-forward')
  }
  const loanRows=Object.values(engineOutput.loanSchedules??{}).flat()
  assert.equal(loanRows.length,18,'The debt schedule must span all 18 project periods')
