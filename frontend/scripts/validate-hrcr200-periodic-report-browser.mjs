@@ -164,8 +164,14 @@ try {
  console.log('HRCR200 three-statement diagnostics:', JSON.stringify(statements.map(row=>({period:row.period,balanceDifference:row.balanceSheet.balanceDifference,reconciled:row.balanceSheet.reconciled,movementChecks:row.movementChecks,closingCash:row.cashFlowStatement.closingCash,totalAssets:row.balanceSheet.totalAssets,totalLiabilitiesAndEquity:row.balanceSheet.totalLiabilitiesAndEquity}))))
  assert.ok(statements.every(row => row.balanceSheet.reconciled && Math.abs(row.balanceSheet.balanceDifference) < 0.05 && Object.values(row.movementChecks).every(value => Math.abs(value) < 0.05)),
   'All 18 HRCR200 income statement, cash-flow and balance-sheet movements must reconcile within 0.05.')
- assert.ok(Math.abs(engineOutput.rows?.[16]?.otherIncome - 13735466.82) < 0.05)
+ assert.ok(Math.abs(engineOutput.rows?.[16]?.otherIncome ?? 0) < 0.05,
+  'Terminal liquidation proceeds must not be classified as operating other income in 1419.')
+ assert.ok(Math.abs((engineOutput.rows?.[16]?.terminalOtherIncome ?? 0) - 13735466.82) < 0.05,
+  'The 1420 COMFAR liquidation amount must remain a separate terminal valuation cash flow.')
+ assert.ok(Math.abs((engineOutput.rows?.[16]?.cfads ?? 0) - 14708024.54) < 0.05,
+  'Operating CFADS in 1419 must exclude terminal liquidation proceeds.')
  assert.ok(Math.abs(engineOutput.rows?.[17]?.otherIncome ?? 0) < 0.05)
+ assert.ok(Math.abs(engineOutput.rows?.[17]?.terminalOtherIncome ?? 0) < 0.05)
  assert.ok(periodicStatus?.startsWith('periodic|valid|'), 'final periodic result must be valid and aligned; status=' + periodicStatus + '; inputs=' + inputDiagnostic)
  assert.match(periodicStatus, /rows=18\|periods=18\|first=2024-03-20\|last=2042-03-20\|/, 'HRCR200 periods must match the 18 Jalali fiscal years including liquidation')
  const parse = value => Number.parseFloat(String(value).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٬,]/g,'').replace(/٫/g,'.').replace(/[^0-9.+-]/g,''))
