@@ -71,7 +71,7 @@ try {
  const expectedRevenue = [43581720,49807680,56033640,...Array(12).fill(62259600)]
  const expectedVariableCost = [30130083.97,34288130.79,38446177.61,...Array(12).fill(42604224.43)]
  const expectedDepreciation = [1432554.34,1432554.34,1432554.34,1425537.64,1365962.59,
-  1316912.59,1316912.59,1316912.59,98840.49,98840.49,98840.49,98840.49,94540.41,60745.69,52751.46]
+  1316912.59,1316912.59,1316912.59,1316912.59,98840.49,98840.49,98840.49,94540.41,60745.69,52751.46]
  const expectedTax = [477888.91,596279.32,719330.04,848840.31,885590.12,
   4569050.75,4569050.75,4569050.75,4569050.75,4873568.77,4873568.77,4873568.77,
   4874643.79,4883092.47,4885091.03]
@@ -82,6 +82,16 @@ try {
  const expectedNetWorth = [8905157.30,13091985.00,25481018.88,36810326.03,50477596.85,
   66605562.80,83431775.07,97138927.31,110846079.55,124553231.78,138260384.02,
   152881090.33,167501796.65,182122502.96,196746434.33,211395711.74,226050984.82]
+ const expectedNetFixedAssets = [13907805.03,22001469.06,20568914.72,19136360.38,17703806.05,
+  16278268.41,14912305.82,13595393.24,12278480.65,10961568.06,9644655.48,9545814.99,
+  9446974.50,9348134.02,9253593.61,9192847.92,9140096.46]
+ const expectedCurrentAssets = [0,0,12856662.58,24353703.40,37795606.68,53175912.86,
+  68519469.25,83543534.07,98567598.90,113591663.72,128615728.54,143335275.34,
+  158054822.14,172774368.94,187492840.72,202202863.82,216910888.36]
+ const expectedPaidInCapital = [8905157.30,13091985.00,...Array(15).fill(16401129.53)]
+ const expectedRetainedEarnings = [0,0,9079889.35,20409196.50,34076467.32,50204433.27,
+  67030645.54,80737797.78,94444950.02,108152102.25,121859254.49,136479960.80,
+  151100667.12,165721373.43,180345304.80,194994582.21,209649855.29]
  const expectedProfitBeforeTax = [9557778.26,11925586.47,14386600.87,16976806.26,17711802.39,
   18276202.98,18276202.98,18276202.98,18276202.98,19494275.08,19494275.08,19494275.08,
   19498575.16,19532369.88,19540364.11]
@@ -121,6 +131,16 @@ try {
    'Engine balance-sheet debt ' + year)
   close(statements[index]?.balanceSheet?.totalEquity, expectedNetWorth[index],
    'Engine balance-sheet total equity / COMFAR net worth ' + year)
+  close(statements[index]?.balanceSheet?.paidInCapital, expectedPaidInCapital[index],
+   'Engine balance-sheet paid-in capital ' + year)
+  close(statements[index]?.balanceSheet?.retainedEarnings, expectedRetainedEarnings[index],
+   'Engine balance-sheet retained earnings ' + year)
+  close((statements[index]?.balanceSheet?.netFixedAssets ?? 0) +
+   (statements[index]?.balanceSheet?.deferredPreOperatingAssets ?? 0), expectedNetFixedAssets[index],
+   'Engine balance-sheet net fixed assets plus deferred pre-operating assets ' + year)
+  close((statements[index]?.balanceSheet?.cash ?? 0) +
+   (statements[index]?.balanceSheet?.netWorkingCapital ?? 0), expectedCurrentAssets[index],
+   'Engine balance-sheet current assets ' + year)
  }
  for (let index = 0; index < 15; index++) {
   const year = 1405 + index
