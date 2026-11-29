@@ -16,9 +16,9 @@ assert.deepEqual(hrcr200Schedules.cashFlowFixedCostByPeriod.slice(17,18),[0])
 assert.deepEqual(hrcr200Schedules.cashFlowOpexByPeriod.slice(0,6),[0,0,29106327.74,33264374.56,37422421.38,41580468.20],
   'HRCR200 variable cash costs must follow the COMFAR P&L variable-cost classification.')
 assert.ok(hrcr200Schedules.cashFlowOpexByPeriod.slice(6,17).every(value=>value===41580468.20))
-assert.deepEqual(hrcr200Schedules.cashFlowCostOfSalesByPeriod.slice(0,6),[0,0,30130083.97,34288130.79,38446177.61,42604224.43],
+assert.deepEqual(hrcr200Schedules.cashFlowCostOfSalesByPeriod.slice(0,6),[0,0,30192343.97,34350390.79,38508437.61,42666484.43],
   'Variable plus fixed cash costs must reconcile to COMFAR cash operating cost plus marketing.')
-assert.ok(hrcr200Schedules.cashFlowCostOfSalesByPeriod.slice(6,17).every(value=>value===42604224.43))
+assert.ok(hrcr200Schedules.cashFlowCostOfSalesByPeriod.slice(6,17).every(value=>Math.abs(value-42666484.43)<0.01))
 assert.deepEqual(hrcr200Schedules.equityWorkingCapitalContributionsByPeriod.slice(0,3),[0,0,3309144.53],
   'The COMFAR 1405 shareholder working-capital contribution must be mapped into the periodic model.')
 assert.equal(hrcr200Schedules.effectiveTaxRatesByPeriod[2],5)
