@@ -1218,7 +1218,8 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       const row=schedule[index]
       return sum+row.closingBalance-row.openingBalance-row.drawdown-row.capitalizedInterest-row.capitalizedFinancingFees+row.principal
     },0))
-    if(scheduledFx.some((amount,index)=>Math.abs(amount-input.foreignExchangeLossByPeriod![index])>0.01)){
+    // Decimal source schedules are rounded to cents; allow only a tiny binary-floating-point epsilon beyond the 0.01 reporting tolerance.
+    if(scheduledFx.some((amount,index)=>Math.abs(amount-input.foreignExchangeLossByPeriod![index])>0.01+1e-9)){
       warnings.push('Foreign-exchange debt remeasurement does not reconcile to the translated loan schedules.')
       return empty()
     }

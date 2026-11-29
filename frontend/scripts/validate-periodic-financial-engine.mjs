@@ -378,6 +378,30 @@ assert.equal(foreignCurrencyStatements[0].cashFlowStatement.operatingCashFlow,82
 assert.equal(foreignCurrencyStatements[0].balanceSheet.debt,120)
 assert.ok(foreignCurrencyStatements.every(row=>row.balanceSheet.reconciled),
   'FX remeasurement must reconcile income statement, cash flow and debt on the balance sheet')
+const roundedLocalDebtCase=engine.calculateIntegratedPeriodicFinance({
+  periods,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',
+  annualRevenue:[100,100,100],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
+  annualDepreciation:[0,0,0],annualFixedInvestment:[0,0,0],annualPreOperatingCost:[0,0,0],
+  annualMaintenanceCapex:[0,0,0],annualTaxRates:[20,20,20],annualEquityContributions:[0,0,0],
+  workingCapitalByPeriod:[0,0,0],
+  loans:[{id:'rounded-local-facility',input:{
+    annualRatePercent:0,drawdowns:[3816496,1794355,0],repaymentMethod:'bullet',repaymentStartPeriod:1,
+    gracePeriods:0,termPeriods:1,capitalizeInterest:false,openingBalance:0,
+  }}],
+  loanScheduleOverrides:{'rounded-local-facility':[
+    {period:1,drawdown:3816496,openingBalance:0,periodRatePercent:0,interestExpense:0,capitalizedInterest:1186151.73,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:5002647.73,debtService:0},
+    {period:2,drawdown:1794355,openingBalance:5002647.73,periodRatePercent:0,interestExpense:0,capitalizedInterest:2112481.33,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:0,closingBalance:8909484.06,debtService:0},
+    {period:3,drawdown:0,openingBalance:8909484.06,periodRatePercent:0,interestExpense:0,capitalizedInterest:0,
+      financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal:964925.63,closingBalance:7944558.42,debtService:964925.63},
+  ]},
+  foreignExchangeLossByPeriod:[0,0,0],
+})
+assert.equal(roundedLocalDebtCase.valid,true,roundedLocalDebtCase.warnings.join('; '))
+assert.equal(roundedLocalDebtCase.rows.length,3,
+  'A one-cent source rounding residual must not be misclassified as foreign-exchange debt remeasurement')
+
 const brokenForeignCurrencyCase=engine.calculateIntegratedPeriodicFinance({
   periods,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',
   annualRevenue:[100,100,100],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
