@@ -233,7 +233,6 @@ function baseModel(project:FeasibilityProject):Model {
   foundation.planning.balanceDateMonth=3
   foundation.planning.balanceDateDay=20
   foundation.planning.dayCountBasis=360
-  // HRCR200's annual COMFAR schedule requires an explicit timing convention for the periodic engine.
   if(isHrCoilReference) foundation.planning.cashFlowTiming='period-end'
   foundation.planning.valuationDate=jalaliMonthToIso(report.valuationDate,false)
   foundation.planning.discountConvention='period-count'
