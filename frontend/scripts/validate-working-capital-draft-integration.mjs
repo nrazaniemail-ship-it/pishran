@@ -84,4 +84,23 @@ assert.equal(negativeNetWorkingCapital.terminalRecoveryAmount,-35,
   'Negative terminal net working capital must be settled as a final-period cash outflow')
 assert.equal(negativeNetWorkingCapital.openingWorkingCapital,-10)
 
+const scalarRecovered = adapter.buildScalarWorkingCapitalSchedule(periods, 1, 250, true)
+assert.equal(scalarRecovered.valid, true)
+assert.deepEqual(scalarRecovered.closingWorkingCapital, [0, 0])
+assert.deepEqual(scalarRecovered.changeInWorkingCapital, [0, 0])
+assert.equal(scalarRecovered.terminalRecoveryAmount, 250)
+
+const scalarHeld = adapter.buildScalarWorkingCapitalSchedule([
+  ...periods,
+  { index: 3, startDate: '2025-07-01', endDate: '2025-09-30', days: 92, partial: false },
+], 1, 250, false)
+assert.equal(scalarHeld.valid, true)
+assert.deepEqual(scalarHeld.closingWorkingCapital, [0, 250, 250])
+assert.deepEqual(scalarHeld.changeInWorkingCapital, [0, 250, 0])
+assert.equal(scalarHeld.terminalRecoveryAmount, 0)
+
+const scalarInvalid = adapter.buildScalarWorkingCapitalSchedule(periods, 1, -1, true)
+assert.equal(scalarInvalid.valid, false)
+assert.ok(scalarInvalid.issues.some(issue => issue.includes('finite non-negative')))
+
 console.log('Working-capital draft integration validation passed.')

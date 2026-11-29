@@ -156,6 +156,41 @@ export function buildWorkingCapitalScheduleFromDrafts(
 }
 
 
+/** Build a scalar opening working-capital balance as a closing-balance schedule.
+ * The amount is introduced once in the first operating period, held thereafter,
+ * and released only when terminal recovery is enabled.
+ */
+export function buildScalarWorkingCapitalSchedule(
+  periods: ProjectCalendarPeriod[],
+  constructionPeriodCount: number,
+  amount: number,
+  recoverTerminalWorkingCapital = true,
+): WorkingCapitalDraftSchedule {
+  const issues: string[] = []
+  if (!periods.length) issues.push('At least one financial period is required.')
+  if (!Number.isInteger(constructionPeriodCount) || constructionPeriodCount < 0)
+    issues.push('Construction period count must be a non-negative integer.')
+  if (!Number.isFinite(amount) || amount < 0)
+    issues.push('Initial working capital must be a finite non-negative amount.')
+  if (constructionPeriodCount >= periods.length)
+    issues.push('At least one operating period is required after construction.')
+  if (issues.length) return {
+    valid: false, issues, componentRows: [], closingWorkingCapital: [],
+    changeInWorkingCapital: [], openingWorkingCapital: 0, terminalRecoveryAmount: 0,
+  }
+  const closingWorkingCapital = periods.map((_, index) =>
+    index >= constructionPeriodCount ? amount : 0)
+  const terminalRecoveryAmount = recoverTerminalWorkingCapital
+    ? closingWorkingCapital[closingWorkingCapital.length - 1] : 0
+  if (recoverTerminalWorkingCapital) closingWorkingCapital[closingWorkingCapital.length - 1] = 0
+  const changeInWorkingCapital = closingWorkingCapital.map((closing, index) =>
+    closing - (index === 0 ? 0 : closingWorkingCapital[index - 1]))
+  return {
+    valid: true, issues: [], componentRows: [], closingWorkingCapital,
+    changeInWorkingCapital, openingWorkingCapital: 0, terminalRecoveryAmount,
+  }
+}
+
 export type PeriodicFinanceWorkingCapitalBinding = {
   valid: boolean
   issues: string[]

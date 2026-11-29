@@ -5,7 +5,7 @@ import { allocateJointVentureCashFlows, type JointVenturePartner, type PartnerFi
 import { listFinancialMethods } from './financialMethodDirectory'
 import type { ProjectCalendarPeriod, ProjectPeriodFrequency, ProjectDiscountConvention, OpeningCurrentAccounts, ProjectFoundation } from './projectFoundation'
 import type { WorkingCapitalComponentFormDraft } from './projectModelFormDrafts'
-import { buildWorkingCapitalScheduleFromDrafts, bindWorkingCapitalDraftsToPeriodicFinance } from './workingCapitalDraftIntegration'
+import { buildScalarWorkingCapitalSchedule, buildWorkingCapitalScheduleFromDrafts, bindWorkingCapitalDraftsToPeriodicFinance } from './workingCapitalDraftIntegration'
 import { buildProductOperatingSchedule } from './productOperatingSchedule'
 import { buildAbnormalWasteAccountingPostings, canPersistStageAccountingPostings, reconcileInventoryThreeWay, reconcileInventoryReference, reconcileStageInventoryMovements } from './inventoryControlLedgers'
 import { loadStageInventoryAccountingPostings, persistStageInventoryAccountingPostings, type PersistedStageInventoryAccountingPosting } from './stageInventoryAccountingStore'
@@ -336,8 +336,11 @@ export default function AdvancedFinancePanel(props: Props) {
   }
   const result=useMemo(()=>calculateIntegratedFinance(input),[JSON.stringify(input)])
   const workingCapitalDraftSchedule=useMemo(()=>props.workingCapitalDrafts?.length
-    ?buildWorkingCapitalScheduleFromDrafts({workingCapital:props.workingCapitalDrafts},projectPeriods,props.openingWorkingCapitalBalance??0)
-    :null,[JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(projectPeriods),props.openingWorkingCapitalBalance])
+    ?buildWorkingCapitalScheduleFromDrafts({workingCapital:props.workingCapitalDrafts},projectPeriods,props.openingWorkingCapitalBalance??0,props.recoverTerminalWorkingCapital??true)
+    :null,[JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(projectPeriods),props.openingWorkingCapitalBalance,props.recoverTerminalWorkingCapital])
+  const scalarWorkingCapitalSchedule=useMemo(()=>!props.workingCapitalDrafts?.length&&(props.initialWorkingCapital??0)>0
+    ?buildScalarWorkingCapitalSchedule(projectPeriods,construction*periodsPerYear,props.initialWorkingCapital!,props.recoverTerminalWorkingCapital??true)
+    :null,[JSON.stringify(projectPeriods),props.initialWorkingCapital,props.recoverTerminalWorkingCapital,construction,periodsPerYear])
   const baseProductOperatingSchedule=useMemo(()=>props.productFinancialDrafts&&(props.productFinancialDrafts.sales.length||props.productFinancialDrafts.productionCosts.length)
     ?buildProductOperatingSchedule(props.productFinancialDrafts,projectPeriods,props.fiscalYearStartMonth??1,props.currency)
     :null,[JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(projectPeriods),props.fiscalYearStartMonth,props.currency])
@@ -477,11 +480,17 @@ export default function AdvancedFinancePanel(props: Props) {
       const opexFactor=Math.pow(1+state.opexEscalationPercent/100,operatingYear)
       return calculateOperatingCycleWorkingCapital(workingCapitalPolicy,annualRow.utilization,salesFactor,opexFactor)
     })
-    const estimatedWorkingCapitalByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.netWorkingCapital)
+    const estimatedWorkingCapitalByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1&&(props.recoverTerminalWorkingCapital??true)?0:row.netWorkingCapital)
+    if(props.recoverTerminalWorkingCapital===false&&estimatedWorkingCapitalByPeriod.length>1&&estimatedWorkingCapitalByPeriod[estimatedWorkingCapitalByPeriod.length-1]===0)
+      estimatedWorkingCapitalByPeriod[estimatedWorkingCapitalByPeriod.length-1]=estimatedWorkingCapitalByPeriod[estimatedWorkingCapitalByPeriod.length-2]
     const cashInHandByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:Math.max(0,row.minimumCash-(row.shortTermDeposits??0)))
     const shortTermDepositsByPeriod=workingCapitalBreakdownByPeriod.map((row,index)=>index===periods.length-1?0:row.shortTermDeposits??0)
-    let periodicWorkingCapitalByPeriod=workingCapitalDraftSchedule?.valid?[...workingCapitalDraftSchedule.closingWorkingCapital]:[...estimatedWorkingCapitalByPeriod]
-    if(periodicWorkingCapitalByPeriod.length) periodicWorkingCapitalByPeriod[periodicWorkingCapitalByPeriod.length-1]=0
+    let periodicWorkingCapitalByPeriod=workingCapitalDraftSchedule
+      ?(workingCapitalDraftSchedule.valid?[...workingCapitalDraftSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN))
+      :scalarWorkingCapitalSchedule
+        ?(scalarWorkingCapitalSchedule.valid?[...scalarWorkingCapitalSchedule.closingWorkingCapital]:Array(periods.length).fill(Number.NaN))
+        :[...estimatedWorkingCapitalByPeriod]
+    if(periodicWorkingCapitalByPeriod.length&&(props.recoverTerminalWorkingCapital??true)) periodicWorkingCapitalByPeriod[periodicWorkingCapitalByPeriod.length-1]=0
     const inventoryDetailByCategory=(category:'inventory'|'work-in-progress',fallback:number[])=>{
       if(props.workingCapitalDrafts?.length&&!workingCapitalDraftSchedule?.valid)return Array(periods.length).fill(Number.NaN)
       if(!props.workingCapitalDrafts?.length&&!productOperatingSchedule?.hasInventoryFlow&&category==='inventory'&&state.workingCapitalDays.raw>0&&state.workingCapitalBases.rawMaterials<=0)
