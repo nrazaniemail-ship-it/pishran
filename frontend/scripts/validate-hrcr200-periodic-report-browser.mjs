@@ -131,6 +131,62 @@ try {
  const expectedInterest = [2399043.44,2099148.40,1706047.18,1190771.67,515350.59]
  const expectedCfads = [9602342.59,14451793.80,16364704.85,18303107.76,18712850.68]
  const expectedEquityCashFlow = [6238373.52,11087824.73,13000735.78,14939138.70,15348881.62]
+ // Extend source-backed coverage from the five debt-service years to all 18 project periods.
+ // CFADS is reconstructed from COMFAR net sales (p.29), cash operating costs/marketing
+ // (pp.59-62), tax schedule (pp.59-62), and the NWC movement (working-capital report).
+ const expectedPrincipal18 = [0,0,964925.63,1264820.67,1657921.89,2173197.39,2848618.47,...Array(11).fill(0)]
+ const expectedInterest18 = [0,0,2399043.44,2099148.40,1706047.18,1190771.67,515350.59,...Array(11).fill(0)]
+ const expectedDrawdown18 = [3816496,1794355,...Array(16).fill(0)]
+ const expectedCapitalizedInterest18 = [1186151.73,2112481.33,...Array(16).fill(0)]
+ const expectedLoanClosing18 = [5002647.73,8909484.06,7944558.42,6679737.75,5021815.87,2848618.47,...Array(12).fill(0)]
+ const expectedPage104Coverage = [3.83817058103926,4.296054303495722,4.864701345188052,5.440926308638523,5.562729726771031]
+ const loanScheduleEntries = Object.values(engineOutput.loanSchedules ?? {})
+ assert.equal(loanScheduleEntries.length,1,'HRCR200 must expose exactly one source-backed long-term loan schedule')
+ const loanRows18 = loanScheduleEntries[0]
+ assert.equal(loanRows18.length,18,'The loan ledger must align to all 18 HRCR200 calendar periods')
+ const fullPeriodReconciliation = []
+ for (let index = 0; index < 18; index++) {
+  const year = 1403 + index
+  const row = engineOutput.rows?.[index]
+  const loan = loanRows18[index]
+  const openingNwc = index === 0 ? 0 : expectedNwc[index - 1]
+  const nwcMovement = expectedNwc[index] - openingNwc
+  close(row?.changeInWorkingCapital,nwcMovement,'Engine NWC movement ' + year)
+  close(row?.equityWorkingCapitalContribution,index === 2 ? 3309144.53 : 0,
+   'One-time shareholder WC funding ' + year)
+  close(row?.debtDrawdown,expectedDrawdown18[index],'Engine loan drawdown ' + year)
+  close(row?.capitalizedInterest,expectedCapitalizedInterest18[index],'Engine capitalized interest ' + year)
+  close(row?.principal,expectedPrincipal18[index],'Engine principal repayment ' + year)
+  close(row?.interestExpense,expectedInterest18[index],'Engine cash interest ' + year)
+  close(loan.drawdown,expectedDrawdown18[index],'Loan-ledger drawdown ' + year)
+  close(loan.capitalizedInterest,expectedCapitalizedInterest18[index],'Loan-ledger capitalized interest ' + year)
+  close(loan.principal,expectedPrincipal18[index],'Loan-ledger principal ' + year)
+  close(loan.interestExpense,expectedInterest18[index],'Loan-ledger interest ' + year)
+  close(loan.closingBalance,expectedLoanClosing18[index],'Loan-ledger closing balance ' + year)
+  close(loan.debtService,expectedPrincipal18[index]+expectedInterest18[index],'Loan-ledger debt service ' + year)
+  close(row?.debtService,expectedPrincipal18[index]+expectedInterest18[index],'Engine debt service ' + year)
+  const expectedCfads = index >= 2 && index <= 16
+   ? expectedRevenue[index-2] - expectedVariableCost[index-2] - 62260 - expectedTax[index-2] - nwcMovement
+   : 0
+  close(row?.cfads,expectedCfads,'COMFAR-derived CFADS ' + year,0.03)
+  const debtService = expectedPrincipal18[index] + expectedInterest18[index]
+  if (debtService > 0) {
+   const expectedDscr = expectedCfads / debtService
+   close(row?.dscr,expectedDscr,'Standard CFADS DSCR ' + year,0.00002)
+   if (index >= 2 && index <= 6) {
+    const page104 = (expectedCfads + (index === 2 ? 3309144.53 : 0)) / debtService
+    close(page104,expectedPage104Coverage[index-2],'Reconstructed COMFAR page-104 ratio ' + year,0.00002)
+   }
+  } else {
+   assert.equal(row?.dscr,null,'DSCR must be undefined when no contractual debt service exists in ' + year)
+  }
+  fullPeriodReconciliation.push({
+   year,nwc:expectedNwc[index],nwcMovement,cfads:row?.cfads,
+   principal:row?.principal,interest:row?.interestExpense,debtService:row?.debtService,
+   dscr:row?.dscr,closingDebt:loan.closingBalance,
+  })
+ }
+ console.log('HRCR200 18-period CFADS/DSCR/debt reconciliation:',JSON.stringify(fullPeriodReconciliation))
  for (let index = 0; index < 5; index++) {
   const row = engineOutput.rows?.[index + 2]
   const year = 1405 + index
