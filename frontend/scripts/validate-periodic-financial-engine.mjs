@@ -652,3 +652,37 @@ const incompleteAbnormalWasteSchedule=engine.calculateIntegratedPeriodicFinance(
 assert.equal(incompleteAbnormalWasteSchedule.valid,false,
   'An incomplete abnormal-waste schedule must block finance results');
 console.log('PASS: abnormal waste is expensed once through EBIT, tax losses, CFADS, project/equity cash flow and reconciled three statements');
+
+const terminalOtherIncomeTiming=engine.calculateIntegratedPeriodicFinance({
+  periods,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',
+  annualRevenue:[0,0,0],annualVariableCost:[0,0,0],annualFixedCost:[0,0,0],
+  annualDepreciation:[0,0,0],annualFixedInvestment:[0,0,0],
+  annualPreOperatingCost:[0,0,0],annualMaintenanceCapex:[0,0,0],
+  annualTaxRates:[0,0,0],annualEquityContributions:[0,0,0],
+  workingCapitalByPeriod:[0,0,0],loans:[],
+  periodOtherIncomeByPeriod:[0,50,0],
+  periodOtherIncomeSourceReference:'COMFAR valuation timing reference',
+  periodCashFlowOtherIncomeByPeriod:[0,0,50],
+  periodCashFlowOtherIncomeSourceReference:'COMFAR terminal cash-flow timing reference',
+  statementPeriodCount:2,
+});
+assert.equal(terminalOtherIncomeTiming.valid,true,terminalOtherIncomeTiming.warnings.join('; '));
+assert.equal(terminalOtherIncomeTiming.statementPeriodCount,2);
+assert.equal(terminalOtherIncomeTiming.rows[1].otherIncome,50,
+  'Valuation-only terminal proceeds remain in the COMFAR discounting period');
+assert.equal(terminalOtherIncomeTiming.rows[1].cashFlowOtherIncome,0,
+  'Valuation timing must not create a premature cash receipt');
+assert.equal(terminalOtherIncomeTiming.rows[2].otherIncome,0,
+  'The valuation-only schedule must not double count terminal proceeds in the final calendar period');
+assert.equal(terminalOtherIncomeTiming.rows[2].cashFlowOtherIncome,50,
+  'Actual terminal proceeds must enter the cash roll-forward in the liquidation period');
+assert.equal(terminalOtherIncomeTiming.rows[1].closingCash,0);
+assert.equal(terminalOtherIncomeTiming.rows[2].closingCash,50);
+assert.equal(terminalOtherIncomeTiming.rows[1].projectFreeCashFlow,50);
+assert.equal(terminalOtherIncomeTiming.rows[2].projectFreeCashFlow,0);
+assert.equal(terminalOtherIncomeTiming.rows[2].cfads,50);
+assert.equal(terminalOtherIncomeTiming.rows[2].dscr,null);
+const terminalOtherIncomeStatements=engine.buildPeriodicThreeFinancialStatements(terminalOtherIncomeTiming);
+assert.equal(terminalOtherIncomeStatements.length,2,
+  'The terminal cash-flow-only period must not fabricate a source-comparable balance sheet or income statement');
+console.log('PASS: valuation-only and actual terminal cash-flow timing are separated; statement period count excludes terminal-only periods');
