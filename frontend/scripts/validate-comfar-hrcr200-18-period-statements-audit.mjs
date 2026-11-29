@@ -54,7 +54,12 @@ for (let index = 0; index < 18; index++) {
 const mappedSchedules = buildComfarProjectEngineSchedules('comfar-hr-coil-200k', 1403, 18)
 assert.ok(mappedSchedules, 'HRCR200 mapped engine schedules must exist')
 assert.equal(mappedSchedules.workingCapitalByPeriod.length, 18)
+assert.equal(mappedSchedules.equityWorkingCapitalContributionsByPeriod?.length, 18,
+  'COMFAR shareholder working-capital funding must map to all 18 engine periods')
+const expectedEquityWorkingCapitalFunding = [0,0,3309144.53,...Array(15).fill(0)]
 for (let index = 0; index < 18; index++) {
+  close(mappedSchedules.equityWorkingCapitalContributionsByPeriod[index], expectedEquityWorkingCapitalFunding[index],
+    'Engine-input shareholder working-capital funding ' + years18[index])
   const year = years18[index]
   close(mappedSchedules.workingCapitalByPeriod[index], expectedClosingNwc[index],
     'Engine-input closing NWC mapping ' + year)
