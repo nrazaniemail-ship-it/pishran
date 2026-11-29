@@ -104,6 +104,8 @@ type Props = {
   comfarDepreciationSchedule?: number[]
   comfarCashFlowOpexByPeriod?: number[]
   comfarCashFlowFixedCostByPeriod?: number[]
+  /** Report-derived net working-capital closing balances, aligned to project periods. */
+  comfarWorkingCapitalByPeriod?: number[]
   /** COMFAR's aggregate net-working-capital schedule already includes total inventory. */
   comfarAggregateWorkingCapitalIncludesInventory?: boolean
   comfarAssetSales?: ComfarAssetSaleInput[]
