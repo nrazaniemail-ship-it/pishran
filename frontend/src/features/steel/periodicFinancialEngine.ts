@@ -677,6 +677,11 @@ export type PeriodicProjectFinanceInput = {
   /** Other operating / liquidation income documented separately from product sales. */
   periodOtherIncomeByPeriod?: number[]
   periodOtherIncomeSourceReference?: string
+  /** Actual terminal cash-flow timing; may differ from valuation discount timing. */
+  periodCashFlowOtherIncomeByPeriod?: number[]
+  periodCashFlowOtherIncomeSourceReference?: string
+  /** Number of periods with source-comparable operating statements; terminal cash-flow-only periods are excluded. */
+  statementPeriodCount?: number
   /** Optional product-led variable production cost by exact project period. */
   periodVariableCost?: number[]
   /** Positive values are inventory builds; negative values are inventory releases. */
@@ -761,6 +766,8 @@ export type PeriodicProjectFinanceRow = {
   subsidyIncome: number
   otherIncome: number
   otherIncomeSourceReference?: string | null
+  cashFlowOtherIncome: number
+  cashFlowOtherIncomeSourceReference?: string | null
   shortTermDepositInterest: number
   variableCost: number
   fixedCost: number
@@ -827,6 +834,8 @@ export type PeriodicProjectFinanceRow = {
 export type PeriodicProjectFinanceResult = {
   valid: boolean
   rows: PeriodicProjectFinanceRow[]
+  /** Number of periods for which a complete three-statement set is available. */
+  statementPeriodCount: number
   loanSchedules: Record<string, PeriodicLoanRow[]>
   npvProject: number | null
   presentValueInvestment: number | null
@@ -1027,7 +1036,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const warnings: string[] = []
   const { periods, fiscalYearStartMonth, dayCountBasis, cashFlowTiming } = input
   const empty = (): PeriodicProjectFinanceResult => ({
-    valid: false, rows: [], loanSchedules: {}, npvProject: null, presentValueInvestment: null, npvrProject: null, irrProject: null, mirrProject: null,
+    valid: false, rows: [], statementPeriodCount: 0, loanSchedules: {}, npvProject: null, presentValueInvestment: null, npvrProject: null, irrProject: null, mirrProject: null,
     npvEquity: null, irrEquity: null, mirrEquity: null, totalDebtDrawdown: 0,
     totalEquityContribution: 0, totalCapitalizedInterest: 0, peakWorkingCapital: 0, peakFundingGap: 0, openingCash: input.openingCash ?? 0,
     automaticFundingSchedule:[],totalAutomaticEquity:0,peakAutomaticOverdraft:0,closingAutomaticOverdraft:0,warnings
@@ -1038,6 +1047,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       (dayCountBasis !== 360 && dayCountBasis !== 365) ||
       !Number.isInteger(fiscalYearStartMonth) || fiscalYearStartMonth < 1 || fiscalYearStartMonth > 12 ||
       (input.minimumDscr != null && (!validFinite(input.minimumDscr) || input.minimumDscr <= 0)) ||
+      (input.statementPeriodCount != null && (!Number.isInteger(input.statementPeriodCount) || input.statementPeriodCount < 1 || input.statementPeriodCount > periods.length)) ||
       !['period-end','mid-period'].includes(cashFlowTiming)) {
     warnings.push('Project periods, fiscal-year start month, day-count basis or cash-flow timing are invalid.')
     return empty()
@@ -1198,7 +1208,15 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       input.periodOtherIncomeByPeriod.some(amount => !validFinite(amount)) ||
       !input.periodOtherIncomeSourceReference?.trim()
   )) {
-    warnings.push('Other-income schedule requires one finite amount per project period and a source reference.')
+    warnings.push('Valuation other-income schedule requires one finite amount per project period and a source reference.')
+    return empty()
+  }
+  if (input.periodCashFlowOtherIncomeByPeriod && (
+      input.periodCashFlowOtherIncomeByPeriod.length !== periods.length ||
+      input.periodCashFlowOtherIncomeByPeriod.some(amount => !validFinite(amount)) ||
+      !input.periodCashFlowOtherIncomeSourceReference?.trim()
+  )) {
+    warnings.push('Cash-flow other-income schedule requires one finite amount per project period and a source reference.')
     return empty()
   }
   if (input.taxAmountOverridesByPeriod && (
@@ -1319,6 +1337,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     const salvageGainLoss = terminalSalvage - salvageBookValueDisposed
     const abnormalWasteExpense=input.periodAbnormalWasteExpense?.[index]??0
     const otherIncome=input.periodOtherIncomeByPeriod?.[index]??0
+    const cashFlowOtherIncome=input.periodCashFlowOtherIncomeByPeriod?.[index]??otherIncome
     const productionCost = variableCost[index] + fixedCost[index]
     const inventoryChange = input.periodInventoryChange?.[index] ?? 0
     const costOfGoodsSold = input.periodCostOfGoodsSold?.[index] ?? productionCost - inventoryChange
@@ -1326,8 +1345,9 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       warnings.push('Cost of goods sold must equal production cost less inventory build in project period ' + (index + 1) + '.')
       return empty()
     }
-    const ebit = revenue[index] + otherIncome - costOfGoodsSold - abnormalWasteExpense - depreciation[index] +
+    const ebit = revenue[index] + cashFlowOtherIncome - costOfGoodsSold - abnormalWasteExpense - depreciation[index] +
       assetSale.otherIncomeLoss + salvageGainLoss
+    const valuationEbit = ebit - cashFlowOtherIncome + otherIncome
     const currentFiscalYearIndex=fiscalYearIndexForPeriod(periods[index],periods,fiscalYearStartMonth)
     const taxableDeduction=input.taxableDeductionsByPeriod?.[index]??0
     const periodTaxWithExpiry=calculatePeriodTaxWithLossExpiry(
@@ -1366,7 +1386,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       return empty()
     }
     // Cash-flow measures start from sold-goods cost; inventory build is then reflected once in working capital.
-    const cfads = revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense - periodTax.tax
+    const cfads = revenue[index] + cashFlowOtherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense - periodTax.tax
       - maintenanceCapex[index] - changeInWorkingCapital + assetSale.saleProceeds
     const debtService = interestExpense + principal
     const dscr = debtService > 0 ? cfads / debtService : null
@@ -1374,13 +1394,13 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       ? 'not-tested' : dscr + 1e-9 >= input.minimumDscr ? 'pass' : 'breach'
     if (dscrCovenantStatus === 'breach') warnings.push('Minimum DSCR covenant breached in period ' + (index + 1) + ': actual ' + dscr!.toFixed(4) + ', minimum ' + input.minimumDscr!.toFixed(4) + '.')
     const projectCashFlowTax = input.taxAmountOverridesByPeriod ? periodTax.tax : unleveredPeriodTax.tax
-    const projectFreeCashFlow = ebit + shortTermDepositInterest[index] - assetSale.otherIncomeLoss - salvageGainLoss - projectCashFlowTax + depreciation[index]
+    const projectFreeCashFlow = valuationEbit + shortTermDepositInterest[index] - assetSale.otherIncomeLoss - salvageGainLoss - projectCashFlowTax + depreciation[index]
       - fixedInvestment[index] - preOperatingCost[index] - maintenanceCapex[index]
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage
     const equityFreeCashFlow = -equityContribution[index] + revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense
       - periodTax.tax - interestExpense - principal - maintenanceCapex[index]
       - equityWorkingCapitalCashFlow + assetSale.saleProceeds + terminalSalvage
-    const periodCashChange = revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense - periodTax.tax
+    const periodCashChange = revenue[index] + cashFlowOtherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense - periodTax.tax
       - interestExpense - principal - fixedInvestment[index] - preOperatingCashCost - maintenanceCapex[index]
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage + debtDrawdown
       + equityContribution[index] + equityWorkingCapitalContributionAmount
@@ -1390,11 +1410,12 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     if (fundingGap > 0.01) warnings.push('Funding shortfall at the end of project period ' + (index + 1) + ': ' + fundingGap.toFixed(2) + '.')
     rows.push({
       period:index+1,startDate:periods[index].startDate,endDate:periods[index].endDate,days:periods[index].days,
-      revenue:revenue[index],subsidyIncome:input.periodSubsidyIncome?.[index]??0,otherIncome,otherIncomeSourceReference:otherIncome!==0?input.periodOtherIncomeSourceReference??null:null,shortTermDepositInterest:shortTermDepositInterest[index],variableCost:variableCost[index],fixedCost:fixedCost[index],productionCost,inventoryChange,costOfGoodsSold,abnormalWasteExpense,depreciation:depreciation[index],ebit,
+      revenue:revenue[index],subsidyIncome:input.periodSubsidyIncome?.[index]??0,otherIncome,otherIncomeSourceReference:otherIncome!==0?input.periodOtherIncomeSourceReference??null:null,
+      cashFlowOtherIncome,cashFlowOtherIncomeSourceReference:cashFlowOtherIncome!==0?input.periodCashFlowOtherIncomeSourceReference??input.periodOtherIncomeSourceReference??null:null,shortTermDepositInterest:shortTermDepositInterest[index],variableCost:variableCost[index],fixedCost:fixedCost[index],productionCost,inventoryChange,costOfGoodsSold,abnormalWasteExpense,depreciation:depreciation[index],ebit,
       assetSaleProceeds:assetSale.saleProceeds,assetReturnOfCapital:assetSale.returnOfCapital,
       assetSaleOtherIncomeLoss:assetSale.otherIncomeLoss,assetBookValueDisposed:assetSale.bookValueDisposed,
       interestExpense,cashInterestExpense,financingFeeExpense,commitmentFeeExpense,
-      capitalizedInterest,capitalizedFinancingFees,foreignExchangeLoss,principal,debtDrawdown,debtService,taxRatePercent:hasDocumentedTaxAmount?null:taxRates[index],taxAmountSourceReference:hasDocumentedTaxAmount?input.taxAmountSourceReference??null:null,taxableDeduction,taxCredit,taxBeforeCredits:hasDocumentedTaxAmount?documentedTaxAmount:periodTaxWithExpiry.tax,
+      capitalizedInterest,capitalizedFinancingFees,foreignExchangeLoss,principal,debtDrawdown,debtService,taxRatePercent:taxRates[index]>0?taxRates[index]:null,taxAmountSourceReference:hasDocumentedTaxAmount?input.taxAmountSourceReference??null:null,taxableDeduction,taxCredit,taxBeforeCredits:hasDocumentedTaxAmount?documentedTaxAmount:periodTaxWithExpiry.tax,
       tax:periodTax.tax,unleveredTax:unleveredPeriodTax.tax,taxLossCarryForward:taxLoss,
       fixedInvestment:fixedInvestment[index],preOperatingCost:preOperatingCost[index],preOperatingCashCost,preOperatingAssetAddition,maintenanceCapex:maintenanceCapex[index],
       closingWorkingCapital,rawMaterialsInventory:input.rawMaterialsInventoryByPeriod?.[index]??0,workInProgressInventory:input.workInProgressInventoryByPeriod?.[index]??0,finishedGoodsInventory:input.finishedGoodsInventoryByPeriod?.[index]??0,
@@ -1457,7 +1478,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const totalEquityContribution = rows.reduce((sum,row)=>sum+row.equityContribution+row.equityWorkingCapitalContribution,0)
   const totalCapitalizedInterest = rows.reduce((sum,row)=>sum+row.capitalizedInterest,0)
   return {
-    valid:true,rows,loanSchedules,npvProject,presentValueInvestment,npvrProject,irrProject:calculatePeriodicIrr(projectFlows,periods,dayCountBasis,cashFlowTiming),
+    valid:true,rows,statementPeriodCount:input.statementPeriodCount??periods.length,loanSchedules,npvProject,presentValueInvestment,npvrProject,irrProject:calculatePeriodicIrr(projectFlows,periods,dayCountBasis,cashFlowTiming),
     mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,periods,dayCountBasis,cashFlowTiming),mirrEquity,
     totalDebtDrawdown,totalEquityContribution,totalCapitalizedInterest,
     peakWorkingCapital:Math.max(0,...input.workingCapitalByPeriod),peakFundingGap,openingCash:input.openingCash??0,
@@ -1764,7 +1785,7 @@ export type PeriodicFinancialStatement = {
   endDate: string
   openingBalances: Required<PeriodicStatementOpeningBalances>
   incomeStatement: {
-    revenue: number; shortTermDepositInterest: number; cashOperatingCosts: number; productionCost: number; inventoryChange: number; costOfGoodsSold: number; abnormalWasteExpense: number; ebitda: number; depreciation: number
+    revenue: number; otherIncome: number; shortTermDepositInterest: number; cashOperatingCosts: number; productionCost: number; inventoryChange: number; costOfGoodsSold: number; abnormalWasteExpense: number; ebitda: number; depreciation: number
     assetDisposalGainLoss: number; ebit: number; interest: number
     cashInterestExpense: number; financingFeeExpense: number; commitmentFeeExpense: number
     profitBeforeTax: number; foreignExchangeGainLoss: number; taxableDeductions: number; taxCredits: number; taxBeforeCredits: number; tax: number; netIncome: number
@@ -1919,7 +1940,9 @@ export function buildPeriodicThreeFinancialStatements(
   let automaticFundingCashBalance = 0
   let automaticOverdraftBalance = 0
   const statements: PeriodicFinancialStatement[] = []
-  for (let index = 0; index < result.rows.length; index++) {
+  const statementPeriodCount=result.statementPeriodCount??result.rows.length
+  if(!Number.isInteger(statementPeriodCount)||statementPeriodCount<0||statementPeriodCount>result.rows.length)return []
+  for (let index = 0; index < statementPeriodCount; index++) {
     const row = result.rows[index]
     const foreignExchangeLoss=row.foreignExchangeLoss??0
     const automaticFunding = result.automaticFundingSchedule?.[index] ?? {
@@ -2007,7 +2030,7 @@ export function buildPeriodicThreeFinancialStatements(
     }
     statements.push({
       period: row.period, startDate: row.startDate, endDate: row.endDate, openingBalances,
-      incomeStatement: { revenue: row.revenue, shortTermDepositInterest: row.shortTermDepositInterest, cashOperatingCosts, productionCost: row.productionCost, inventoryChange: row.inventoryChange, costOfGoodsSold: row.costOfGoodsSold, abnormalWasteExpense: row.abnormalWasteExpense, ebitda, depreciation: row.depreciation,
+      incomeStatement: { revenue: row.revenue, otherIncome: row.cashFlowOtherIncome, shortTermDepositInterest: row.shortTermDepositInterest, cashOperatingCosts, productionCost: row.productionCost, inventoryChange: row.inventoryChange, costOfGoodsSold: row.costOfGoodsSold, abnormalWasteExpense: row.abnormalWasteExpense, ebitda, depreciation: row.depreciation,
         assetDisposalGainLoss, ebit, interest: row.interestExpense,
         cashInterestExpense: row.cashInterestExpense, financingFeeExpense: row.financingFeeExpense,
         commitmentFeeExpense: row.commitmentFeeExpense,
