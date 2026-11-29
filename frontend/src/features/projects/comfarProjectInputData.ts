@@ -31,7 +31,7 @@ export type ComfarSourceInputData = {
   equityContributionSchedule?: { period:string; amount:number }[]
   equityCashFlowOutflowSchedule?: { period:string; amount:number; sourceReference:string }[]
   equityWorkingCapitalContributionSchedule?: { period:string; amount:number; sourceReference:string }[]
-  otherIncomeSchedule?: { period:string; amount:number; sourceReference:string }[]
+  otherIncomeSchedule?: { period:string; amount:number; sourceReference:string; terminal?:boolean }[]
   variableCostSharePercent: number
   foreignFixedInvestmentSharePercent: number
   capacityUtilization?: number[]
@@ -112,7 +112,7 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
       {period:'1405',amount:3309144.53,sourceReference:'COMFAR III Expert، صفحه ۱۰۴؛ آورده سهامدار مرتبط با سرمایه در گردش اولیه در محاسبه پوشش بدهی بلندمدت'},
     ],
     otherIncomeSchedule: [
-      {period:'1420',amount:13735466.82,sourceReference:'COMFAR III Expert, pages 62 and 71, other-income row (liquidation period)'},
+      {period:'1420',amount:13735466.82,sourceReference:'COMFAR III Expert, pages 62 and 71, other-income row (liquidation period)',terminal:true},
     ],
     taxAmountSchedule: [
       {period:'1403',amount:0,sourceReference:'COMFAR III Expert, pages 59–62 and 67–71, corporate income-tax row'},
@@ -566,4 +566,9 @@ export function buildComfarOtherIncomeByPeriod(projectId:string,startYear:number
     if(terminalIndex>0&&terminalIndex<periodCount){values[terminalIndex-1]+=values[terminalIndex];values[terminalIndex]=0}
   }
   return values
+}
+
+/** Marks the terminal portion of COMFAR other income while retaining its valuation-date placement. */
+export function buildComfarTerminalOtherIncomeByPeriod(projectId:string,startYear:number,periodCount:number,rows:Array<{period:string;amount:number;terminal?:boolean}>):number[]{
+  return buildComfarOtherIncomeByPeriod(projectId,startYear,periodCount,rows.filter(row=>row.terminal===true))
 }
