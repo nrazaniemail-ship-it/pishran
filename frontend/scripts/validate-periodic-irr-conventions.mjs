@@ -220,8 +220,8 @@ assert.ok(Math.abs(leapIrr - 30) < 1e-6, `Leap-year actual-days IRR must use ela
 assert.ok(Math.abs(independentNpvFor(leapFlows, leapPeriods, leapIrr, '2024-01-01', 'actual-days', 1)) < 1e-6,
   'Leap-year actual-days IRR must reconcile to an independent dated-cash-flow NPV')
 const leapMidIrr = calculatePeriodicIrr(leapFlows, leapPeriods, 365, 'mid-period', '2024-01-01', 'actual-days', 1)
-// Calendar midpoints are 364.5 elapsed days apart across the leap-year boundary.
-const leapMidReference = (Math.pow(1.3, 365 / 364.5) - 1) * 100
+// Calendar midpoints are 365.5 elapsed days apart across the leap-year boundary.
+const leapMidReference = (Math.pow(1.3, 365 / 365.5) - 1) * 100
 assert.ok(Math.abs(leapMidIrr - leapMidReference) < 1e-6,
   'Leap-year mid-period IRR must use exact calendar midpoints')
 assert.ok(Math.abs(independentNpvFor(leapFlows, leapPeriods, leapMidIrr, '2024-01-01', 'actual-days', 1, 365, 'mid-period')) < 1e-6,
