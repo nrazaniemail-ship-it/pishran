@@ -139,6 +139,14 @@ try {
  const expectedDrawdown18 = [3816496,1794355,...Array(16).fill(0)]
  const expectedCapitalizedInterest18 = [1186151.73,2112481.33,...Array(16).fill(0)]
  const expectedLoanClosing18 = [5002647.73,8909484.06,7944558.42,6679737.75,5021815.87,2848618.47,...Array(12).fill(0)]
+ const expectedDebtRoundingAdjustment18 = [0,0,0.01,0,-0.01,0.01,...Array(12).fill(0)]
+ const expectedOperatingCashFlow18 = [0,0,...expectedNetIncome.map((income,index) =>
+  income + expectedDepreciation[index] - (expectedNwc[index+2] - expectedNwc[index+1])),13735466.82]
+ const expectedInvestingCashFlow18 = [-12721653.30,-5981182.70,...Array(16).fill(0)]
+ const expectedFinancingCashFlow18 = [12721653.30,5981182.70,2344218.90,-1264820.67,-1657921.89,-2173197.39,-2848618.47,...Array(11).fill(0)]
+ const expectedClosingCash18 = [0,0,9547518.05,20635342.79,33636078.58,48575217.28,
+  63924098.91,78948163.73,93972228.55,108996293.37,124020358.19,138739904.99,
+  153459451.79,168178998.59,182897470.37,197607493.47,212315518.00,226050984.82]
  const expectedPage104Coverage = [3.83817058103926,4.296054303495722,4.864701345188052,5.440926308638523,5.562729726771031]
  const loanScheduleEntries = Object.values(engineOutput.loanSchedules ?? {})
  assert.equal(loanScheduleEntries.length,1,'HRCR200 must expose exactly one source-backed long-term loan schedule')
@@ -162,7 +170,13 @@ try {
   close(loan.capitalizedInterest,expectedCapitalizedInterest18[index],'Loan-ledger capitalized interest ' + year)
   close(loan.principal,expectedPrincipal18[index],'Loan-ledger principal ' + year)
   close(loan.interestExpense,expectedInterest18[index],'Loan-ledger interest ' + year)
-  close(loan.closingBalance,expectedLoanClosing18[index],'Loan-ledger closing balance ' + year)
+  close(loan.closingBalance,expectedLoanClosing18[index],'Loan-ledger closing balance ' + year,0.005)
+  const debtChecks = statements[index]?.movementChecks
+  close(debtChecks?.debtRoundingAdjustment,expectedDebtRoundingAdjustment18[index],
+   'Independent loan cent-rounding adjustment ' + year,0.000001)
+  close(debtChecks?.debtSchedule,0,'Balance-sheet debt equals authoritative loan closing balance ' + year,0.000001)
+  close((debtChecks?.debt ?? Number.NaN) + (debtChecks?.debtRoundingAdjustment ?? Number.NaN),0,
+   'Debt movement residual is fully explained by loan cent rounding ' + year,0.000001)
   close(loan.debtService,expectedPrincipal18[index]+expectedInterest18[index],'Loan-ledger debt service ' + year)
   close(row?.debtService,expectedPrincipal18[index]+expectedInterest18[index],'Engine debt service ' + year)
   const expectedCfads = index >= 2 && index <= 16
@@ -232,9 +246,9 @@ try {
   close(statements[index]?.balanceSheet?.totalLiabilitiesAndEquity, expectedAssets[index],
    'Engine balance-sheet liabilities and equity ' + year, 0.05)
   close(statements[index]?.balanceSheet?.debt, expectedDebt[index],
-   'Engine balance-sheet long-term debt ' + year, 0.05)
+   'Engine balance-sheet long-term debt ' + year, 0.005)
   close(statements[index]?.balanceSheet?.totalLiabilities, expectedDebt[index],
-   'Engine balance-sheet total liabilities ' + year, 0.05)
+   'Engine balance-sheet total liabilities ' + year, 0.005)
   close((statements[index]?.balanceSheet?.totalLiabilities ?? Number.NaN) -
    (statements[index]?.balanceSheet?.debt ?? Number.NaN), 0,
    'Engine balance-sheet current liabilities (COMFAR reports zero) ' + year, 0.05)
@@ -282,6 +296,23 @@ try {
    depreciation: pnl?.depreciation, ebit: pnl?.ebit, interest: pnl?.interest,
    profitBeforeTax: pnl?.profitBeforeTax, tax: pnl?.tax, netIncome: pnl?.netIncome,
   }))
+ }
+ // Independently reconcile every period's three cash-flow sections to the COMFAR-derived
+ // P&L, tax, working-capital, construction investment and financing schedules.
+ for (let index = 0; index < 18; index++) {
+  const year = 1403 + index
+  const cashFlow = statements[index]?.cashFlowStatement
+  const expectedNetChange = expectedClosingCash18[index] - (index ? expectedClosingCash18[index-1] : 0)
+  close(cashFlow?.operatingCashFlow,expectedOperatingCashFlow18[index],
+   'COMFAR operating cash flow ' + year,0.05)
+  close(cashFlow?.investingCashFlow,expectedInvestingCashFlow18[index],
+   'COMFAR investing cash flow ' + year,0.05)
+  close(cashFlow?.financingCashFlow,expectedFinancingCashFlow18[index],
+   'COMFAR financing cash flow ' + year,0.05)
+  close(cashFlow?.netChangeInCash,expectedNetChange,
+   'COMFAR net change in cash ' + year,0.05)
+  close(cashFlow?.closingCash,expectedClosingCash18[index],
+   'COMFAR closing cash roll-forward ' + year,0.05)
  }
  close(statements[16]?.cashFlowStatement?.closingCash, 212315518.00,
   'COMFAR closing cash before terminal liquidation in 1419', 0.05)
