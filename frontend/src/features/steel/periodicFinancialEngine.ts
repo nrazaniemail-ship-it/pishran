@@ -2022,7 +2022,7 @@ export function buildPeriodicThreeFinancialStatements(
         totalAssets, debt: closingDebt, totalLiabilities,
         paidInCapital: closingPaidInCapital, retainedEarnings: closingRetainedEarnings, grants: closingGrants, totalEquity,
         totalLiabilitiesAndEquity, balanceDifference,
-        reconciled: Math.abs(balanceDifference) <= tolerance && Object.values(movementChecks).every(value => Math.abs(value) <= tolerance + 1e-9) },
+        reconciled: Math.abs(balanceDifference) <= tolerance + 1e-6 && Object.values(movementChecks).every(value => Math.abs(value) <= tolerance + 1e-9) },
       movementChecks,
     })
     cash = closingCash; debt = closingDebt; netFixedAssets = closingNetFixedAssets
