@@ -951,34 +951,56 @@ export function calculatePeriodicIrr(
   periods: ProjectCalendarPeriod[],
   dayCountBasis: 360 | 365,
   timing: PeriodCashFlowTiming = 'period-end',
+  valuationDate?: string,
+  convention: PeriodDiscountConvention = 'actual-days',
+  periodsPerYear: 1 | 2 | 4 | 12 = 1,
 ): number | null {
   if (cashFlows.length !== periods.length || !cashFlows.length ||
+      cashFlows.some(value => !validFinite(value)) ||
       !cashFlows.some(value => value < 0) || !cashFlows.some(value => value > 0)) return null
-  const npvAt = (rate: number) => calculatePeriodicNpv(cashFlows, periods, rate, dayCountBasis, timing)
+
+  const npvAt = (rate: number) => calculatePeriodicNpv(
+    cashFlows, periods, rate, dayCountBasis, timing, valuationDate, convention, periodsPerYear
+  )
   let low = -99.999999
   let high = 100
   let lowValue = npvAt(low)
   let highValue = npvAt(high)
-  while (Number.isFinite(lowValue) && Number.isFinite(highValue) &&
-      lowValue * highValue > 0 && high < 100000000) {
-    high = high * 2 + 100
+  if (!Number.isFinite(lowValue) || !Number.isFinite(highValue)) return null
+  if (lowValue === 0) return low
+  if (highValue === 0) return high
+
+  const bracketsRoot = (left: number, right: number) =>
+    left === 0 || right === 0 || (left < 0) !== (right < 0)
+
+  while (!bracketsRoot(lowValue, highValue) && high < 1_000_000_000_000) {
+    high = Math.min(high * 2 + 100, 1_000_000_000_000)
     highValue = npvAt(high)
+    if (!Number.isFinite(highValue)) return null
+    if (highValue === 0) return high
   }
-  if (!Number.isFinite(lowValue) || !Number.isFinite(highValue) || lowValue * highValue > 0) return null
+  if (!bracketsRoot(lowValue, highValue)) return null
+
+  const npvTolerance = 1e-10 * Math.max(
+    1,
+    cashFlows.reduce((sum, value) => sum + Math.abs(value), 0)
+  )
   for (let iteration = 0; iteration < 240; iteration++) {
-    const mid = (low + high) / 2
+    const mid = low + (high - low) / 2
     const value = npvAt(mid)
     if (!Number.isFinite(value)) return null
-    if (Math.abs(value) < 1e-8) return mid
-    if (lowValue * value <= 0) {
+    if (Math.abs(value) <= npvTolerance) return mid
+    if (value === 0) return mid
+    if ((lowValue < 0) !== (value < 0)) {
       high = mid
       highValue = value
     } else {
       low = mid
       lowValue = value
     }
+    if (Math.abs(high - low) <= 1e-12 * Math.max(1, Math.abs(mid))) return low + (high - low) / 2
   }
-  return (low + high) / 2
+  return low + (high - low) / 2
 }
 
 /** Period-aware MIRR using actual elapsed days and annual effective finance/reinvestment rates. */
@@ -1423,8 +1445,8 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const totalEquityContribution = rows.reduce((sum,row)=>sum+row.equityContribution+row.equityWorkingCapitalContribution,0)
   const totalCapitalizedInterest = rows.reduce((sum,row)=>sum+row.capitalizedInterest,0)
   return {
-    valid:true,rows,loanSchedules,npvProject,presentValueInvestment,npvrProject,irrProject:calculatePeriodicIrr(projectFlows,periods,dayCountBasis,cashFlowTiming),
-    mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,periods,dayCountBasis,cashFlowTiming),mirrEquity,
+    valid:true,rows,loanSchedules,npvProject,presentValueInvestment,npvrProject,irrProject:calculatePeriodicIrr(projectFlows,periods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),
+    mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,periods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),mirrEquity,
     totalDebtDrawdown,totalEquityContribution,totalCapitalizedInterest,
     peakWorkingCapital:Math.max(0,...input.workingCapitalByPeriod),peakFundingGap,openingCash:input.openingCash??0,
     automaticFundingSchedule,totalAutomaticEquity,peakAutomaticOverdraft,closingAutomaticOverdraft,warnings
