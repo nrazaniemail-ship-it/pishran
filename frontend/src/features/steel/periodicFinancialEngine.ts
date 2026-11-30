@@ -129,8 +129,14 @@ function periodPositionAtDate(
     const fraction = period.partial ? period.days / nominalPeriodDays : 1
     if (target < start) return position + (target.getTime() - start.getTime()) / 86400000 / nominalPeriodDays
     if (target <= end) {
-      const elapsedInclusiveDays = (target.getTime() - start.getTime()) / 86400000 + 1
-      return position + fraction * Math.min(1, Math.max(0, elapsedInclusiveDays / period.days))
+      // Map the first calendar date to the period's opening position (0)
+      // and the final date to its closing position (fraction). Project periods
+      // store inclusive day counts, so the date interval has period.days - 1
+      // elapsed days. A one-day period has no distinguishable interior date.
+      const elapsedDays = (target.getTime() - start.getTime()) / 86400000
+      const dateSpanDays = Math.max(1, period.days - 1)
+      const withinPeriodFraction = period.days === 1 ? 1 : elapsedDays / dateSpanDays
+      return position + fraction * Math.min(1, Math.max(0, withinPeriodFraction))
     }
     position += fraction
   }
