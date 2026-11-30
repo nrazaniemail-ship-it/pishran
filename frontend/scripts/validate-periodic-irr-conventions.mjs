@@ -80,10 +80,10 @@ const periodCountPpy2 = verifyScenario(
   'period-count / periodsPerYear=2 propagation sentinel', '2025-01-01', 'period-count', 2
 )
 
-assert.ok(Math.abs(actualJan - actualFeb) > 1e-6,
-  'Changing valuation date must affect actual-days IRR')
-assert.ok(Math.abs(periodCountJan - periodCountFeb) > 1e-6,
-  'Changing valuation date must affect period-count IRR')
+assert.ok(Math.abs(actualJan - actualFeb) < 1e-6,
+  'Actual-days IRR must be invariant to a common valuation-date shift')
+assert.ok(Math.abs(periodCountJan - periodCountFeb) < 1e-6,
+  'Period-count IRR must be invariant to a common valuation-date shift')
 assert.ok(Math.abs(actualJan - actualPpy1) < 1e-9,
   'periodsPerYear must not affect actual-days IRR')
 assert.ok(Math.abs(periodCountJan - periodCountPpy2) > 1e-6,
