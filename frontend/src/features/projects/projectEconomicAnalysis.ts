@@ -98,7 +98,7 @@ export function buildProjectEconomicAnalysis(
   const economicCashFlows=rows.map(row=>row.economicCashFlow)
   const economicNpv=calculatePeriodicNpv(economicCashFlows,periods,discountRatePercent as number,
     dayCountBasis,timing,valuationDate,discountConvention,periodsPerYear)
-  const economicIrr=calculatePeriodicIrr(economicCashFlows,periods,dayCountBasis,timing)
+  const economicIrr=calculatePeriodicIrr(economicCashFlows,periods,dayCountBasis,timing,valuationDate,discountConvention,periodsPerYear)
   if(!Number.isFinite(economicNpv))issues.push('Economic NPV could not be calculated from the supplied dates, rate and cash flows.')
   if(issues.length)return empty()
   return {valid:true,issues:[],rows,economicCashFlows,economicNpv,economicIrr,
