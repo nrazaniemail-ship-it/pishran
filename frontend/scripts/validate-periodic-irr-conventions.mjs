@@ -38,6 +38,37 @@ const periods = dates.map(([startDate, endDate], index) => ({
 }))
 const cashFlows = [-1000, 400, 400, 400, 400, 400, 400, 400]
 
+// Independent reference calculation for this fixed complete-quarter fixture.
+// It intentionally does not call calculatePeriodicNpv, so the solver and its
+// residual check cannot validate themselves through the same implementation.
+function referenceNpv(ratePercent, valuationDate, convention, periodsPerYear) {
+  const valuationTimestamp = Date.parse(`${valuationDate}T00:00:00Z`)
+  let valuationPeriodPosition = 0
+  if (convention === 'period-count') {
+    for (const period of periods) {
+      const start = Date.parse(`${period.startDate}T00:00:00Z`)
+      const end = Date.parse(`${period.endDate}T00:00:00Z`)
+      if (valuationTimestamp < start) {
+        valuationPeriodPosition += (valuationTimestamp - start) / 86400000 / (365 / periodsPerYear)
+        break
+      }
+      if (valuationTimestamp <= end) {
+        const elapsedInclusiveDays = (valuationTimestamp - start) / 86400000 + 1
+        valuationPeriodPosition += Math.min(1, Math.max(0, elapsedInclusiveDays / period.days))
+        break
+      }
+      valuationPeriodPosition += 1
+    }
+  }
+  return cashFlows.reduce((sum, cashFlow, index) => {
+    const period = periods[index]
+    const exponent = convention === 'actual-days'
+      ? (Date.parse(`${period.endDate}T00:00:00Z`) - valuationTimestamp) / 86400000 / 365
+      : (index + 1 - valuationPeriodPosition) / periodsPerYear
+    return sum + cashFlow / Math.pow(1 + ratePercent / 100, exponent)
+  }, 0)
+}
+
 function verifyScenario(name, valuationDate, convention, periodsPerYear) {
   const irr = calculatePeriodicIrr(
     cashFlows, periods, 365, 'period-end',
@@ -50,6 +81,11 @@ function verifyScenario(name, valuationDate, convention, periodsPerYear) {
   )
   const tolerance = 1e-6 * Math.max(
     1, cashFlows.reduce((sum, value) => sum + Math.abs(value), 0)
+  )
+  const independentNpv = referenceNpv(irr, valuationDate, convention, periodsPerYear)
+  assert.ok(
+    Number.isFinite(independentNpv) && Math.abs(independentNpv) < tolerance,
+    `${name}: independently calculated NPV at IRR must be approximately zero; NPV=${independentNpv}`
   )
   assert.ok(
     Number.isFinite(npv) && Math.abs(npv) < tolerance,
@@ -79,6 +115,11 @@ const periodCountFeb = verifyScenario(
 const periodCountPpy2 = verifyScenario(
   'period-count / periodsPerYear=2 propagation sentinel', '2025-01-01', 'period-count', 2
 )
+
+assert.ok(Math.abs(actualJan - 233.06806993) < 1e-6,
+  'Actual-days IRR must match the independent dated-cash-flow benchmark')
+assert.ok(Math.abs(periodCountJan - 233.53998046) < 1e-6,
+  'Period-count IRR must match the independent period-position benchmark')
 
 assert.ok(Math.abs(actualJan - actualFeb) < 1e-6,
   'Actual-days IRR must be invariant to a common valuation-date shift')
