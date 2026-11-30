@@ -156,3 +156,125 @@ const noRoot = calculatePeriodicIrr(
 assert.equal(noRoot, null, 'IRR must be null when cash flows have no positive amount')
 console.log('PASS: valuation-date and discount-convention propagation checks')
 console.log('PASS: periodic IRR convention validation completed')
+
+
+// Edge-case audit: partial boundary periods, leap years, invalid dates and
+// nonconventional cash flows. These references calculate exponents independently
+// from the engine's NPV implementation.
+function independentNpvFor(flows, scenarioPeriods, ratePercent, valuationDate, convention, periodsPerYear, dayCountBasis = 365, timing = 'period-end') {
+  const valuationTimestamp = Date.parse(`${valuationDate}T00:00:00Z`)
+  let valuationPosition = 0
+  if (convention === 'period-count') {
+    for (const period of scenarioPeriods) {
+      const start = Date.parse(`${period.startDate}T00:00:00Z`)
+      const end = Date.parse(`${period.endDate}T00:00:00Z`)
+      const fraction = period.partial ? period.days / (dayCountBasis / periodsPerYear) : 1
+      if (valuationTimestamp < start) {
+        valuationPosition += (valuationTimestamp - start) / 86400000 / (dayCountBasis / periodsPerYear)
+        break
+      }
+      if (valuationTimestamp <= end) {
+        const elapsedInclusiveDays = (valuationTimestamp - start) / 86400000 + 1
+        valuationPosition += fraction * Math.min(1, Math.max(0, elapsedInclusiveDays / period.days))
+        break
+      }
+      valuationPosition += fraction
+    }
+  }
+  let elapsedPeriods = 0
+  return flows.reduce((sum, flow, index) => {
+    const period = scenarioPeriods[index]
+    const start = Date.parse(`${period.startDate}T00:00:00Z`)
+    const end = Date.parse(`${period.endDate}T00:00:00Z`)
+    const fraction = period.partial ? period.days / (dayCountBasis / periodsPerYear) : 1
+    let exponent
+    if (convention === 'actual-days') {
+      const cashFlowTimestamp = timing === 'mid-period' ? start + (end - start) / 2 : end
+      exponent = (cashFlowTimestamp - valuationTimestamp) / 86400000 / dayCountBasis
+    } else {
+      const position = elapsedPeriods + (timing === 'mid-period' ? fraction / 2 : fraction)
+      exponent = (position - valuationPosition) / periodsPerYear
+    }
+    elapsedPeriods += fraction
+    return sum + flow / Math.pow(1 + ratePercent / 100, exponent)
+  }, 0)
+}
+
+function makePeriod(startDate, endDate, partial = false) {
+  const days = Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000) + 1
+  return { startDate, endDate, days, partial }
+}
+
+const leapPeriods = [
+  makePeriod('2024-01-01', '2024-12-31'),
+  makePeriod('2025-01-01', '2025-12-31'),
+]
+const leapFlows = [-100, 130]
+const leapIrr = calculatePeriodicIrr(leapFlows, leapPeriods, 365, 'period-end', '2024-01-01', 'actual-days', 1)
+assert.ok(Number.isFinite(leapIrr), `Leap-year actual-days IRR must be finite; received ${leapIrr}`)
+assert.ok(Math.abs(leapIrr - 30) < 1e-6, `Leap-year actual-days IRR must use elapsed dates; received ${leapIrr}`)
+assert.ok(Math.abs(independentNpvFor(leapFlows, leapPeriods, leapIrr, '2024-01-01', 'actual-days', 1)) < 1e-6,
+  'Leap-year actual-days IRR must reconcile to an independent dated-cash-flow NPV')
+const leapMidIrr = calculatePeriodicIrr(leapFlows, leapPeriods, 365, 'mid-period', '2024-01-01', 'actual-days', 1)
+const leapMidReference = (Math.pow(1.3, 365 / 366) - 1) * 100
+assert.ok(Math.abs(leapMidIrr - leapMidReference) < 1e-6,
+  'Leap-year mid-period IRR must use exact calendar midpoints')
+assert.ok(Math.abs(independentNpvFor(leapFlows, leapPeriods, leapMidIrr, '2024-01-01', 'actual-days', 1, 365, 'mid-period')) < 1e-6,
+  'Leap-year mid-period IRR must reconcile to independent NPV')
+const leapPeriodCountIrr = calculatePeriodicIrr(leapFlows, leapPeriods, 365, 'period-end', '2024-01-01', 'period-count', 1)
+assert.ok(Math.abs(leapPeriodCountIrr - 30) < 1e-6,
+  'period-count must treat each complete annual period as one period, including the 366-day leap year')
+assert.ok(Math.abs(independentNpvFor(leapFlows, leapPeriods, leapPeriodCountIrr, '2024-01-01', 'period-count', 1)) < 1e-6,
+  'Leap-year period-count IRR must reconcile to independent period-position NPV')
+console.log('PASS: leap-year actual-days, mid-period and period-count conventions')
+
+const partialPeriods = [
+  makePeriod('2024-12-15', '2024-12-31', true),
+  makePeriod('2025-01-01', '2025-12-31', false),
+  makePeriod('2026-01-01', '2026-01-10', true),
+]
+const partialFlows = [-100, 80, 40]
+for (const convention of ['actual-days', 'period-count']) {
+  const partialIrr = calculatePeriodicIrr(partialFlows, partialPeriods, 365, 'period-end',
+    '2024-12-15', convention, 1)
+  assert.ok(Number.isFinite(partialIrr), `${convention} partial-period IRR must be finite; received ${partialIrr}`)
+  const partialReferenceNpv = independentNpvFor(partialFlows, partialPeriods, partialIrr,
+    '2024-12-15', convention, 1)
+  assert.ok(Math.abs(partialReferenceNpv) < 1e-6,
+    `${convention} partial-period IRR must reconcile to independent NPV; received ${partialReferenceNpv}`)
+}
+console.log('PASS: incomplete first/last periods under actual-days and period-count')
+
+const invalidDatePeriods = [
+  makePeriod('2025-02-30', '2025-03-31'),
+  makePeriod('2025-04-01', '2025-06-30'),
+]
+assert.ok(Number.isNaN(calculatePeriodicNpv([ -1, 2 ], invalidDatePeriods, 10, 365)),
+  'Impossible calendar dates must be rejected by actual-days NPV')
+assert.ok(Number.isNaN(calculatePeriodicNpv([ -1, 2 ], periods, 10, 365,
+  'period-end', '2025-02-30', 'period-count', 4)),
+  'Impossible valuation dates must be rejected by period-count NPV')
+assert.equal(calculatePeriodicIrr([-1, 2], invalidDatePeriods, 365), null,
+  'IRR must not be produced from impossible calendar dates')
+console.log('PASS: impossible calendar and valuation dates are rejected')
+
+// This polynomial has three admissible roots: x = 0.2, 0.5 and 0.8,
+// corresponding to IRRs of 400%, 100% and 25%. A scalar API must not
+// silently select one root and imply uniqueness.
+const multipleRootPeriods = [
+  makePeriod('2025-01-01', '2025-12-31'),
+  makePeriod('2026-01-01', '2026-12-31'),
+  makePeriod('2027-01-01', '2027-12-31'),
+  makePeriod('2028-01-01', '2028-12-31'),
+]
+const multipleRootFlows = [-0.08, 0.66, -1.5, 1]
+for (const knownRoot of [25, 100, 400]) {
+  const residual = independentNpvFor(multipleRootFlows, multipleRootPeriods, knownRoot,
+    '2025-01-01', 'period-count', 1)
+  assert.ok(Math.abs(residual) < 1e-10,
+    `Independent multiple-root fixture must verify its ${knownRoot}% root; residual=${residual}`)
+}
+assert.equal(calculatePeriodicIrr(multipleRootFlows, multipleRootPeriods, 365,
+  'period-end', '2025-01-01', 'period-count', 1), null,
+  'Scalar IRR must reject a cash-flow stream with multiple sign changes instead of silently returning one of several roots')
+console.log('PASS: multiple-root cash flows are rejected as ambiguous by the scalar IRR API')
