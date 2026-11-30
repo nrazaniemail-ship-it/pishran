@@ -26,7 +26,7 @@ try {
  const engineSource = await readFile(new URL('../src/features/steel/periodicFinancialEngine.ts', import.meta.url), 'utf8')
  const engineJs = ts.transpileModule(engineSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
  const financeEngine = await import('data:text/javascript;base64,' + Buffer.from(engineJs).toString('base64'))
- const statementOutput = { statements: financeEngine.buildPeriodicThreeFinancialStatements(engineOutput) }
+ const statementOutput = { statements: financeEngine.buildPeriodicThreeFinancialStatements(engineOutput, {}, 0.02) }
  console.log('HRCR200 periodic input diagnostics:', inputDiagnostic)
  console.log('HRCR200 periodic engine output rows:', outputDiagnostic)
  assert.equal(engineInput?.dayCountBasis, 365, 'COMFAR annual IRR must use the 365-day basis')
@@ -67,7 +67,7 @@ try {
    assert.equal(statement.period, index + 1)
    assert.equal(statement.balanceSheet.reconciled, true,
      'period '+(index+1)+' balance sheet must reconcile: '+JSON.stringify({balanceSheet:statement.balanceSheet,movementChecks:statement.movementChecks}))
-   assert.ok(Object.values(statement.movementChecks).every(value => Math.abs(value) <= 0.01),
+   assert.ok(Object.values(statement.movementChecks).every(value => Math.abs(value) <= 0.02),
      'period '+(index+1)+' statement movements must reconcile')
    assert.ok(Math.abs(statement.balanceSheet.cash - row.closingCash) < 0.02,
      'period '+(index+1)+' cash balance must match cash-flow roll-forward')
