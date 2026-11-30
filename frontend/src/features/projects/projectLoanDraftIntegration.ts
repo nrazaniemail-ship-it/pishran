@@ -75,14 +75,14 @@ export function buildProjectLoanDraftIntegration(
         const drawdown=source?.drawdown??0,principal=source?.principal??0
         const interestExpense=source?.interestExpense??0,capitalizedInterest=source?.capitalizedInterest??0
         const closingBalance=source?.closingBalance??openingBalance
-        if(Math.abs(openingBalance+drawdown+capitalizedInterest-principal-closingBalance)>0.05)
+        if(Math.abs(openingBalance+drawdown+capitalizedInterest-principal-closingBalance)>0.0100001)
           issues.push(prefix+'manual debt balance does not reconcile in period '+period+' (opening + drawdown + capitalized interest - principal must equal closing balance).')
         const row:PeriodicLoanRow={period,drawdown,openingBalance,periodRatePercent:0,interestExpense,capitalizedInterest,financingFeeExpense:0,commitmentFeeExpense:0,capitalizedFinancingFees:0,principal,closingBalance,debtService:principal+interestExpense}
         openingBalance=closingBalance
         return row
       })
       const lastDocumentedPeriod=sortedPeriods.at(-1)??0
-      if(lastDocumentedPeriod>0&&lastDocumentedPeriod<periods.length&&rows[lastDocumentedPeriod-1].closingBalance>0.01)
+      if(lastDocumentedPeriod>0&&lastDocumentedPeriod<periods.length&&rows[lastDocumentedPeriod-1].closingBalance>0.005)
         issues.push(prefix+'the documented schedule ends with outstanding principal; add subsequent repayment periods or a verified terminal balance.')
       if(issues.some(issue=>issue.startsWith(prefix)))continue
       const firstPrincipal=rows.findIndex(row=>row.principal>0)
