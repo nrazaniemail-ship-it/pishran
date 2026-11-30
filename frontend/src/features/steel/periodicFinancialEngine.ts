@@ -164,12 +164,13 @@ export function calculatePeriodicNpv(
   const valuationPosition = valuationDate && convention === 'period-count'
     ? periodPositionAtDate(valuationDate, periods, dayCountBasis, periodsPerYear)
     : null
-  const valuationTimestamp = valuationDate && convention === 'actual-days'
-    ? parseIsoDateUtc(valuationDate)?.getTime() ?? null
+  const actualDaysValuationTimestamp = convention === 'actual-days'
+    ? (valuationDate
+        ? parseIsoDateUtc(valuationDate)
+        : parseIsoDateUtc(periods[0]?.startDate ?? ''))?.getTime() ?? null
     : null
   if (valuationDate && convention === 'period-count' && valuationPosition == null) return Number.NaN
-  if (valuationDate && convention === 'actual-days' && valuationTimestamp == null) return Number.NaN
-  let elapsedDays = 0
+  if (convention === 'actual-days' && actualDaysValuationTimestamp == null) return Number.NaN
   let elapsedPeriods = 0
   let npv = 0
   for (let index = 0; index < periods.length; index++) {
@@ -181,18 +182,14 @@ export function calculatePeriodicNpv(
       const periodCashFlowPosition = elapsedPeriods + (timing === 'mid-period' ? fraction / 2 : fraction)
       exponent = (periodCashFlowPosition - (valuationPosition ?? 0)) / periodsPerYear
       elapsedPeriods += fraction
-    } else if (valuationTimestamp != null) {
+    } else {
       const start = parseIsoDateUtc(period.startDate)
       const end = parseIsoDateUtc(period.endDate)
       if (!start || !end || end < start) return Number.NaN
       const cashFlowTimestamp = timing === 'mid-period'
-        ? start.getTime() + period.days * 86400000 / 2
+        ? start.getTime() + (end.getTime() - start.getTime()) / 2
         : end.getTime()
-      exponent = (cashFlowTimestamp - valuationTimestamp) / 86400000 / dayCountBasis
-    } else {
-      const discountDays = elapsedDays + (timing === 'mid-period' ? period.days / 2 : period.days)
-      exponent = discountDays / dayCountBasis
-      elapsedDays += period.days
+      exponent = (cashFlowTimestamp - actualDaysValuationTimestamp!) / 86400000 / dayCountBasis
     }
     npv += cashFlows[index] / Math.pow(1 + annualDiscountRatePercent / 100, exponent)
   }
