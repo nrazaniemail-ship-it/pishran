@@ -41,7 +41,7 @@ const cashFlows = [-1000, 400, 400, 400, 400, 400, 400, 400]
 // Independent reference calculation for this fixed complete-quarter fixture.
 // It intentionally does not call calculatePeriodicNpv, so the solver and its
 // residual check cannot validate themselves through the same implementation.
-function referenceNpv(ratePercent, valuationDate, convention, periodsPerYear) {
+function referenceNpv(ratePercent, valuationDate, convention, periodsPerYear, timing = 'period-end') {
   const valuationTimestamp = Date.parse(`${valuationDate}T00:00:00Z`)
   let valuationPeriodPosition = 0
   if (convention === 'period-count') {
@@ -62,27 +62,32 @@ function referenceNpv(ratePercent, valuationDate, convention, periodsPerYear) {
   }
   return cashFlows.reduce((sum, cashFlow, index) => {
     const period = periods[index]
+    const startTimestamp = Date.parse(`${period.startDate}T00:00:00Z`)
+    const endTimestamp = Date.parse(`${period.endDate}T00:00:00Z`)
+    const cashFlowTimestamp = timing === 'mid-period'
+      ? startTimestamp + (endTimestamp - startTimestamp) / 2
+      : endTimestamp
     const exponent = convention === 'actual-days'
-      ? (Date.parse(`${period.endDate}T00:00:00Z`) - valuationTimestamp) / 86400000 / 365
-      : (index + 1 - valuationPeriodPosition) / periodsPerYear
+      ? (cashFlowTimestamp - valuationTimestamp) / 86400000 / 365
+      : (index + (timing === 'mid-period' ? 0.5 : 1) - valuationPeriodPosition) / periodsPerYear
     return sum + cashFlow / Math.pow(1 + ratePercent / 100, exponent)
   }, 0)
 }
 
-function verifyScenario(name, valuationDate, convention, periodsPerYear) {
+function verifyScenario(name, valuationDate, convention, periodsPerYear, timing = 'period-end') {
   const irr = calculatePeriodicIrr(
-    cashFlows, periods, 365, 'period-end',
+    cashFlows, periods, 365, timing,
     valuationDate, convention, periodsPerYear
   )
   assert.ok(Number.isFinite(irr), `${name}: IRR must be finite; received ${irr}`)
   const npv = calculatePeriodicNpv(
-    cashFlows, periods, irr, 365, 'period-end',
+    cashFlows, periods, irr, 365, timing,
     valuationDate, convention, periodsPerYear
   )
   const tolerance = 1e-6 * Math.max(
     1, cashFlows.reduce((sum, value) => sum + Math.abs(value), 0)
   )
-  const independentNpv = referenceNpv(irr, valuationDate, convention, periodsPerYear)
+  const independentNpv = referenceNpv(irr, valuationDate, convention, periodsPerYear, timing)
   assert.ok(
     Number.isFinite(independentNpv) && Math.abs(independentNpv) < tolerance,
     `${name}: independently calculated NPV at IRR must be approximately zero; NPV=${independentNpv}`
@@ -101,6 +106,20 @@ const actualJan = verifyScenario(
 const actualFeb = verifyScenario(
   'actual-days / valuation 2025-02-01', '2025-02-01', 'actual-days', 4
 )
+const actualMidJan = verifyScenario(
+  'actual-days / mid-period timing', '2025-01-01', 'actual-days', 4, 'mid-period'
+)
+const actualNoValuationDate = calculatePeriodicIrr(
+  cashFlows, periods, 365, 'period-end'
+)
+const actualMidNoValuationDate = calculatePeriodicIrr(
+  cashFlows, periods, 365, 'mid-period'
+)
+assert.ok(Math.abs(actualNoValuationDate - actualJan) < 1e-6,
+  'Actual-days IRR without an explicit valuation date must use the first period start')
+assert.ok(Math.abs(actualMidNoValuationDate - actualMidJan) < 1e-6,
+  'Actual-days mid-period IRR must use calendar midpoints consistently with or without a valuation date')
+
 const actualPpy1 = verifyScenario(
   'actual-days / periodsPerYear=1', '2025-01-01', 'actual-days', 1
 )
