@@ -956,6 +956,14 @@ export function calculatePeriodicIrr(
       cashFlows.some(value => !validFinite(value)) ||
       !cashFlows.some(value => value < 0) || !cashFlows.some(value => value > 0)) return null
 
+  // This API returns one scalar IRR. With multiple cash-flow sign changes,
+  // nonconventional projects may have multiple admissible roots (or repeated
+  // roots that a sign-bracketing solver cannot detect). Do not silently return
+  // one arbitrary root and present it as the project's unique IRR.
+  const cashFlowSigns = cashFlows.filter(value => value !== 0).map(value => value > 0 ? 1 : -1)
+  const signChanges = cashFlowSigns.slice(1).filter((sign, index) => sign !== cashFlowSigns[index]).length
+  if (signChanges > 1) return null
+
   const npvAt = (rate: number) => calculatePeriodicNpv(
     cashFlows, periods, rate, dayCountBasis, timing, valuationDate, convention, periodsPerYear
   )
