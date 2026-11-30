@@ -158,7 +158,7 @@ try {
   await feasibilityPage.locator('.project-card').first().waitFor({ state: 'visible' })
   assert.equal(await feasibilityPage.locator('.project-card').count(), 4, 'four COMFAR feasibility projects must be seeded')
   const importedProjectChecks = [
-    { id:'comfar-hr-coil-200k', title:'خط نورد گرم کلاف ۲۰۰ هزار تن', capexName:'خرید زمین', capexAmount:'2015000', opexName:'مواد خام', opexAmount:'40901015.18', currency:'IRR', fixed:18463009, preproduction:3538460.06, workingCapital:4595370.36, discount:25, workingCapitalComponents:2 },
+    { id:'comfar-hr-coil-200k', title:'خط نورد گرم کلاف ۲۰۰ هزار تن', capexName:'خرید زمین', capexAmount:'2015000', opexName:'مواد خام', opexAmount:'40901015.18', currency:'IRR', fixed:18463009, preproduction:239827, capitalizedInterest:3298633.06, workingCapital:4595370.36, discount:25, workingCapitalComponents:2 },
     { id:'comfar-hr-plate-250k', title:'خط نورد گرم ورق تخت ۲۵۰ هزار تن', capexName:'خرید زمین', capexAmount:'1000000', opexName:'مواد خام', opexAmount:'38162283.5', currency:'IRR', fixed:13327319.84, preproduction:9420983.31, workingCapital:1953898.01, discount:30, workingCapitalComponents:3 },
     { id:'comfar-cold-coil-200k', title:'خط نورد سرد کلاف ۲۰۰ هزار تن', capexName:'خرید زمین', capexAmount:'2015000', opexName:'مواد خام', opexAmount:'63058700', currency:'IRR', fixed:14387972, preproduction:652400, workingCapital:2960412.61, discount:20, workingCapitalComponents:2 },
     { id:'comfar-integrated-steel-dri', title:'فولادسازی ۱٫۲ میلیون و احیای مستقیم هات‌لینک ۱٫۷۶ میلیون تن', capexName:'محوطه‌سازی و بهبود زمین', capexAmount:'2456550', opexName:'مواد خام', opexAmount:'537485060', currency:'EUR', fixed:453858298, preproduction:117124027, workingCapital:68155775.89, discount:25, workingCapitalComponents:2 },
@@ -281,7 +281,13 @@ try {
     const registeredInvestment = persisted.fixedInvestmentItems.reduce((total, asset) =>
       total + asset.acquisitions.reduce((sum, acquisition) => sum + acquisition.quantity * acquisition.unitPrice, 0), 0)
     assert.ok(Math.abs(registeredInvestment - item.fixed - item.preproduction) < 0.02,
-      `${item.id} fixed-asset and pre-production registers must reconcile to the report`)
+      `${item.id} fixed-asset and net pre-production registers must reconcile to the report`)
+    if (item.capitalizedInterest !== undefined) {
+      const capitalizedInterest = persisted.financialForms.loans.reduce((total, loan) =>
+        total + (loan.manualPeriodSchedule ?? []).reduce((sum, row) => sum + row.capitalizedInterest, 0), 0)
+      assert.ok(Math.abs(capitalizedInterest - item.capitalizedInterest) < 0.02,
+        `${item.id} capitalized construction interest must remain separately traceable in the debt schedule`)
+    }
     assert.ok(Math.abs(persisted.financialForms.economic.discountRatePercent - item.discount) < 0.001)
     if (item.id === 'comfar-cold-coil-200k') assert.deepEqual(persisted.capacity.ramp, [81.11, 90.14, 100.14, 100])
     if (item.id === 'comfar-integrated-steel-dri') {

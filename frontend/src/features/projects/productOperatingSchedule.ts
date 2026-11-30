@@ -10,6 +10,7 @@ export type ProductOperatingPeriodRow = {
   openingInventoryQuantity: number
   openingInventoryValue: number
   salesQuantity: number
+  inventoryLiquidationAtCost: boolean
   productionQuantity: number
   closingInventoryQuantity: number
   closingInventoryValue: number
@@ -377,7 +378,7 @@ export function buildProductOperatingSchedule(
       const outputSalesTax=baseRevenue*salesTaxPercent/100
       const row:ProductOperatingPeriodRow={
         productId:sale.productId,period:index+1,openingInventoryQuantity:openingQuantity,
-        openingInventoryValue:openingValue,salesQuantity,productionQuantity:Math.max(0,productionQuantity),
+        openingInventoryValue:openingValue,salesQuantity,inventoryLiquidationAtCost,productionQuantity:Math.max(0,productionQuantity),
         closingInventoryQuantity:closingQuantity,closingInventoryValue,unitProductionCost,
         productionCost,weightedAverageUnitCost,costOfSales,netSalesRevenue,subsidyIncome,
         salesTaxPercent,salesTaxSourceReference:source.salesTaxSourceReference??'',salesTaxSourceVerified:source.salesTaxSourceVerified===true,
