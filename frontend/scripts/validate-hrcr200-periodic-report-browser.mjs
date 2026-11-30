@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import ts from 'typescript'
 import { chromium } from 'playwright'
 const baseUrl = process.env.PISHRA_HRCR200_BASE_URL ?? 'http://127.0.0.1:4178/'
 const browser = await chromium.launch({ headless: true })
@@ -21,8 +23,10 @@ try {
  const outputDiagnostic = await page.getByTestId('hrcr200-periodic-output-diagnostic').textContent()
  const engineInput = JSON.parse(inputDiagnostic ?? '{}').input
  const engineOutput = JSON.parse(outputDiagnostic ?? '{}')
- const statementDiagnostic = await page.getByTestId('hrcr200-periodic-statements-diagnostic').textContent()
- const statementOutput = JSON.parse(statementDiagnostic ?? '{}')
+ const engineSource = await readFile(new URL('../src/features/steel/periodicFinancialEngine.ts', import.meta.url), 'utf8')
+ const engineJs = ts.transpileModule(engineSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+ const financeEngine = await import('data:text/javascript;base64,' + Buffer.from(engineJs).toString('base64'))
+ const statementOutput = { statements: financeEngine.buildPeriodicThreeFinancialStatements(engineOutput) }
  console.log('HRCR200 periodic input diagnostics:', inputDiagnostic)
  console.log('HRCR200 periodic engine output rows:', outputDiagnostic)
  assert.equal(engineInput?.dayCountBasis, 365, 'COMFAR annual IRR must use the 365-day basis')
