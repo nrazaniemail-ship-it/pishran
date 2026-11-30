@@ -694,6 +694,8 @@ export type PeriodicProjectFinanceInput = {
   annualDepreciation: number[]
   annualFixedInvestment: number[]
   annualPreOperatingCost: number[]
+  /** True when COMFAR pre-operating cost already includes capitalized interest as a non-cash asset cost. */
+  preOperatingCostIncludesCapitalizedInterest?: boolean
   annualMaintenanceCapex: number[]
   annualTaxRates: number[]
   taxRatesByPeriod?: number[]
@@ -798,6 +800,8 @@ export type PeriodicProjectFinanceRow = {
   taxLossCarryForward: number
   fixedInvestment: number
   preOperatingCost: number
+  /** Cash-paid portion after excluding any capitalized interest already included in the schedule. */
+  cashPreOperatingCost: number
   maintenanceCapex: number
   closingWorkingCapital: number
   rawMaterialsInventory: number
@@ -1309,6 +1313,12 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     const interestExpense = cashInterestExpense + financingFeeExpense
     const foreignExchangeLoss=input.foreignExchangeLossByPeriod?.[index]??0
     const capitalizedInterest = loanRows.reduce((sum,row)=>sum+row.capitalizedInterest,0)
+    const cashPreOperatingCostRaw = preOperatingCost[index] - (input.preOperatingCostIncludesCapitalizedInterest ? capitalizedInterest : 0)
+    if (!validFinite(cashPreOperatingCostRaw) || cashPreOperatingCostRaw < -0.01) {
+      warnings.push('Capitalized interest included in pre-operating cost exceeds the documented pre-operating amount in project period ' + (index + 1) + '.')
+      return empty()
+    }
+    const cashPreOperatingCost = Math.max(0, cashPreOperatingCostRaw)
     const capitalizedFinancingFees = loanRows.reduce((sum,row)=>sum+row.capitalizedFinancingFees,0)
     const principal = loanRows.reduce((sum,row)=>sum+row.principal,0)
     const debtDrawdown = loanRows.reduce((sum,row)=>sum+row.drawdown,0)
@@ -1380,7 +1390,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       - periodTax.tax - interestExpense - principal - maintenanceCapex[index]
       - equityWorkingCapitalCashFlow + assetSale.saleProceeds + terminalSalvage
     const periodCashChange = revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense - periodTax.tax
-      - interestExpense - principal - fixedInvestment[index] - preOperatingCost[index] - maintenanceCapex[index]
+      - interestExpense - principal - fixedInvestment[index] - cashPreOperatingCost - maintenanceCapex[index]
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage + debtDrawdown
       + equityContribution[index] + equityWorkingCapitalContributionAmount
     const closingCash = cashBalance + periodCashChange
@@ -1395,7 +1405,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       interestExpense,cashInterestExpense,financingFeeExpense,commitmentFeeExpense,
       capitalizedInterest,capitalizedFinancingFees,foreignExchangeLoss,principal,debtDrawdown,debtService,taxRatePercent:hasDocumentedTaxAmount?null:taxRates[index],taxAmountSourceReference:hasDocumentedTaxAmount?input.taxAmountSourceReference??null:null,taxableDeduction,taxCredit,taxBeforeCredits:hasDocumentedTaxAmount?documentedTaxAmount:periodTaxWithExpiry.tax,
       tax:periodTax.tax,unleveredTax:unleveredPeriodTax.tax,taxLossCarryForward:taxLoss,
-      fixedInvestment:fixedInvestment[index],preOperatingCost:preOperatingCost[index],maintenanceCapex:maintenanceCapex[index],
+      fixedInvestment:fixedInvestment[index],preOperatingCost:preOperatingCost[index],cashPreOperatingCost,maintenanceCapex:maintenanceCapex[index],
       closingWorkingCapital,rawMaterialsInventory:input.rawMaterialsInventoryByPeriod?.[index]??0,workInProgressInventory:input.workInProgressInventoryByPeriod?.[index]??0,finishedGoodsInventory:input.finishedGoodsInventoryByPeriod?.[index]??0,
       cashInHand:input.cashInHandByPeriod?.[index]??0,shortTermDeposits:input.shortTermDepositsByPeriod?.[index]??0,
       changeInWorkingCapital,equityContribution:equityContribution[index],
@@ -1763,7 +1773,7 @@ export type PeriodicFinancialStatement = {
   endDate: string
   openingBalances: Required<PeriodicStatementOpeningBalances>
   incomeStatement: {
-    revenue: number; shortTermDepositInterest: number; cashOperatingCosts: number; productionCost: number; inventoryChange: number; costOfGoodsSold: number; abnormalWasteExpense: number; ebitda: number; depreciation: number
+    revenue: number; otherIncome: number; shortTermDepositInterest: number; cashOperatingCosts: number; productionCost: number; inventoryChange: number; costOfGoodsSold: number; abnormalWasteExpense: number; ebitda: number; depreciation: number
     assetDisposalGainLoss: number; ebit: number; interest: number
     cashInterestExpense: number; financingFeeExpense: number; commitmentFeeExpense: number
     profitBeforeTax: number; foreignExchangeGainLoss: number; taxableDeductions: number; taxCredits: number; taxBeforeCredits: number; tax: number; netIncome: number
@@ -1953,12 +1963,13 @@ export function buildPeriodicThreeFinancialStatements(
     const openingBalances = { cash, debt, netFixedAssets, netWorkingCapital, rawMaterialsInventory, workInProgressInventory, finishedGoodsInventory, deferredPreOperatingAssets, paidInCapital, retainedEarnings, grants }
     const cashOperatingCosts = row.productionCost + row.abnormalWasteExpense
     const assetDisposalGainLoss = row.assetSaleOtherIncomeLoss + row.salvageGainLoss
-    const ebitda = row.revenue - row.costOfGoodsSold - row.abnormalWasteExpense
+    const ebitda = row.revenue + row.otherIncome - row.costOfGoodsSold - row.abnormalWasteExpense
     const ebit = ebitda - row.depreciation + assetDisposalGainLoss
     const profitBeforeTax = ebit + row.shortTermDepositInterest - row.interestExpense - foreignExchangeLoss
     const netIncome = profitBeforeTax - row.tax
     const operatingCashFlow = netIncome + row.depreciation - assetDisposalGainLoss - row.changeInWorkingCapital + foreignExchangeLoss
-    const investingCashFlow = -row.fixedInvestment - row.preOperatingCost - row.maintenanceCapex +
+    const cashPreOperatingCost = row.cashPreOperatingCost ?? row.preOperatingCost
+    const investingCashFlow = -row.fixedInvestment - cashPreOperatingCost - row.maintenanceCapex +
       row.assetSaleProceeds + row.salvageValue
     const automaticFinancingCashFlow = automaticFunding.automaticEquity +
       automaticFunding.automaticOverdraftDrawdown - automaticFunding.automaticOverdraftRepayment
@@ -1973,7 +1984,7 @@ export function buildPeriodicThreeFinancialStatements(
     const closingOtherNetWorkingCapital = closingWorkingCapital - closingRawMaterialsInventory - closingWorkInProgressInventory - closingFinishedGoodsInventory
     const closingNetFixedAssets = netFixedAssets + row.fixedInvestment + row.maintenanceCapex -
       row.depreciation - row.assetBookValueDisposed - row.salvageBookValueDisposed
-    const closingPreOperatingAssets = deferredPreOperatingAssets + row.preOperatingCost + row.capitalizedInterest + row.capitalizedFinancingFees
+    const closingPreOperatingAssets = deferredPreOperatingAssets + cashPreOperatingCost + row.capitalizedInterest + row.capitalizedFinancingFees
     const closingPaidInCapital = paidInCapital + row.equityContribution +
       row.equityWorkingCapitalContribution + automaticFunding.automaticEquity
     const closingRetainedEarnings = retainedEarnings + netIncome
@@ -1994,7 +2005,7 @@ export function buildPeriodicThreeFinancialStatements(
       netWorkingCapital: closingWorkingCapital - netWorkingCapital - row.changeInWorkingCapital,
       netFixedAssets: closingNetFixedAssets - netFixedAssets -
         (row.fixedInvestment + row.maintenanceCapex - row.depreciation - row.assetBookValueDisposed - row.salvageBookValueDisposed),
-      deferredPreOperatingAssets: closingPreOperatingAssets - deferredPreOperatingAssets - row.preOperatingCost - row.capitalizedInterest - row.capitalizedFinancingFees,
+      deferredPreOperatingAssets: closingPreOperatingAssets - deferredPreOperatingAssets - cashPreOperatingCost - row.capitalizedInterest - row.capitalizedFinancingFees,
       paidInCapital: closingPaidInCapital - paidInCapital - row.equityContribution -
         row.equityWorkingCapitalContribution - automaticFunding.automaticEquity,
       retainedEarnings: closingRetainedEarnings - retainedEarnings - netIncome,
@@ -2002,7 +2013,7 @@ export function buildPeriodicThreeFinancialStatements(
     }
     statements.push({
       period: row.period, startDate: row.startDate, endDate: row.endDate, openingBalances,
-      incomeStatement: { revenue: row.revenue, shortTermDepositInterest: row.shortTermDepositInterest, cashOperatingCosts, productionCost: row.productionCost, inventoryChange: row.inventoryChange, costOfGoodsSold: row.costOfGoodsSold, abnormalWasteExpense: row.abnormalWasteExpense, ebitda, depreciation: row.depreciation,
+      incomeStatement: { revenue: row.revenue, otherIncome: row.otherIncome, shortTermDepositInterest: row.shortTermDepositInterest, cashOperatingCosts, productionCost: row.productionCost, inventoryChange: row.inventoryChange, costOfGoodsSold: row.costOfGoodsSold, abnormalWasteExpense: row.abnormalWasteExpense, ebitda, depreciation: row.depreciation,
         assetDisposalGainLoss, ebit, interest: row.interestExpense,
         cashInterestExpense: row.cashInterestExpense, financingFeeExpense: row.financingFeeExpense,
         commitmentFeeExpense: row.commitmentFeeExpense,

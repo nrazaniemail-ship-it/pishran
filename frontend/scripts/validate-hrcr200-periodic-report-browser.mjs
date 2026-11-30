@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import ts from 'typescript'
 import { chromium } from 'playwright'
 const baseUrl = process.env.PISHRA_HRCR200_BASE_URL ?? 'http://127.0.0.1:4178/'
 const browser = await chromium.launch({ headless: true })
@@ -21,11 +23,19 @@ try {
  const outputDiagnostic = await page.getByTestId('hrcr200-periodic-output-diagnostic').textContent()
  const engineInput = JSON.parse(inputDiagnostic ?? '{}').input
  const engineOutput = JSON.parse(outputDiagnostic ?? '{}')
+ const engineSource = await readFile(new URL('../src/features/steel/periodicFinancialEngine.ts', import.meta.url), 'utf8')
+ const engineJs = ts.transpileModule(engineSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+ const financeEngine = await import('data:text/javascript;base64,' + Buffer.from(engineJs).toString('base64'))
+ const statementOutput = { statements: financeEngine.buildPeriodicThreeFinancialStatements(engineOutput, {}, 0.02) }
  console.log('HRCR200 periodic input diagnostics:', inputDiagnostic)
  console.log('HRCR200 periodic engine output rows:', outputDiagnostic)
  assert.equal(engineInput?.dayCountBasis, 365, 'COMFAR annual IRR must use the 365-day basis')
  assert.equal(engineInput?.valuationDate, '2026-03-20', '12/1404 must resolve to the end of the Jalali month')
  assert.equal(engineInput?.discountRatePercent, 25)
+ assert.equal(engineInput?.preOperatingCostIncludesCapitalizedInterest, true,
+   'HRCR200 COMFAR pre-operating schedule already includes capitalized interest')
+ assert.ok(Math.abs(engineInput?.annualPreOperatingCost?.[0] - 1258099.83) < 0.01)
+ assert.ok(Math.abs(engineInput?.annualPreOperatingCost?.[1] - 2280360.23) < 0.01)
  assert.equal(engineInput?.equityDiscountRatePercent, 30)
  assert.equal(engineInput?.annualVariableCost?.[2], 30130083.97)
  assert.equal(engineInput?.annualFixedCost?.[2], 62260)
@@ -36,6 +46,45 @@ try {
  assert.ok(Math.abs(engineOutput.rows?.[2]?.equityFreeCashFlow - 6238373.52) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[0]?.projectFreeCashFlow - (-13907805.03)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.projectFreeCashFlow - (-8093664.03)) < 0.05)
+ assert.equal(engineOutput.rows?.length, 18, 'HRCR200 must retain all 18 financial periods')
+ assert.ok(Math.abs(engineOutput.rows?.[0]?.capitalizedInterest - 1186151.73) < 0.01)
+ assert.ok(Math.abs(engineOutput.rows?.[1]?.capitalizedInterest - 2112481.33) < 0.01)
+ assert.ok(Math.abs(engineOutput.rows?.[0]?.cashPreOperatingCost - 71948.10) < 0.02,
+   'Period 1 cash pre-operating cost must exclude non-cash capitalized interest')
+ assert.ok(Math.abs(engineOutput.rows?.[1]?.cashPreOperatingCost - 167878.90) < 0.02,
+   'Period 2 cash pre-operating cost must exclude non-cash capitalized interest')
+ assert.ok(engineOutput.rows.slice(0,2).every(row => Math.abs(row.fundingGap) < 0.01 && Math.abs(row.closingCash) < 0.01),
+   'COMFAR construction sources must cover cash uses without artificial funding gaps')
+ assert.ok(engineOutput.automaticFundingSchedule?.slice(0,2).every(row => Math.abs(row.automaticEquity) < 0.01),
+   'Construction shortfalls must not be silently funded by automatic shareholder equity')
+ assert.ok(Math.abs(engineOutput.totalAutomaticEquity ?? Number.NaN) < 0.01,
+   'No unsupported automatic shareholder contribution may remain')
+ assert.equal(statementOutput.statements?.length, 18, 'three financial statements must be generated for all 18 periods')
+ for (let index = 0; index < 18; index++) {
+   const row = engineOutput.rows[index]
+   const statement = statementOutput.statements[index]
+   const loan = Object.values(engineOutput.loanSchedules ?? {})[0]?.[index]
+   assert.equal(statement.period, index + 1)
+   assert.ok(Math.abs(statement.incomeStatement.otherIncome - row.otherIncome) < 0.02,
+     'period '+(index+1)+' other income must flow into the income statement exactly once')
+   assert.equal(statement.balanceSheet.reconciled, true,
+     'period '+(index+1)+' balance sheet must reconcile: '+JSON.stringify({balanceSheet:statement.balanceSheet,movementChecks:statement.movementChecks}))
+   assert.ok(Object.values(statement.movementChecks).every(value => Math.abs(value) <= 0.02),
+     'period '+(index+1)+' statement movements must reconcile')
+   assert.ok(Math.abs(statement.balanceSheet.cash - row.closingCash) < 0.02,
+     'period '+(index+1)+' cash balance must match cash-flow roll-forward')
+   assert.ok(Math.abs(statement.balanceSheet.debt - (loan?.closingBalance ?? 0) - statement.balanceSheet.automaticOverdraft) < 0.02,
+     'period '+(index+1)+' debt must match scheduled loan plus overdraft')
+   assert.ok(Math.abs(statement.balanceSheet.deferredPreOperatingAssets - statement.openingBalances.deferredPreOperatingAssets - row.cashPreOperatingCost - row.capitalizedInterest - row.capitalizedFinancingFees) < 0.02,
+     'period '+(index+1)+' pre-operating assets must recognize capitalized interest exactly once')
+   const expectedPaidInCapital = statement.openingBalances.paidInCapital + row.equityContribution + row.equityWorkingCapitalContribution + (engineOutput.automaticFundingSchedule[index]?.automaticEquity ?? 0)
+   assert.ok(Math.abs(statement.balanceSheet.paidInCapital - expectedPaidInCapital) < 0.02,
+     'period '+(index+1)+' paid-in capital must reconcile to documented shareholder funding')
+   const expectedCfads = row.revenue + row.otherIncome + row.shortTermDepositInterest - row.costOfGoodsSold - row.abnormalWasteExpense - row.tax - row.maintenanceCapex - row.changeInWorkingCapital + row.assetSaleProceeds
+   assert.ok(Math.abs(row.cfads - expectedCfads) < 0.02, 'period '+(index+1)+' CFADS formula must reconcile')
+   assert.ok(row.dscr === null ? row.debtService === 0 : row.debtService > 0 && Math.abs(row.dscr - row.cfads / row.debtService) < 1e-8,
+     'period '+(index+1)+' DSCR must equal CFADS divided by debt service')
+ }
  assert.ok(Math.abs(engineOutput.rows?.[2]?.projectFreeCashFlow - 9602342.59) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[16]?.projectFreeCashFlow - 28443491.36) < 0.05)
  assert.ok(Math.abs((engineOutput.rows?.[17]?.projectFreeCashFlow ?? 0) - 591725.812685827) < 0.05,
