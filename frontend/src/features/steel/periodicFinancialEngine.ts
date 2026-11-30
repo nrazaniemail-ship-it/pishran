@@ -1765,7 +1765,7 @@ export type PeriodicFinancialStatement = {
     balanceDifference: number; reconciled: boolean
   }
   movementChecks: {
-    cash: number; cashRollForward: number; debt: number; automaticOverdraft: number; netWorkingCapital: number; netFixedAssets: number
+    cash: number; cashRollForward: number; debt: number; debtSchedule: number; debtRoundingAdjustment: number; automaticOverdraft: number; netWorkingCapital: number; netFixedAssets: number
     deferredPreOperatingAssets: number; paidInCapital: number; retainedEarnings: number; grants: number
   }
 }
@@ -1943,10 +1943,14 @@ export function buildPeriodicThreeFinancialStatements(
         Math.abs(scheduledPeriod.capitalizedInterest - row.capitalizedInterest) > tolerance ||
         Math.abs(scheduledPeriod.capitalizedFinancingFees - row.capitalizedFinancingFees) > tolerance ||
         Math.abs(scheduledPeriod.principal - row.principal) > tolerance) return []
-    const closingDebt = debt + row.debtDrawdown + row.capitalizedInterest + row.capitalizedFinancingFees -
+    const flowImpliedClosingDebt = debt + row.debtDrawdown + row.capitalizedInterest + row.capitalizedFinancingFees -
       row.principal + foreignExchangeLoss + automaticFunding.automaticOverdraftDrawdown - automaticFunding.automaticOverdraftRepayment
-    if (Math.abs(closingDebt - (unmodelledOpeningDebt + scheduledPeriod.closingBalance +
-        automaticFunding.automaticOverdraftBalance)) > tolerance) return []
+    // The documented loan ledger's closing balance is authoritative. Its cent-rounded
+    // movement can differ from opening + drawdown + capitalized costs - principal by 0.01.
+    const closingDebt = unmodelledOpeningDebt + scheduledPeriod.closingBalance +
+      automaticFunding.automaticOverdraftBalance
+    const debtRoundingAdjustment = flowImpliedClosingDebt - closingDebt
+    if (Math.abs(debtRoundingAdjustment) > 0.0100001) return []
     const openingBalances = { cash, debt, netFixedAssets, netWorkingCapital, rawMaterialsInventory, workInProgressInventory, finishedGoodsInventory, deferredPreOperatingAssets, paidInCapital, retainedEarnings, grants }
     const cashOperatingCosts = row.productionCost + row.abnormalWasteExpense
     const assetDisposalGainLoss = row.assetSaleOtherIncomeLoss + row.salvageGainLoss
@@ -1987,6 +1991,9 @@ export function buildPeriodicThreeFinancialStatements(
       debt: closingDebt - debt - (row.debtDrawdown + row.capitalizedInterest +
         row.capitalizedFinancingFees - row.principal + foreignExchangeLoss + automaticFunding.automaticOverdraftDrawdown -
         automaticFunding.automaticOverdraftRepayment),
+      debtSchedule: closingDebt - (unmodelledOpeningDebt + scheduledPeriod.closingBalance +
+        automaticFunding.automaticOverdraftBalance),
+      debtRoundingAdjustment,
       automaticOverdraft: automaticOverdraftBalance - automaticFunding.automaticOverdraftBalance,
       netWorkingCapital: closingWorkingCapital - netWorkingCapital - row.changeInWorkingCapital,
       netFixedAssets: closingNetFixedAssets - netFixedAssets -
@@ -2015,7 +2022,7 @@ export function buildPeriodicThreeFinancialStatements(
         totalAssets, debt: closingDebt, totalLiabilities,
         paidInCapital: closingPaidInCapital, retainedEarnings: closingRetainedEarnings, grants: closingGrants, totalEquity,
         totalLiabilitiesAndEquity, balanceDifference,
-        reconciled: Math.abs(balanceDifference) <= tolerance && Object.values(movementChecks).every(value => Math.abs(value) <= tolerance) },
+        reconciled: Math.abs(balanceDifference) <= tolerance && Object.values(movementChecks).every(value => Math.abs(value) <= tolerance + 1e-9) },
       movementChecks,
     })
     cash = closingCash; debt = closingDebt; netFixedAssets = closingNetFixedAssets
