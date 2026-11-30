@@ -875,7 +875,6 @@ export default function AdvancedFinancePanel(props: Props) {
 
   return <div className="fw-card" style={{marginTop:18}}>
     {props.projectId==='comfar-hr-coil-200k'&&<span data-testid="hrcr200-engine-input-diagnostic" hidden>{periodicInputDiagnostic}</span>}
-    {props.projectId==='comfar-hr-coil-200k'&&<span data-testid="hrcr200-periodic-statements-diagnostic" hidden>{JSON.stringify({statements:periodicStatements.map(statement=>({period:statement.period,openingBalances:statement.openingBalances,cashFlowStatement:statement.cashFlowStatement,balanceSheet:statement.balanceSheet,movementChecks:statement.movementChecks}))})}</span>}
     <h3>{t('موتور مالی یکپارچه و کنترل‌های مالی','Integrated Financial Engine & Financial Controls')}</h3>
     {hasUnpostedStageInventoryData&&<div className="fw-validation" role="alert">
       <b>{t('دفتر تفصیلی موجودی با برنامه تولید/موجودی محصول‌به‌محصول تطبیق ندارد؛ گزارش‌های دوره‌ای، سه صورت مالی، حساسیت و سناریو متوقف شده‌اند.','The detailed inventory ledger does not reconcile to the product operating schedule; periodic reports, three statements, sensitivity and scenarios are blocked.')}</b>
