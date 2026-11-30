@@ -53,8 +53,10 @@ function referenceNpv(ratePercent, valuationDate, convention, periodsPerYear, ti
         break
       }
       if (valuationTimestamp <= end) {
-        const elapsedInclusiveDays = (valuationTimestamp - start) / 86400000 + 1
-        valuationPeriodPosition += Math.min(1, Math.max(0, elapsedInclusiveDays / period.days))
+        const elapsedDays = (valuationTimestamp - start) / 86400000
+        const dateSpanDays = Math.max(1, period.days - 1)
+        const withinPeriodFraction = period.days === 1 ? 1 : elapsedDays / dateSpanDays
+        valuationPeriodPosition += Math.min(1, Math.max(0, withinPeriodFraction))
         break
       }
       valuationPeriodPosition += 1
@@ -174,8 +176,10 @@ function independentNpvFor(flows, scenarioPeriods, ratePercent, valuationDate, c
         break
       }
       if (valuationTimestamp <= end) {
-        const elapsedInclusiveDays = (valuationTimestamp - start) / 86400000 + 1
-        valuationPosition += fraction * Math.min(1, Math.max(0, elapsedInclusiveDays / period.days))
+        const elapsedDays = (valuationTimestamp - start) / 86400000
+        const dateSpanDays = Math.max(1, period.days - 1)
+        const withinPeriodFraction = period.days === 1 ? 1 : elapsedDays / dateSpanDays
+        valuationPosition += fraction * Math.min(1, Math.max(0, withinPeriodFraction))
         break
       }
       valuationPosition += fraction
@@ -227,6 +231,18 @@ assert.ok(Math.abs(leapPeriodCountIrr - 30) < 1e-6,
   'period-count must treat each complete annual period as one period, including the 366-day leap year')
 assert.ok(Math.abs(independentNpvFor(leapFlows, leapPeriods, leapPeriodCountIrr, '2024-01-01', 'period-count', 1)) < 1e-6,
   'Leap-year period-count IRR must reconcile to independent period-position NPV')
+const leapPeriodCountNpv = calculatePeriodicNpv(leapFlows, leapPeriods, 10, 365,
+  'period-end', '2024-01-01', 'period-count', 1)
+const leapPeriodCountExpectedNpv = independentNpvFor(leapFlows, leapPeriods, 10,
+  '2024-01-01', 'period-count', 1)
+assert.ok(Math.abs(leapPeriodCountNpv - leapPeriodCountExpectedNpv) < 1e-10,
+  'A valuation date at the first period opening must have zero elapsed period-count position')
+const withinLeapPeriodNpv = calculatePeriodicNpv(leapFlows, leapPeriods, 10, 365,
+  'period-end', '2024-07-01', 'period-count', 1)
+const withinLeapPeriodExpectedNpv = independentNpvFor(leapFlows, leapPeriods, 10,
+  '2024-07-01', 'period-count', 1)
+assert.ok(Math.abs(withinLeapPeriodNpv - withinLeapPeriodExpectedNpv) < 1e-10,
+  'An interior period-count valuation date must use elapsed dates from the period opening')
 console.log('PASS: leap-year actual-days, mid-period and period-count conventions')
 
 const partialPeriods = [
@@ -243,6 +259,14 @@ for (const convention of ['actual-days', 'period-count']) {
     '2024-12-15', convention, 1)
   assert.ok(Math.abs(partialReferenceNpv) < 1e-6,
     `${convention} partial-period IRR must reconcile to independent NPV; received ${partialReferenceNpv}`)
+  if (convention === 'period-count') {
+    const interiorValuationNpv = calculatePeriodicNpv(partialFlows, partialPeriods, 10, 365,
+      'period-end', '2024-12-20', 'period-count', 1)
+    const interiorExpectedNpv = independentNpvFor(partialFlows, partialPeriods, 10,
+      '2024-12-20', 'period-count', 1)
+    assert.ok(Math.abs(interiorValuationNpv - interiorExpectedNpv) < 1e-10,
+      'Partial-period valuation must use the exact elapsed date within the boundary period')
+  }
 }
 console.log('PASS: incomplete first/last periods under actual-days and period-count')
 
