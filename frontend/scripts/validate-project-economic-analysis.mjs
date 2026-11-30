@@ -31,7 +31,10 @@ assert.deepEqual(report.rows.map(row=>row.taxTransferRemoved),result.rows.map(ro
 assert.deepEqual(report.rows.map(row=>row.subsidyTransferRemoved),[5,0])
 assert.deepEqual(report.rows.map(row=>row.economicAdjustment),[2,5])
 assert.deepEqual(report.economicCashFlows,[67,75])
-assert.ok(Math.abs(report.economicNpv-(67/1.1+75/1.1**2))<0.01)
+// actual-days discounts at the elapsed calendar-day intervals from 2025-01-01.
+// Period-end cash flows on 2025-12-31 and 2026-12-31 occur after 364 and 729 elapsed days.
+const expectedEconomicNpv=67/Math.pow(1.1,364/365)+75/Math.pow(1.1,729/365)
+assert.ok(Math.abs(report.economicNpv-expectedEconomicNpv)<0.01)
 assert.equal(report.totalForeignExchangeAdjustment,2)
 assert.equal(report.totalEmploymentAdjustment,5)
 

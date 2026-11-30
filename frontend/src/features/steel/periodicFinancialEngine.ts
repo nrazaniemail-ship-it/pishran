@@ -129,8 +129,14 @@ function periodPositionAtDate(
     const fraction = period.partial ? period.days / nominalPeriodDays : 1
     if (target < start) return position + (target.getTime() - start.getTime()) / 86400000 / nominalPeriodDays
     if (target <= end) {
-      const elapsedInclusiveDays = (target.getTime() - start.getTime()) / 86400000 + 1
-      return position + fraction * Math.min(1, Math.max(0, elapsedInclusiveDays / period.days))
+      // Map the first calendar date to the period's opening position (0)
+      // and the final date to its closing position (fraction). Project periods
+      // store inclusive day counts, so the date interval has period.days - 1
+      // elapsed days. A one-day period has no distinguishable interior date.
+      const elapsedDays = (target.getTime() - start.getTime()) / 86400000
+      const dateSpanDays = Math.max(1, period.days - 1)
+      const withinPeriodFraction = period.days === 1 ? 1 : elapsedDays / dateSpanDays
+      return position + fraction * Math.min(1, Math.max(0, withinPeriodFraction))
     }
     position += fraction
   }
@@ -164,12 +170,13 @@ export function calculatePeriodicNpv(
   const valuationPosition = valuationDate && convention === 'period-count'
     ? periodPositionAtDate(valuationDate, periods, dayCountBasis, periodsPerYear)
     : null
-  const valuationTimestamp = valuationDate && convention === 'actual-days'
-    ? parseIsoDateUtc(valuationDate)?.getTime() ?? null
+  const actualDaysValuationTimestamp = convention === 'actual-days'
+    ? (valuationDate
+        ? parseIsoDateUtc(valuationDate)
+        : parseIsoDateUtc(periods[0]?.startDate ?? ''))?.getTime() ?? null
     : null
   if (valuationDate && convention === 'period-count' && valuationPosition == null) return Number.NaN
-  if (valuationDate && convention === 'actual-days' && valuationTimestamp == null) return Number.NaN
-  let elapsedDays = 0
+  if (convention === 'actual-days' && actualDaysValuationTimestamp == null) return Number.NaN
   let elapsedPeriods = 0
   let npv = 0
   for (let index = 0; index < periods.length; index++) {
@@ -181,18 +188,14 @@ export function calculatePeriodicNpv(
       const periodCashFlowPosition = elapsedPeriods + (timing === 'mid-period' ? fraction / 2 : fraction)
       exponent = (periodCashFlowPosition - (valuationPosition ?? 0)) / periodsPerYear
       elapsedPeriods += fraction
-    } else if (valuationTimestamp != null) {
+    } else {
       const start = parseIsoDateUtc(period.startDate)
       const end = parseIsoDateUtc(period.endDate)
       if (!start || !end || end < start) return Number.NaN
       const cashFlowTimestamp = timing === 'mid-period'
-        ? start.getTime() + period.days * 86400000 / 2
+        ? start.getTime() + (end.getTime() - start.getTime()) / 2
         : end.getTime()
-      exponent = (cashFlowTimestamp - valuationTimestamp) / 86400000 / dayCountBasis
-    } else {
-      const discountDays = elapsedDays + (timing === 'mid-period' ? period.days / 2 : period.days)
-      exponent = discountDays / dayCountBasis
-      elapsedDays += period.days
+      exponent = (cashFlowTimestamp - actualDaysValuationTimestamp!) / 86400000 / dayCountBasis
     }
     npv += cashFlows[index] / Math.pow(1 + annualDiscountRatePercent / 100, exponent)
   }
@@ -951,34 +954,64 @@ export function calculatePeriodicIrr(
   periods: ProjectCalendarPeriod[],
   dayCountBasis: 360 | 365,
   timing: PeriodCashFlowTiming = 'period-end',
+  valuationDate?: string,
+  convention: PeriodDiscountConvention = 'actual-days',
+  periodsPerYear: 1 | 2 | 4 | 12 = 1,
 ): number | null {
   if (cashFlows.length !== periods.length || !cashFlows.length ||
+      cashFlows.some(value => !validFinite(value)) ||
       !cashFlows.some(value => value < 0) || !cashFlows.some(value => value > 0)) return null
-  const npvAt = (rate: number) => calculatePeriodicNpv(cashFlows, periods, rate, dayCountBasis, timing)
+
+  // This API returns one scalar IRR. With multiple cash-flow sign changes,
+  // nonconventional projects may have multiple admissible roots (or repeated
+  // roots that a sign-bracketing solver cannot detect). Do not silently return
+  // one arbitrary root and present it as the project's unique IRR.
+  const cashFlowSigns = cashFlows.filter(value => value !== 0).map(value => value > 0 ? 1 : -1)
+  const signChanges = cashFlowSigns.slice(1).filter((sign, index) => sign !== cashFlowSigns[index]).length
+  if (signChanges > 1) return null
+
+  const npvAt = (rate: number) => calculatePeriodicNpv(
+    cashFlows, periods, rate, dayCountBasis, timing, valuationDate, convention, periodsPerYear
+  )
   let low = -99.999999
   let high = 100
   let lowValue = npvAt(low)
   let highValue = npvAt(high)
-  while (Number.isFinite(lowValue) && Number.isFinite(highValue) &&
-      lowValue * highValue > 0 && high < 100000000) {
-    high = high * 2 + 100
+  if (!Number.isFinite(lowValue) || !Number.isFinite(highValue)) return null
+  if (lowValue === 0) return low
+  if (highValue === 0) return high
+
+  const bracketsRoot = (left: number, right: number) =>
+    left === 0 || right === 0 || (left < 0) !== (right < 0)
+
+  while (!bracketsRoot(lowValue, highValue) && high < 1_000_000_000_000) {
+    high = Math.min(high * 2 + 100, 1_000_000_000_000)
     highValue = npvAt(high)
+    if (!Number.isFinite(highValue)) return null
+    if (highValue === 0) return high
   }
-  if (!Number.isFinite(lowValue) || !Number.isFinite(highValue) || lowValue * highValue > 0) return null
+  if (!bracketsRoot(lowValue, highValue)) return null
+
+  const npvTolerance = 1e-10 * Math.max(
+    1,
+    cashFlows.reduce((sum, value) => sum + Math.abs(value), 0)
+  )
   for (let iteration = 0; iteration < 240; iteration++) {
-    const mid = (low + high) / 2
+    const mid = low + (high - low) / 2
     const value = npvAt(mid)
     if (!Number.isFinite(value)) return null
-    if (Math.abs(value) < 1e-8) return mid
-    if (lowValue * value <= 0) {
+    if (Math.abs(value) <= npvTolerance) return mid
+    if (value === 0) return mid
+    if ((lowValue < 0) !== (value < 0)) {
       high = mid
       highValue = value
     } else {
       low = mid
       lowValue = value
     }
+    if (Math.abs(high - low) <= 1e-12 * Math.max(1, Math.abs(mid))) return low + (high - low) / 2
   }
-  return (low + high) / 2
+  return low + (high - low) / 2
 }
 
 /** Period-aware MIRR using actual elapsed days and annual effective finance/reinvestment rates. */
@@ -1423,8 +1456,8 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const totalEquityContribution = rows.reduce((sum,row)=>sum+row.equityContribution+row.equityWorkingCapitalContribution,0)
   const totalCapitalizedInterest = rows.reduce((sum,row)=>sum+row.capitalizedInterest,0)
   return {
-    valid:true,rows,loanSchedules,npvProject,presentValueInvestment,npvrProject,irrProject:calculatePeriodicIrr(projectFlows,periods,dayCountBasis,cashFlowTiming),
-    mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,periods,dayCountBasis,cashFlowTiming),mirrEquity,
+    valid:true,rows,loanSchedules,npvProject,presentValueInvestment,npvrProject,irrProject:calculatePeriodicIrr(projectFlows,periods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),
+    mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,periods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),mirrEquity,
     totalDebtDrawdown,totalEquityContribution,totalCapitalizedInterest,
     peakWorkingCapital:Math.max(0,...input.workingCapitalByPeriod),peakFundingGap,openingCash:input.openingCash??0,
     automaticFundingSchedule,totalAutomaticEquity,peakAutomaticOverdraft,closingAutomaticOverdraft,warnings
