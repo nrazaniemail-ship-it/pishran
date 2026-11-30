@@ -65,6 +65,8 @@ try {
    const statement = statementOutput.statements[index]
    const loan = Object.values(engineOutput.loanSchedules ?? {})[0]?.[index]
    assert.equal(statement.period, index + 1)
+   assert.ok(Math.abs(statement.incomeStatement.otherIncome - row.otherIncome) < 0.02,
+     'period '+(index+1)+' other income must flow into the income statement exactly once')
    assert.equal(statement.balanceSheet.reconciled, true,
      'period '+(index+1)+' balance sheet must reconcile: '+JSON.stringify({balanceSheet:statement.balanceSheet,movementChecks:statement.movementChecks}))
    assert.ok(Object.values(statement.movementChecks).every(value => Math.abs(value) <= 0.02),
