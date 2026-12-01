@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, ArrowLeft, ArrowUp, ArrowDown, Plus, Trash2, Save, CheckCircle2, AlertCircle, Printer } from 'lucide-react'
 import { localStore } from '../../core/storage/localStore'
 import type { FeasibilityProject } from '../../core/projects/projectRepository'
-import ComfarReferencePanel from './ComfarReferencePanel'
 import { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules, buildComfarOtherIncomeByPeriod } from './comfarProjectInputData'
 import { calculateNpv as npv, calculateIrr as irr, calculateMirr as mirr, buildComfarDepreciationAssetsFromFixedInvestmentItems, reconcileFixedInvestmentRegister, type IntegratedFinanceResult, type ComfarDepreciationAssetInput, type ComfarAssetSaleInput } from '../steel/financialModel'
 import AdvancedFinancePanel from './AdvancedFinancePanel'
@@ -854,7 +853,6 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const go=(direction:number)=>{const next=Math.max(0,Math.min(steps.length-1,current+direction));setStep(steps[next][0])}
  return <section className="fw-page" dir={en?"ltr":"rtl"}>
   <header className="fw-head"><button className="secondary-button" onClick={onBack}><ArrowRight size={16}/> {t("بازگشت به پروژه‌ها","Back to Projects")}</button><div><h1>{m.project.name}</h1><p>{m.project.location} · {stageTitle(stage.id,stage.name)}</p></div><span className="fw-save"><Save size={14}/>{loaded?(saved?t('ذخیره شد','Saved')+' · '+saved:t('ذخیره خودکار فعال','Auto-save active')):t('در حال بارگذاری','Loading')}</span></header>
-  {project.sourceReport&&<ComfarReferencePanel baseline={project.sourceReport} language={language}/> }
   <div className="fw-progress"><div><b>{t('تکمیل اطلاعات','Information Completion')}</b><strong>{fmt(informationCompletion)}٪</strong></div><i><span style={{width:informationCompletion+'%'}}/></i></div>
   <div className="fw-progress"><div><b>{t('آمادگی محاسبات','Calculation Readiness')}</b><strong>{fmt(calculationReadiness)}٪</strong></div><i><span style={{width:calculationReadiness+'%'}}/></i></div>
   <div className="fw-progress"><div><b>{t('تطبیق با مرجع','Reference Reconciliation')}</b><strong>—</strong></div><i><span style={{width:'0%'}}/></i><small>{referenceMatchStatus}</small></div>
