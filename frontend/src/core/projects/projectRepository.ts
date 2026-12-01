@@ -108,55 +108,33 @@ export async function deleteProject(id: string): Promise<void> {
 }
 
 /**
- * One-time cleanup of retired legacy project records.
- * Hash-only identifiers avoid retaining the old project labels in source code.
+ * Remove only the four bundled COMFAR demonstration projects and their own
+ * feasibility/advanced-finance records. User-created projects and module data
+ * are intentionally left untouched.
  */
-const normalizeLegacyProjectKey = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
-const hashLegacyProjectKey = (value: string) => {
-  let hash = 2166136261
-  const normalized = normalizeLegacyProjectKey(value)
-  for (let index = 0; index < normalized.length; index += 1) {
-    hash ^= normalized.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0')
-}
-const retiredProjectNameHashes = new Set(['8ed4fe00', 'c686cc66', 'cc8f9036', '83746ace', '3adafd09', '8b4f0421', 'bc59aba4', '2539f5ef', '0ba54e2d', 'c3757c02', 'e6a99e35', 'f40958eb'])
-const retiredProjectStageHashes = new Set(['965f8c3e', '03af782d', '83746ace', 'bc59aba4', '2539f5ef', '0ba54e2d', 'c3757c02', 'e6a99e35', 'f40958eb'])
-const retiredProjectTemplateHash = 'cc307164'
-
 export async function purgeRemovedCaseProjects(): Promise<FeasibilityProject[]> {
-  // Match retired labels before listProjects normalizes every legacy record to the sole raw template.
   const projects = (await localStore.get<FeasibilityProject[]>(PROJECTS_KEY)) ?? []
-  const seededComfarIds = new Set(['comfar-hr-coil-200k','comfar-hr-plate-250k','comfar-cold-coil-200k','comfar-integrated-steel-dri'])
-  const isRemovedCase = (project: FeasibilityProject) =>
-    seededComfarIds.has(project.id)
-    || retiredProjectNameHashes.has(hashLegacyProjectKey(project.name))
-    || retiredProjectStageHashes.has(hashLegacyProjectKey(project.steelStage ?? ''))
-    || hashLegacyProjectKey(project.templateId ?? '') === retiredProjectTemplateHash
-  const retiredProjects = projects.filter(isRemovedCase)
-  const remaining = projects.filter(project => !isRemovedCase(project))
-  if (remaining.length !== projects.length || projects.some(project => project.templateId !== 'raw')) await localStore.set(PROJECTS_KEY, remaining)
-
-  const [rollingRecords, processRecords, retiredModelRecords] = await Promise.all([
-    localStore.list('pishran:rolling:'),
-    localStore.list('process-plant:'),
-    Promise.all(retiredProjects.flatMap(project => [
-      localStore.list('feasibility:project:' + project.id + ':'),
-      localStore.list('feasibility:advanced-finance:' + project.id + ':')
-    ]))
+  const removedProjectIds = new Set([
+    'comfar-hr-coil-200k',
+    'comfar-hr-plate-250k',
+    'comfar-cold-coil-200k',
+    'comfar-integrated-steel-dri'
   ])
-  const retiredFinanceKeys = retiredProjects.flatMap(project => [
+  const removedProjects = projects.filter(project => removedProjectIds.has(project.id))
+  const remaining = projects.filter(project => !removedProjectIds.has(project.id))
+  if (removedProjects.length > 0) await localStore.set(PROJECTS_KEY, remaining)
+
+  const projectRecords = await Promise.all(removedProjects.map(async project => [
+    await localStore.list('feasibility:project:' + project.id + ':'),
+    await localStore.list('feasibility:advanced-finance:' + project.id + ':')
+  ]))
+  const exactFinanceKeys = removedProjects.flatMap(project => [
     'feasibility:project:' + project.id + ':v1',
     'feasibility:advanced-finance:' + project.id
   ])
   await Promise.all([
-    ...rollingRecords.map(record => localStore.remove(record.key)),
-    ...processRecords.map(record => localStore.remove(record.key)),
-    ...retiredModelRecords.flat().map(record => localStore.remove(record.key)),
-    ...retiredFinanceKeys.map(key => localStore.remove(key)),
-    localStore.remove('rolling:sample:v2'),
-    localStore.remove('projects:workbook-seed:v1')
+    ...projectRecords.flat(2).map(record => localStore.remove(record.key)),
+    ...exactFinanceKeys.map(key => localStore.remove(key))
   ])
   return remaining
 }
