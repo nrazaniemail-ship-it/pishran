@@ -135,7 +135,7 @@ export async function purgeRemovedCaseProjects(): Promise<FeasibilityProject[]> 
     || retiredProjectStageHashes.has(hashLegacyProjectKey(project.steelStage ?? ''))
     || hashLegacyProjectKey(project.templateId ?? '') === retiredProjectTemplateHash
   const retiredProjects = projects.filter(isRemovedCase)
-  const remaining = projects.filter(project => !isRemovedCase(project)).map(project => ({ ...project, templateId: 'raw' as const, sourceReport: undefined }))
+  const remaining = projects.filter(project => !isRemovedCase(project))
   if (remaining.length !== projects.length || projects.some(project => project.templateId !== 'raw')) await localStore.set(PROJECTS_KEY, remaining)
 
   const [rollingRecords, processRecords, retiredModelRecords] = await Promise.all([
