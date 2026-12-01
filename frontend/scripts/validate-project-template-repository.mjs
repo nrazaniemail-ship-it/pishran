@@ -27,16 +27,19 @@ const project = (id, templateId='comfar-import') => ({
 })
 await store.__store.set('projects:list:v1', [
   ...ids.map(id=>project(id)),
-  {...project('user-project','raw'),name:'User project',templateId:'raw',sourceReport:undefined}
+  {...project('user-project','raw'),name:'User project',templateId:'raw',sourceReport:undefined},
+  {...project('user-comfar-project'),id:'user-comfar-project',name:'User COMFAR project'}
 ])
 for (const id of ids) {
   await store.__store.set('feasibility:project:'+id+':v1',{sample:true})
   await store.__store.set('feasibility:advanced-finance:'+id,{sample:true})
 }
 const remaining = await repository.purgeRemovedCaseProjects()
-assert.deepEqual(remaining.map(row=>row.id),['user-project'])
+assert.deepEqual(remaining.map(row=>row.id),['user-project','user-comfar-project'])
 assert.equal(remaining[0].templateId,'raw')
 assert.equal(remaining[0].sourceReport,undefined)
+assert.equal(remaining[1].templateId,'comfar-import')
+assert.deepEqual(remaining[1].sourceReport,{reportTitle:'legacy'})
 for (const id of ids) {
   assert.equal(store.__store.has('feasibility:project:'+id+':v1'),false)
   assert.equal(store.__store.has('feasibility:advanced-finance:'+id),false)
