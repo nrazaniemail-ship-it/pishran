@@ -88,12 +88,12 @@ export function computeOee(inputs: Inputs): EngineOutput {
   const visuals: Visual[] = [
     { kind: 'gauge', title: bi('OEE کارخانه', 'Plant OEE'), value: oee, min: 0, max: 100, bands: [{ to: 60, status: 'bad' }, { to: 80, status: 'warn' }, { to: 100, status: 'good' }], fmt: 'pct', caption: bi('هدف کلاس جهانی ۸۵٪', 'World-class target 85%') },
     { kind: 'waterfall', title: bi('آبشار تلفات: زمان برنامه‌ریزی‌شده تا زمان مولد', 'Loss waterfall: planned time to productive time'), fmt: 'hours', digits: 0,
-      items: [{ label: 'زمان برنامه‌ریزی / Planned', value: plant.planned, type: 'total' }, ...SIX_LOSSES.map(k => ({ label: both(LOSS_LABEL[k]), value: -plant.losses[k], type: 'delta' as const })), { label: 'زمان مولد / Productive', value: plant.valuableHours, type: 'total' }] },
+      items: [{ label: 'زمان برنامه‌ریزی / Planned', value: plant.planned, type: 'total' }, ...SIX_LOSSES.map(k => ({ label: both(LOSS_LABEL[k]), value: -plant.losses[k], type: 'delta' as const })), { label: bi('زمان مولد / Productive', 'زمان مولد / Productive'), value: plant.valuableHours, type: 'total' }] },
     { kind: 'pareto', title: bi('پارتوی شش زیان بزرگ', 'Six big losses Pareto'), fmt: 'hours', digits: 0, items: order.map(k => ({ label: both(LOSS_LABEL[k]), value: plant.losses[k] })) },
     { kind: 'bars', title: bi('OEE هر خط در برابر هدف', 'OEE per line vs target'), fmt: 'pct', digits: 1, target: { value: WORLD_CLASS_OEE, label: bi('کلاس جهانی', 'World class') }, max: 100,
       items: lines.map(c => ({ label: c.name, value: c.oee * 100, status: statusHigh(c.oee * 100, 80, 60) })) },
     { kind: 'bars', title: bi('دسترس‌پذیری، کارایی و کیفیت', 'Availability, performance and quality'), fmt: 'pct', digits: 1, max: 100,
-      items: [{ label: 'دسترس‌پذیری / Availability', value: a, status: statusHigh(a, 90, 80) }, { label: 'کارایی / Performance', value: p, status: statusHigh(p, 95, 85) }, { label: 'کیفیت / Quality', value: q, status: statusHigh(q, 99, 95) }] },
+      items: [{ label: bi('دسترس‌پذیری / Availability', 'دسترس‌پذیری / Availability'), value: a, status: statusHigh(a, 90, 80) }, { label: 'کارایی / Performance', value: p, status: statusHigh(p, 95, 85) }, { label: bi('کیفیت / Quality', 'کیفیت / Quality'), value: q, status: statusHigh(q, 99, 95) }] },
   ]
   const insights: Insight[] = []
   const top = order[0]
@@ -108,7 +108,7 @@ export function computeOee(inputs: Inputs): EngineOutput {
     tables: [
       { title: bi('OEE به تفکیک خط', 'OEE by line'), columns: [
         { key: 'n', label: bi('خط', 'Line'), fmt: 'text' }, { key: 'pl', label: bi('زمان برنامه‌ریزی', 'Planned h'), fmt: 'hours', digits: 0 }, { key: 'a', label: bi('دسترس‌پذیری', 'Availability'), fmt: 'pct' }, { key: 'p', label: bi('کارایی', 'Performance'), fmt: 'pct' },
-        { key: 'q', label: bi('کیفیت', 'Quality'), fmt: 'pct' }, { key: 'o', label: 'OEE', fmt: 'pct' }, { key: 't', label: 'TEEP', fmt: 'pct' }],
+        { key: 'q', label: bi('کیفیت', 'Quality'), fmt: 'pct' }, { key: 'o', label: bi('OEE', 'OEE'), fmt: 'pct' }, { key: 't', label: bi('TEEP', 'TEEP'), fmt: 'pct' }],
         rows: lines.map(c => ({ n: c.name, pl: c.planned, a: c.availability * 100, p: c.performance * 100, q: c.quality * 100, o: { text: (c.oee * 100).toFixed(1) + '%', status: statusHigh(c.oee * 100, 80, 60) }, t: c.teep * 100 })) },
       { title: bi('شش زیان بزرگ به ساعت', 'Six big losses in hours'), columns: [{ key: 'n', label: bi('خط', 'Line'), fmt: 'text' }, ...SIX_LOSSES.map(k => ({ key: k, label: LOSS_LABEL[k], fmt: 'hours' as const, digits: 1 }))],
         rows: [...lines.map(c => ({ n: c.name, ...c.losses })), { n: 'Σ', ...plant.losses }],
