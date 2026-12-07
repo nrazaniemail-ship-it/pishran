@@ -103,7 +103,7 @@ export function computeEnergy(inputs: Inputs): EngineOutput {
         rows: [...carriers.map(c => ({ n: c.name, u: c.unit, q: c.quantity, gj: c.gj, s: c.share * 100, i: c.intensity, c: c.cost })), { n: 'Σ', u: '', q: '', gj: out.totalGj, s: 100, i: sec, c: out.totalCost }] },
       { title: bi('اقدام‌های صرفه‌جویی', 'Saving measures'), columns: [
         { key: 'n', label: bi('اقدام', 'Measure'), fmt: 'text' }, { key: 'k', label: bi('سرمایه‌گذاری', 'Capex'), fmt: 'money' }, { key: 'g', label: bi('صرفه‌جویی (GJ)', 'Saving (GJ)'), fmt: 'num', digits: 0 }, { key: 's', label: bi('صرفه‌جویی سالانه', 'Annual saving'), fmt: 'money' },
-        { key: 'p', label: bi('بازگشت (سال)', 'Payback (yr)'), fmt: 'num', digits: 1 }, { key: 'v', label: 'NPV', fmt: 'money' }, { key: 'pi', label: bi('شاخص سودآوری', 'Profitability idx'), fmt: 'ratio', digits: 2 }],
+        { key: 'p', label: bi('بازگشت (سال)', 'Payback (yr)'), fmt: 'num', digits: 1 }, { key: 'v', label: bi('NPV', 'NPV'), fmt: 'money' }, { key: 'pi', label: bi('شاخص سودآوری', 'Profitability idx'), fmt: 'ratio', digits: 2 }],
         rows: byNpv.map(m => ({ n: m.name, k: m.capex, g: m.savingGj, s: m.savingCost, p: Number.isFinite(m.payback) ? m.payback : '—', v: { text: Math.round(m.npv).toLocaleString('en-US'), status: m.npv > 0 ? 'good' as const : 'bad' as const }, pi: Number.isFinite(m.pi) ? m.pi : '—' })),
         note: bi('NPV با جریان سالانهٔ ثابت صرفه‌جویی در طول عمر اقدام و نرخ تنزیل ورودی محاسبه می‌شود.', 'NPV uses a flat annual saving over the measure life at the entered discount rate.') },
     ],
