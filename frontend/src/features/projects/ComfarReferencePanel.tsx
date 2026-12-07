@@ -12,6 +12,7 @@ type Props = { baseline: ComfarReferenceBaseline; language?: 'fa' | 'en'; actual
 
 export default function ComfarReferencePanel({ baseline, language = 'fa', actual }: Props) {
   const en = language === 'en'
+  const integratedSteel = baseline.reportTitle.includes('مجتمع فولادسازی')
   const number = (value: number) => new Intl.NumberFormat(en ? 'en-US' : 'fa-IR', { maximumFractionDigits: 2 }).format(value)
   const money = (value: number) => number(value) + ' ' + baseline.currency
   const t = (fa: string, english: string) => en ? english : fa
@@ -99,8 +100,8 @@ export default function ComfarReferencePanel({ baseline, language = 'fa', actual
       </div>)}
     </div>
     <p className="comfar-reference-note">{t(
-      'این ارقام عیناً به‌عنوان اطلاعات مرجع گزارش ثبت شده‌اند؛ به معنی بازتولید محاسبات گزارش در مدل مالی پیشران نیستند. برای جلوگیری از ساخت فرضیات، جزئیات فنی و ریزجریان‌های سالانه‌ای که در خلاصه گزارش درج نشده‌اند باید از جداول تفصیلی همان گزارش تکمیل و تطبیق داده شوند. این اختلاف لزوماً کسری تأمین مالی نیست؛ سرمایه در گردش در طول دوره بهره‌برداری به‌تدریج افزایش می‌یابد و باید با جریان‌های نقدی سالانه و برنامه تأمین مالی تطبیق داده شود.',
-      'These figures are stored as report reference data; they do not mean the report calculations have been reproduced in Pishran’s financial model. Detailed technical inputs and annual schedules not shown in the summary must be completed and reconciled against the detailed tables in the same report. This difference is not necessarily a financing shortfall; working capital increases over the operating period and must be reconciled against annual cash flows and the financing schedule.'
+      integratedSteel ? 'برای این پروژه، ریزاقلام CAPEX، مواد اولیه، انرژی، ترکیب فروش، نیروی انسانی و سه تسهیلات از فایل‌های پیوست وارد شده‌اند. مقایسه بالا خروجی واقعی موتور دوره‌ای پیشران را در برابر شاخص‌های گزارش COMFAR نشان می‌دهد. محل اجرا، مشخصات دقیق متالورژیکی/بازده فرایند و عمر مفید تفکیکی دارایی‌ها در پیوست‌ها کامل نیستند؛ برنامه استهلاک سالانه COMFAR به‌جای ساخت عمر مفید فرضی استفاده می‌شود. جریان سود خط نورد موجود در فایل Cash flow.xlsx خارج از مرز ارزش‌گذاری مستقل COMFAR نگه داشته شده است.' : 'برای این پروژه، ریزاقلام CAPEX، مواد اولیه، انرژی، ترکیب فروش، نیروی انسانی و سه تسهیلات از فایل‌های پیوست وارد شده‌اند. مقایسه بالا خروجی واقعی موتور دوره‌ای پیشران را در برابر شاخص‌های گزارش COMFAR نشان می‌دهد. محل اجرا، مشخصات دقیق متالورژیکی/بازده فرایند و عمر مفید تفکیکی دارایی‌ها در پیوست‌ها کامل نیستند؛ برنامه استهلاک سالانه COMFAR به‌جای ساخت عمر مفید فرضی استفاده می‌شود. جریان سود خط نورد موجود در فایل Cash flow.xlsx خارج از مرز ارزش‌گذاری مستقل COMFAR نگه داشته شده است.',
+      'For this project, detailed CAPEX, raw materials, utilities, product mix, staffing and three loan facilities have been imported from the attached files. The comparison above shows Pishran’s periodic-engine outputs against COMFAR. The site location, detailed metallurgical yields/process specifications and asset-level useful lives are not fully documented; COMFAR’s annual depreciation schedule is used instead of inventing useful lives. Existing rolling-mill profits shown in Cash flow.xlsx are excluded from the standalone COMFAR valuation boundary.'
     )}</p>
   </section>
 }
