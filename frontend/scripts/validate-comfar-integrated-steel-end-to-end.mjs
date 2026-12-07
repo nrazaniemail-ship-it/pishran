@@ -1,3 +1,4 @@
+// CI verification trigger for the completed COMFAR integrated steel source-input import.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import ts from 'typescript'
