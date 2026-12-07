@@ -16,6 +16,23 @@ const [sourceModule, engine] = await Promise.all([
 ])
 const source = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.ok(source, 'Integrated DRI/steel COMFAR source project must exist')
+assert.equal(source.capexDetailRows.reduce((sum, row) => sum + row.amount, 0), 453858298,
+  'Detailed CAPEX workbook rows must reconcile exactly to COMFAR fixed investment')
+assert.equal(source.materialBalanceRows.filter(row => row.flowType === 'input')
+  .reduce((sum, row) => sum + row.quantity * row.unitPrice, 0), 537485060,
+  'Detailed raw-material input rows must reconcile to OPEX.xlsx annual raw-material cost')
+assert.ok(Math.abs(source.utilityRows.reduce((sum, row) => sum + row.quantity * row.unitPrice, 0) - 69530818.4) < 0.01,
+  'Detailed utility rows must reconcile to OPEX.xlsx annual energy cost')
+assert.equal(source.productMixRows.reduce((sum, row) => sum + row.quantity, 0), 1200000,
+  'Four slab grades must reconcile to the 1.2m tonne steelmaking nameplate')
+assert.equal(source.productMixRows.reduce((sum, row) => sum + row.quantity * row.unitPrice, 0), 760800000,
+  'Slab product mix must reconcile to COMFAR steel-slab revenue at full capacity')
+assert.deepEqual(source.capacityUtilization, [70, 80, 90, 100],
+  'The first four sales ramp-up years must match the OPEX workbook')
+assert.equal(source.technicalRows.find(row => row.name.includes('تعداد نیروی انسانی')).value, '1,000',
+  'The 1,000-person staffing plan must be imported')
+assert.equal(source.foreignFixedInvestmentSharePercent, 43.87,
+  'Foreign fixed-investment share must follow COMFAR page 3')
 
 const years = Array.from({ length: 19 }, (_, index) => 1401 + index)
 const byYear = (rows, year, field = 'amount') =>
@@ -32,6 +49,17 @@ const operatingCostByYear = new Map((source.operatingCostSchedule ?? []).map(ite
 const variableShareByYear = new Map((source.variableCostSharePercentByPeriod ?? []).map(item => [
   Number(item.period), Number(item.percent),
 ]))
+const sourceVariableCost = 610812950.12
+const sourceFixedCashCost = 33150549.28
+assert.ok(Math.abs(source.variableCostSharePercent - sourceVariableCost / (sourceVariableCost + sourceFixedCashCost) * 100) < 0.00001,
+  'Full-capacity cash variable/fixed split must match OPEX.xlsx with depreciation excluded')
+for (const schedule of source.productionSalesSchedule) {
+  const variableAtProduction = sourceVariableCost * schedule.production / 1200000
+  const expectedShare = variableAtProduction / (variableAtProduction + sourceFixedCashCost) * 100
+  const actualShare = variableShareByYear.get(Number(schedule.period))
+  assert.ok(Math.abs(actualShare - expectedShare) < 0.001,
+    'Annual variable/fixed share must follow production volume and the OPEX.xlsx break-even schedule in ' + schedule.period)
+}
 const variableCost = years.map(year => {
   const amount = operatingCostByYear.get(year) ?? 0
   const share = variableShareByYear.get(year) ?? source.variableCostSharePercent
@@ -79,7 +107,7 @@ const workingCapital = years.map(year => {
 })
 const financingByType = new Map()
 for (const item of source.financingSchedule ?? []) {
-  const type = item.loanType ?? 'long-term'
+  const type = item.facilityName ?? item.loanType ?? 'long-term'
   if (!financingByType.has(type)) financingByType.set(type, [])
   financingByType.get(type).push(item)
 }
@@ -129,15 +157,32 @@ assert.deepEqual(constructionInterest, [9760000, 22920000, 36080000, 41740000],
   'Construction interest must match COMFAR pre-production expenses, pages 9 and 13')
 assert.equal(constructionInterest.reduce((sum, value) => sum + value, 0), 110500000,
   'Construction interest in pre-production expenses must total EUR 110.5m')
-const longTermSourceLoans = source.financingSchedule.filter(item => item.loanType === 'long-term')
-assert.deepEqual(longTermSourceLoans.slice(0, 4).map(item => item.capitalizedInterest), [0, 0, 0, 0],
-  'COMFAR debt schedule explicitly reports zero interest added to loan principal during construction')
-assert.deepEqual(longTermSourceLoans.slice(0, 4).map(item => item.closingDebt),
+const longTermByYear = years.map(year => {
+  const rows = source.financingSchedule.filter(item => item.loanType === 'long-term' && Number(item.period) === year)
+  return {
+    drawdown: rows.reduce((sum, item) => sum + item.loanDisbursement, 0),
+    principal: rows.reduce((sum, item) => sum + item.principalRepayment, 0),
+    interest: rows.reduce((sum, item) => sum + item.interestExpense, 0),
+    capitalizedInterest: rows.reduce((sum, item) => sum + item.capitalizedInterest, 0),
+    closingDebt: rows.reduce((sum, item) => sum + item.closingDebt, 0),
+  }
+})
+assert.deepEqual(longTermByYear.slice(0, 4).map(item => item.capitalizedInterest), [0, 0, 0, 0],
+  'COMFAR debt facilities explicitly report zero interest added to loan principal during construction')
+assert.deepEqual(longTermByYear.slice(0, 4).map(item => item.closingDebt),
   [101000000, 236000000, 371000000, 431000000],
   'Construction closing debt must equal principal disbursements; do not add pre-production interest to debt')
-assert.deepEqual(longTermSourceLoans.slice(0, 8).map(item => item.closingDebt),
+assert.deepEqual(longTermByYear.slice(0, 8).map(item => item.closingDebt),
   [101000000, 236000000, 371000000, 431000000, 330000000, 195000000, 60000000, 0],
   'Long-term debt balances must match COMFAR pages 56–57 period by period')
+assert.equal(financingByType.size, 3,
+  'The Hamburg, Tejarat and working-capital facilities must remain separately traceable')
+assert.deepEqual([...financingByType.keys()].map(name => source.financingSchedule.find(row => row.facilityName === name)?.annualRatePercent), [10, 8, 18],
+  'Facility interest rates must retain the Cash flow.xlsx assumptions of 10%, 8% and 18%')
+assert.equal(source.financingSchedule.filter(item => item.loanType === 'long-term').reduce((sum, item) => sum + item.loanDisbursement, 0), 431000000,
+  'Long-term facility drawdowns must reconcile to COMFAR total of EUR 431m')
+assert.equal(source.financingSchedule.filter(item => item.loanType === 'short-term').reduce((sum, item) => sum + item.loanDisbursement, 0), 49523442.75,
+  'Working-capital facility must reconcile to COMFAR short-term financing')
 assert.deepEqual(equity.slice(0, 4), [
   13094839.16, 22531066.5, 34173260.44, 70183158.9,
 ], 'COMFAR shareholder contributions 1401–1404 must be read from the imported project')
@@ -433,6 +478,7 @@ console.log(JSON.stringify({
   constructionInterestExpense: constructionInterest,
   constructionLoanCapitalizedInterest: longTermSourceLoans.slice(0, 4).map(item => item.capitalizedInterest),
   operatingCostBasisStatus: 'production-cost schedule and cost-of-goods-sold schedule are reconciled through inventory build; no synthetic OPEX adjustment',
+  detailedInputAudit: { capexRows: source.capexDetailRows.length, materialRows: source.materialBalanceRows.length, utilityRows: source.utilityRows.length, productMixRows: source.productMixRows.length, loanFacilities: financingByType.size },
   annualCashFlowTrace: result.rows.map((row, index) => ({
     year: years[index],
     periodStart: row.startDate,
