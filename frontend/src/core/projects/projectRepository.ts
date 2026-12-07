@@ -140,9 +140,9 @@ const COMFAR_REFERENCE_PROJECTS: Omit<FeasibilityProject, 'createdAt' | 'updated
   {
     id: 'comfar-integrated-steel-dri', name: 'طرح توسعه احداث مجتمع فولادسازی ـ فولادسازی ۱٫۲ میلیون و احیای مستقیم هات‌لینک ۱٫۷۶ میلیون تن',
     industry: 'فولاد و صنایع معدنی', projectType: 'مجتمع فولادسازی و احیای مستقیم', steelStage: 'فولادسازی و ریخته‌گری',
-    templateId: 'comfar-import', capacity: '1200000', location: '',
+    templateId: 'comfar-import', capacity: '1200000', location: 'در اسناد مرجع مشخص نشده',
     sourceReport: {
-      reportFile: 'COMFAR III - 001 - Summary sheet1 (3).pdf',
+      reportFile: 'COMFAR III - 001 - Summary sheet1.pdf',
       reportTitle: 'طرح توسعه احداث مجتمع فولادسازی',
       description: 'کارخانه فولادسازی با ظرفیت ۱٬۲۰۰٬۰۰۰ تن در سال؛ کارخانه احیای مستقیم هات‌لینک با ظرفیت ۱٬۷۶۰٬۰۰۰ تن در سال؛ واحد انباشت و برداشت و پست برق',
       inputDate: '1402/02/01', constructionStart: '1401/01', constructionEnd: '1404/12', constructionYears: 4,
