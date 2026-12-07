@@ -618,3 +618,20 @@ close(reversedWasteStatements[1].balanceSheet.netWorkingCapital-multiPeriodState
 close(reversedWasteStatements[1].balanceSheet.retainedEarnings-multiPeriodStatements[1].balanceSheet.retainedEarnings,22)
 close(reversedWasteStatements[1].cashFlowStatement.closingCash-multiPeriodStatements[1].cashFlowStatement.closingCash,0)
 console.log('PASS: two-period raw materials, WIP, finished goods, single-post COGS, working capital and three statements reconcile.')
+{
+ // COMFAR variable-cost finished-goods valuation: fixed part of production cost is expensed, stock carried at variable cost
+ const full=structuredClone(daysCoverageDraft)
+ full.productionCosts[0].fixedPercent=40;full.productionCosts[0].variablePercent=60
+ const varDraft=structuredClone(full);varDraft.sales[0].finishedGoodsValuation='variable-cost'
+ const a=module.buildProductOperatingSchedule(full,coveragePeriods,1,'IRR'),b=module.buildProductOperatingSchedule(varDraft,coveragePeriods,1,'IRR')
+ assert.ok(a.valid&&b.valid,a.issues.concat(b.issues).join('; '))
+ const r0=b.rows.filter(r=>r.productId==='P1')[0],f0=a.rows.filter(r=>r.productId==='P1')[0]
+ const stock=100*30/90
+ close(f0.closingInventoryValue,stock*10)
+ close(r0.closingInventoryValue,stock*6)
+ close(r0.costOfSales,100*10+stock*4,'')
+ close(b.rows.filter(r=>r.productId==='P1').reduce((s,r)=>s+r.costOfSales,0),a.rows.filter(r=>r.productId==='P1').reduce((s,r)=>s+r.costOfSales,0))
+ const missing=structuredClone(varDraft);missing.productionCosts[0].fixedPercent=null;missing.productionCosts[0].variablePercent=null
+ assert.equal(module.buildProductOperatingSchedule(missing,coveragePeriods,1,'IRR').valid,false)
+ console.log('variable-cost finished-goods valuation passed')
+}

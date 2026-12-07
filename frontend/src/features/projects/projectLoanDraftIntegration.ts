@@ -1,6 +1,7 @@
 import type { ProjectCalendarPeriod, ProjectFoundation, ProjectPeriodFrequency } from './projectFoundation'
 import type { LoanFacilityFormDraft } from './projectModelFormDrafts'
 import { calculatePeriodicLoanSchedule, type PeriodicLoanInput, type PeriodicLoanRow, type PeriodicProjectLoan } from '../steel/periodicFinancialEngine'
+import { buildRelativeInflationExchangeRates } from './periodicAdjustmentsIntegration'
 import { resolveLoanFacilityCurrency, translatePeriodicForeignCurrencyLoan, type PeriodicForeignCurrencyDebtResult } from '../steel/foreignCurrencyTranslation'
 
 export type ProjectLoanDraftIntegration = {
@@ -38,9 +39,16 @@ export function buildProjectLoanDraftIntegration(
   periods:ProjectCalendarPeriod[],
   dayCountBasis:360|365,
   periodFrequency:ProjectPeriodFrequency,
-  foundation:ProjectFoundation,
+  foundationInput:ProjectFoundation,
 ):ProjectLoanDraftIntegration {
   const issues:string[]=[]
+  // Currencies whose devaluation follows relative inflation get an explicit per-period rate path (COMFAR XI.M).
+  const foundation:ProjectFoundation={...foundationInput,currencies:{...foundationInput.currencies,foreignCurrencies:foundationInput.currencies.foreignCurrencies.map(currency=>{
+    if(!currency.devaluation?.enabled)return currency
+    const path=buildRelativeInflationExchangeRates(foundationInput,currency.id,periods,foundationInput.planning.fiscalYearStartMonth??Number.NaN)
+    if(!path.rates){issues.push(...path.issues);return currency}
+    return {...currency,exchangeRates:periods.map((period,index)=>({period:String(period.index),rateToLocal:(path.rates as number[])[index]}))}
+  })}}
   const loans:PeriodicProjectLoan[]=[]
   const loanScheduleOverrides:Record<string,PeriodicLoanRow[]>={}
   const foreignTranslations:Record<string,PeriodicForeignCurrencyDebtResult>={}
@@ -188,6 +196,7 @@ export function buildProjectLoanDraftIntegration(
       rateChanges:loan.interestRateChanges.map(item=>({effectiveDate:item.effectiveDate,annualRatePercent:item.annualRatePercent??Number.NaN})),
       interestConvention:loan.interestConvention??undefined,
       customPrincipalRepayments:loan.loanType==='profile'?repayments:undefined,
+      principalAtPeriodStart:loan.loanType==='profile'&&loan.principalAtPeriodStart===true?true:undefined,
     }
     const schedule=calculatePeriodicLoanSchedule(input,periods,dayCountBasis)
     if(!schedule.valid){issues.push(...schedule.issues.map(item=>prefix+item));continue}

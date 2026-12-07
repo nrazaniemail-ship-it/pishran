@@ -61,6 +61,16 @@ export function calculatePeriodTax(
  * The first period begins at t=0; mid-period timing discounts at the period midpoint.
  */
 
+/** COMFAR XI.P2: each bracket's rate applies to profit between its lower limit and the next bracket's lower limit. */
+export function graduatedTax(income: number, brackets: { lowerLimit: number; ratePercent: number }[]): number {
+  const sorted = [...brackets].sort((a, b) => a.lowerLimit - b.lowerLimit)
+  let tax = 0
+  sorted.forEach((bracket, index) => {
+    const upper = sorted[index + 1]?.lowerLimit ?? Infinity
+    tax += Math.max(0, Math.min(income, upper) - bracket.lowerLimit) * bracket.ratePercent / 100
+  })
+  return tax
+}
 export type TaxLossVintage = { amount: number; originFiscalYearIndex: number }
 export type PeriodTaxWithExpiryResult = PeriodTaxResult & { closingLossVintages: TaxLossVintage[] }
 
@@ -76,6 +86,8 @@ export function calculatePeriodTaxWithLossExpiry(
   fiscalYearIndex: number,
   carryForwardYears: number | null,
   enabled = true,
+  brackets: { lowerLimit: number; ratePercent: number }[] = [],
+  taxHoliday = false,
 ): PeriodTaxWithExpiryResult {
   if (![taxableProfitBeforeLoss,taxRatePercent,fiscalYearIndex].every(validFinite) ||
       !Number.isInteger(fiscalYearIndex) || fiscalYearIndex < 0 ||
@@ -104,7 +116,7 @@ export function calculatePeriodTaxWithLossExpiry(
   const closingLossCarryForward=vintages.reduce((sum,item)=>sum+item.amount,0)
   return {
     taxableProfitAfterLoss,
-    tax:Math.max(0,taxableProfitAfterLoss)*taxRatePercent/100,
+    tax:taxHoliday?0:brackets.length?graduatedTax(Math.max(0,taxableProfitAfterLoss),brackets):Math.max(0,taxableProfitAfterLoss)*taxRatePercent/100,
     closingLossCarryForward,
     closingLossVintages:vintages,
   }
@@ -306,6 +318,8 @@ export type PeriodicLoanInput = {
   /** Period numbers are 1-based; with balloonAtMaturity, remaining principal is due at final maturity. */
   customPrincipalRepayments?: { period: number; amount: number }[]
   balloonAtMaturity?: boolean
+  /** COMFAR convention: scheduled principal is repaid on the first day of the period, so interest accrues on the balance after repayment. */
+  principalAtPeriodStart?: boolean
   interestConvention?: 'comfar-months-plus-360' | 'actual-360' | 'actual-365'
 }
 
@@ -528,6 +542,8 @@ export function calculatePeriodicLoanSchedule(
     const openingBalance = balance
     if (input.facilityLimit != null && openingBalance + drawdown > input.facilityLimit + 0.01)
       issues.push('Period ' + (index + 1) + ' drawdown exceeds the committed facility limit.')
+    const startRepayment = input.principalAtPeriodStart && input.repaymentMethod === 'custom'
+      ? Math.min(openingBalance, customRepayments.find(item => item.period === index + 1)?.amount ?? 0) : 0
     let interestAccrued: number
     let financingFeeExpense = 0
     let commitmentFeeExpense = 0
@@ -544,7 +560,7 @@ export function calculatePeriodicLoanSchedule(
       }
       events.sort((a,b)=>a.date.localeCompare(b.date)||({rate:0,drawdown:1,fee:2}[a.kind]-{rate:0,drawdown:1,fee:2}[b.kind]))
       let cursor=period.startDate
-      let interestBalance=openingBalance
+      let interestBalance=openingBalance-startRepayment
       let committedAmount=openingBalance
       let activeRate=effectiveRateForDate(period.startDate)
       interestAccrued=0
@@ -582,7 +598,7 @@ export function calculatePeriodicLoanSchedule(
       }
       accrueUntil(endExclusive)
     } else {
-      const interestBase = openingBalance + drawdown * 0.5
+      const interestBase = openingBalance - startRepayment + drawdown * 0.5
       interestAccrued = interestBase * periodRates[index]
       if ((input.commitmentFeeAnnualRatePercent ?? 0) > 0 && input.facilityLimit != null) {
         const averageUndrawn = Math.max(0, input.facilityLimit - (openingBalance + drawdown / 2))
@@ -696,6 +712,16 @@ export type PeriodicProjectFinanceInput = {
   annualPreOperatingCost: number[]
   /** True when COMFAR pre-operating cost already includes capitalized interest as a non-cash asset cost. */
   preOperatingCostIncludesCapitalizedInterest?: boolean
+  /** Part of preOperatingCost that is interest/fees during construction paid in cash. COMFAR treats it as financing, so it is excluded from the before-financing project cash flow (but stays in cash, assets and equity flows). */
+  preOperatingFinancingCostByPeriod?: number[]
+  /** COMFAR convention: loan interest during construction periods is paid in cash and added to deferred pre-production assets (not expensed, loan balance unchanged). */
+  capitalizeConstructionInterestToAsset?: boolean
+  /** Length in years of the COMFAR 'short NPV' horizon (whole periods that end within it). */
+  shortNpvYears?: number
+  /** Progressive tax brackets (COMFAR XI.P2); when present they replace the flat period tax rate. */
+  taxBrackets?: { lowerLimit: number; ratePercent: number }[]
+  /** Years from production start in which no income tax is payable (COMFAR XI.P3). */
+  taxHolidayYears?: number
   annualMaintenanceCapex: number[]
   annualTaxRates: number[]
   taxRatesByPeriod?: number[]
@@ -739,12 +765,16 @@ export type PeriodicProjectFinanceInput = {
   mirrReinvestmentRatePercent?: number | null
   salvageValue?: number
   salvageBookValue?: number
+  /** COMFAR convention: residual value is received in the year after the last production period. */
+  salvageInRecoveryPeriod?: boolean
   annualAssetSaleSchedule?: {
     saleProceeds: number
     returnOfCapital: number
     otherIncomeLoss: number
     bookValueDisposed: number
   }[]
+  /** COMFAR price escalation / inflation, fixed-asset revaluation and automatic working capital (applied before the calculation). */
+  adjustments?: PeriodicAdjustments
   periodDepreciationSchedule?: number[]
   periodAssetSaleSchedule?: {
     saleProceeds: number
@@ -752,6 +782,18 @@ export type PeriodicProjectFinanceInput = {
     otherIncomeLoss: number
     bookValueDisposed: number
   }[]
+}
+export type PeriodicAdjustments = {
+  /** Cumulative factor by fiscal-year index (0 = reference year = 1). */
+  yearRevenueFactor?: number[]
+  yearCostFactor?: number[]
+  yearCapexFactor?: number[]
+  /** Fixed-asset revaluation index: depreciation is scaled by this factor (COMFAR revaluation of fixed assets). */
+  yearAssetRevaluationFactor?: number[]
+  /** Per-period weighted depreciation multiplier from per-asset revaluation; takes precedence over the yearly factor. */
+  periodAssetRevaluationFactor?: number[]
+  /** COMFAR automatic working capital from days of coverage (MDC/COTO style), replaces supplied working capital. */
+  automaticWorkingCapital?: { receivableDays: number; inventoryDays: number; cashDays: number; payableDays: number }
 }
 export type PeriodicProjectFinanceRow = {
   period: number
@@ -830,6 +872,13 @@ export type PeriodicProjectFinanceResult = {
   npvProject: number | null
   presentValueInvestment: number | null
   npvrProject: number | null
+  /** Undiscounted payback of the project cash flow in years from project start (COMFAR payback), null if never recovered. */
+  simplePaybackYears: number | null
+  /** Payback of the discounted project cash flow in years (dynamic payback). */
+  dynamicPaybackYears: number | null
+  shortNpvYears: number | null
+  shortNpvProject: number | null
+  shortNpvEquity: number | null
   irrProject: number | null
   mirrProject: number | null
   npvEquity: number | null
@@ -1052,11 +1101,11 @@ export function calculatePeriodicMirr(
  * Annual operating assumptions are allocated to actual project periods by fiscal-year
  * overlap days; working-capital inputs are closing balance targets for each period.
  */
-export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinanceInput): PeriodicProjectFinanceResult {
+function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInput): PeriodicProjectFinanceResult {
   const warnings: string[] = []
   const { periods, fiscalYearStartMonth, dayCountBasis, cashFlowTiming } = input
   const empty = (): PeriodicProjectFinanceResult => ({
-    valid: false, rows: [], loanSchedules: {}, npvProject: null, presentValueInvestment: null, npvrProject: null, irrProject: null, mirrProject: null,
+    valid: false, rows: [], loanSchedules: {}, npvProject: null, presentValueInvestment: null, npvrProject: null, simplePaybackYears: null, dynamicPaybackYears: null, shortNpvYears: null, shortNpvProject: null, shortNpvEquity: null, irrProject: null, mirrProject: null,
     npvEquity: null, irrEquity: null, mirrEquity: null, totalDebtDrawdown: 0,
     totalEquityContribution: 0, totalCapitalizedInterest: 0, peakWorkingCapital: 0, peakFundingGap: 0, openingCash: input.openingCash ?? 0,
     automaticFundingSchedule:[],totalAutomaticEquity:0,peakAutomaticOverdraft:0,closingAutomaticOverdraft:0,warnings
@@ -1295,6 +1344,7 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const rows: PeriodicProjectFinanceRow[] = []
   let cashBalance = input.openingCash ?? 0
   let peakFundingGap = 0
+  const assetInterestByPeriod: number[] = []
   let taxLoss = openingLoss
   let unleveredTaxLoss = openingUnleveredLoss
   let taxLossVintages=[...openingTaxLossVintages]
@@ -1310,21 +1360,23 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     const commitmentFeeExpense = loanRows.reduce((sum,row)=>sum+row.commitmentFeeExpense,0)
     // Preserve the existing total-financing-cost field for downstream consumers,
     // while exposing its components for audit trails and lender reporting.
-    const interestExpense = cashInterestExpense + financingFeeExpense
+    const assetInterest = input.capitalizeConstructionInterestToAsset && index < Math.max(0, Math.floor(input.constructionPeriodCount ?? 0)) ? cashInterestExpense : 0
+    assetInterestByPeriod[index] = assetInterest
+    const interestExpense = cashInterestExpense + financingFeeExpense - assetInterest
     const foreignExchangeLoss=input.foreignExchangeLossByPeriod?.[index]??0
     const capitalizedInterest = loanRows.reduce((sum,row)=>sum+row.capitalizedInterest,0)
-    const cashPreOperatingCostRaw = preOperatingCost[index] - (input.preOperatingCostIncludesCapitalizedInterest ? capitalizedInterest : 0)
+    const cashPreOperatingCostRaw = preOperatingCost[index] - (input.preOperatingCostIncludesCapitalizedInterest ? capitalizedInterest + assetInterest : 0)
     if (!validFinite(cashPreOperatingCostRaw) || cashPreOperatingCostRaw < -0.01) {
       warnings.push('Capitalized interest included in pre-operating cost exceeds the documented pre-operating amount in project period ' + (index + 1) + '.')
       return empty()
     }
-    const cashPreOperatingCost = Math.max(0, cashPreOperatingCostRaw)
+    const cashPreOperatingCost = Math.max(0, cashPreOperatingCostRaw) + assetInterest
     const capitalizedFinancingFees = loanRows.reduce((sum,row)=>sum+row.capitalizedFinancingFees,0)
     const principal = loanRows.reduce((sum,row)=>sum+row.principal,0)
     const debtDrawdown = loanRows.reduce((sum,row)=>sum+row.drawdown,0)
     const assetSale = assetSalesByPeriod[index]
-    const terminalSalvage = index === periods.length - 1 ? Math.max(0,input.salvageValue ?? 0) : 0
-    const salvageBookValueDisposed = index === periods.length - 1 ? Math.max(0,input.salvageBookValue ?? 0) : 0
+    const terminalSalvage = index === periods.length - 1 && !input.salvageInRecoveryPeriod ? Math.max(0,input.salvageValue ?? 0) : 0
+    const salvageBookValueDisposed = index === periods.length - 1 && !input.salvageInRecoveryPeriod ? Math.max(0,input.salvageBookValue ?? 0) : 0
     const salvageGainLoss = terminalSalvage - salvageBookValueDisposed
     const abnormalWasteExpense=input.periodAbnormalWasteExpense?.[index]??0
     const otherIncome=input.periodOtherIncomeByPeriod?.[index]??0
@@ -1339,12 +1391,16 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
       assetSale.otherIncomeLoss + salvageGainLoss
     const currentFiscalYearIndex=fiscalYearIndexForPeriod(periods[index],periods,fiscalYearStartMonth)
     const taxableDeduction=input.taxableDeductionsByPeriod?.[index]??0
+    // Holiday: no tax is payable for the first N years of production (days counted from the first production period).
+    const productionStartIndex = Math.max(0, Math.floor(input.constructionPeriodCount ?? 0))
+    const daysSinceProductionStart = index < productionStartIndex ? -1 : periods.slice(productionStartIndex, index).reduce((sum,period)=>sum+period.days,0)
+    const taxHolidayActive = (input.taxHolidayYears ?? 0) > 0 && daysSinceProductionStart >= 0 && daysSinceProductionStart < (input.taxHolidayYears as number) * dayCountBasis
     const periodTaxWithExpiry=calculatePeriodTaxWithLossExpiry(
       ebit+shortTermDepositInterest[index]-interestExpense-foreignExchangeLoss-taxableDeduction,taxRates[index],taxLossVintages,currentFiscalYearIndex,
-      lossCarryForwardEnabled?lossCarryForwardYears:null,lossCarryForwardEnabled)
+      lossCarryForwardEnabled?lossCarryForwardYears:null,lossCarryForwardEnabled,input.taxBrackets??[],taxHolidayActive)
     const unleveredTaxWithExpiry=calculatePeriodTaxWithLossExpiry(
       ebit+shortTermDepositInterest[index]-taxableDeduction,taxRates[index],unleveredTaxLossVintages,currentFiscalYearIndex,
-      lossCarryForwardEnabled?lossCarryForwardYears:null,lossCarryForwardEnabled)
+      lossCarryForwardEnabled?lossCarryForwardYears:null,lossCarryForwardEnabled,input.taxBrackets??[],taxHolidayActive)
     const documentedTaxAmount=input.taxAmountOverridesByPeriod?.[index]
     const hasDocumentedTaxAmount=documentedTaxAmount!==undefined
     const taxCredit=hasDocumentedTaxAmount?0:Math.min(input.taxCreditsByPeriod?.[index]??0,periodTaxWithExpiry.tax)
@@ -1364,11 +1420,6 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     const equityWorkingCapitalContributionAmount = input.annualEquityWorkingCapitalContributions
       ? equityWorkingCapitalContribution[index]
       : 0
-    const equityWorkingCapitalCashFlow = input.annualEquityWorkingCapitalContributions
-      ? (changeInWorkingCapital < 0
-        ? changeInWorkingCapital + equityWorkingCapitalContributionAmount
-        : equityWorkingCapitalContributionAmount)
-      : changeInWorkingCapital
     if (input.annualEquityWorkingCapitalContributions &&
         (!validFinite(equityWorkingCapitalContributionAmount) || equityWorkingCapitalContributionAmount < 0)) {
       warnings.push('Shareholder working-capital funding must be finite and non-negative (period ' + (index + 1) + ').')
@@ -1384,11 +1435,16 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
     if (dscrCovenantStatus === 'breach') warnings.push('Minimum DSCR covenant breached in period ' + (index + 1) + ': actual ' + dscr!.toFixed(4) + ', minimum ' + input.minimumDscr!.toFixed(4) + '.')
     const projectCashFlowTax = input.taxAmountOverridesByPeriod ? periodTax.tax : unleveredPeriodTax.tax
     const projectFreeCashFlow = ebit + shortTermDepositInterest[index] - assetSale.otherIncomeLoss - salvageGainLoss - projectCashFlowTax + depreciation[index]
-      - fixedInvestment[index] - preOperatingCost[index] - maintenanceCapex[index]
+      - fixedInvestment[index] - Math.max(0,cashPreOperatingCost - Math.max(assetInterest,Math.max(0,input.preOperatingFinancingCostByPeriod?.[index] ?? 0))) - maintenanceCapex[index]
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage
-    const equityFreeCashFlow = -equityContribution[index] + revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense
-      - periodTax.tax - interestExpense - principal - maintenanceCapex[index]
-      - equityWorkingCapitalCashFlow + assetSale.saleProceeds + terminalSalvage
+    // COMFAR equity cash flow (manual XI.F/Q): construction = equity paid in (loans fund capex and construction interest);
+    // production = cash after all uses (tax, debt service, working capital, sustaining capex) with debt drawdowns netted in.
+    const constructionPeriods = Math.max(0, Math.floor(input.constructionPeriodCount ?? 0))
+    const equityFreeCashFlow = index < constructionPeriods
+      ? -equityContribution[index]
+      : revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense
+        - periodTax.tax - interestExpense - principal - maintenanceCapex[index]
+        - changeInWorkingCapital + debtDrawdown + assetSale.saleProceeds + terminalSalvage
     const periodCashChange = revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense - periodTax.tax
       - interestExpense - principal - fixedInvestment[index] - cashPreOperatingCost - maintenanceCapex[index]
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage + debtDrawdown
@@ -1446,19 +1502,53 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const totalAutomaticEquity = automaticFundingSchedule.reduce((sum,row)=>sum+row.automaticEquity,0)
   const peakAutomaticOverdraft = Math.max(0,...automaticFundingSchedule.map(row=>row.automaticOverdraftBalance))
   const closingAutomaticOverdraft = automaticFundingSchedule.length ? automaticFundingSchedule[automaticFundingSchedule.length-1].automaticOverdraftBalance : 0
-  const projectFlows = rows.map(row=>row.projectFreeCashFlow)
-  const equityFlows = rows.map(row=>row.equityFreeCashFlow)
-  const investmentFlows = rows.map(row=>row.fixedInvestment + row.preOperatingCost + Math.max(0,row.changeInWorkingCapital))
+  // COMFAR (XII.D) books the residual value of assets in the year after the end of production
+  // (period n+1) as untaxed other income; it is outside the P&L and balance sheet of period n.
+  const recoveryAmount = input.salvageInRecoveryPeriod ? Math.max(0,input.salvageValue ?? 0) : 0
+  const lastPeriod = periods[periods.length-1]
+  // The recovery column is reported as period n+1 in COMFAR, but it is discounted with the SAME factor as the last
+  // production period (verified against the reference report: NPV 19,964,251, equity NPV 60,342,721 and IRR 26.08% /
+  // 40.51% are only reproduced that way), so for every NPV / IRR / MIRR / payback calculation it is added to the last period.
+  const recoveryPeriod: ProjectCalendarPeriod|null = null
+  const calcPeriods: ProjectCalendarPeriod[] = periods
+  const withRecovery=(flows:number[])=>recoveryAmount>0?flows.map((v,i)=>i===flows.length-1?v+recoveryAmount:v):flows
+  const projectFlows = withRecovery(rows.map(row=>row.projectFreeCashFlow))
+  const equityFlows = withRecovery(rows.map(row=>row.equityFreeCashFlow))
+  const investmentFlows = [...rows.map(row=>row.fixedInvestment + Math.max(0,row.cashPreOperatingCost - Math.max(assetInterestByPeriod[row.period - 1] ?? 0,Math.max(0,input.preOperatingFinancingCostByPeriod?.[row.period - 1] ?? 0))) + Math.max(0,row.changeInWorkingCapital)),...(recoveryPeriod?[0]:[])]
   const discountRate = input.discountRatePercent
-  const npvProject = discountRate == null ? null : calculatePeriodicNpv(projectFlows,periods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
-  const presentValueInvestment = discountRate == null ? null : calculatePeriodicNpv(investmentFlows,periods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
+  const npvProject = discountRate == null ? null : calculatePeriodicNpv(projectFlows,calcPeriods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
+  const presentValueInvestment = discountRate == null ? null : calculatePeriodicNpv(investmentFlows,calcPeriods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
   const npvrProject = npvProject !== null && presentValueInvestment !== null && presentValueInvestment > 0 ? npvProject / presentValueInvestment : null
+  const periodYears = calcPeriods.map(period => period.days / dayCountBasis)
+  const paybackYears = (flows: number[]) => {
+    let cumulative = 0, elapsed = 0
+    for (let index = 0; index < flows.length; index++) {
+      const previous = cumulative
+      cumulative += flows[index]
+      if (previous < 0 && cumulative >= 0 && flows[index] > 0) return elapsed + periodYears[index] * (-previous / flows[index])
+      elapsed += periodYears[index]
+    }
+    return null
+  }
+  const discountFactors = discountRate == null ? null : projectFlows.map((_, index) =>
+    calculatePeriodicNpv(projectFlows.map((__, other) => other === index ? 1 : 0),calcPeriods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1))
+  const simplePaybackYears = paybackYears(projectFlows)
+  const dynamicPaybackYears = discountFactors ? paybackYears(projectFlows.map((flow, index) => flow * discountFactors[index])) : null
+  const shortNpvYears = input.shortNpvYears != null && Number.isFinite(input.shortNpvYears) && input.shortNpvYears >= 1 ? Math.floor(input.shortNpvYears) : null
+  const shortNpv = (flows: number[], rate: number | null | undefined) => {
+    if (shortNpvYears == null || rate == null) return null
+    let elapsed = 0
+    const kept = flows.map((flow, index) => { elapsed += periodYears[index]; return elapsed <= shortNpvYears + 0.01 ? flow : 0 })
+    return calculatePeriodicNpv(kept,calcPeriods,rate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
+  }
   const equityDiscountRate = input.equityDiscountRatePercent ?? discountRate
-  const npvEquity = equityDiscountRate == null ? null : calculatePeriodicNpv(equityFlows,periods,equityDiscountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
+  const shortNpvProject = shortNpv(projectFlows, discountRate)
+  const shortNpvEquity = shortNpv(equityFlows, equityDiscountRate)
+  const npvEquity = equityDiscountRate == null ? null : calculatePeriodicNpv(equityFlows,calcPeriods,equityDiscountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1)
   const mirrProject = input.mirrFinanceRatePercent == null || input.mirrReinvestmentRatePercent == null ? null
-    : calculatePeriodicMirr(projectFlows,periods,input.mirrFinanceRatePercent,input.mirrReinvestmentRatePercent,dayCountBasis,cashFlowTiming)
+    : calculatePeriodicMirr(projectFlows,calcPeriods,input.mirrFinanceRatePercent,input.mirrReinvestmentRatePercent,dayCountBasis,cashFlowTiming)
   const mirrEquity = input.mirrFinanceRatePercent == null || input.mirrReinvestmentRatePercent == null ? null
-    : calculatePeriodicMirr(equityFlows,periods,input.mirrFinanceRatePercent,input.mirrReinvestmentRatePercent,dayCountBasis,cashFlowTiming)
+    : calculatePeriodicMirr(equityFlows,calcPeriods,input.mirrFinanceRatePercent,input.mirrReinvestmentRatePercent,dayCountBasis,cashFlowTiming)
   const signChanges = (flows: number[]) => { const nonZero=flows.filter(value=>value!==0); let changes=0; for(let index=1;index<nonZero.length;index++) if(Math.sign(nonZero[index])!==Math.sign(nonZero[index-1])) changes++; return changes }
   if (signChanges(projectFlows) > 1 || signChanges(equityFlows) > 1)
     warnings.push('Non-conventional cash-flow signs may produce multiple IRR roots; the reported IRR is one numerical root only.')
@@ -1466,8 +1556,8 @@ export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinance
   const totalEquityContribution = rows.reduce((sum,row)=>sum+row.equityContribution+row.equityWorkingCapitalContribution,0)
   const totalCapitalizedInterest = rows.reduce((sum,row)=>sum+row.capitalizedInterest,0)
   return {
-    valid:true,rows,loanSchedules,npvProject,presentValueInvestment,npvrProject,irrProject:calculatePeriodicIrr(projectFlows,periods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),
-    mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,periods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),mirrEquity,
+    valid:true,rows,loanSchedules,npvProject,presentValueInvestment,npvrProject,simplePaybackYears,dynamicPaybackYears,shortNpvYears,shortNpvProject,shortNpvEquity,irrProject:calculatePeriodicIrr(projectFlows,calcPeriods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),
+    mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,calcPeriods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),mirrEquity,
     totalDebtDrawdown,totalEquityContribution,totalCapitalizedInterest,
     peakWorkingCapital:Math.max(0,...input.workingCapitalByPeriod),peakFundingGap,openingCash:input.openingCash??0,
     automaticFundingSchedule,totalAutomaticEquity,peakAutomaticOverdraft,closingAutomaticOverdraft,warnings
@@ -1815,7 +1905,7 @@ export type PeriodicFinancialScenarioSet = {
   base:PeriodicProjectFinanceResult
   optimistic:PeriodicProjectFinanceResult
 }
-function scalePeriodicOperatingInput(
+export function scalePeriodicOperatingInput(
   input:PeriodicProjectFinanceInput,
   priceFactor:number,
   volumeFactor:number,
@@ -2038,4 +2128,115 @@ export function buildPeriodicThreeFinancialStatements(
     paidInCapital = closingPaidInCapital; retainedEarnings = closingRetainedEarnings
   }
   return statements
+}
+
+/** COMFAR profit-distribution policy (manual XI.O): retained share, preferred dividend on paid-in equity, ordinary pool, repatriation. */
+export type PeriodicDividendPolicy = {
+  retainedPercent: number
+  preferredRatePercent?: number
+  preferredAbsoluteByPeriod?: number[]
+  repatriationPercent?: number
+}
+export type PeriodicDividendRow = {
+  period: number
+  netIncome: number
+  retained: number
+  distributable: number
+  preferredRequested: number
+  preferredPaid: number
+  ordinaryDividend: number
+  totalDividend: number
+  exportedDividend: number
+  localDividend: number
+  /** Dividend limited by closing cash so the schedule never creates a negative balance. */
+  cashConstrainedShortfall: number
+}
+export function buildPeriodicDividendSchedule(
+  statements: PeriodicFinancialStatement[],
+  policy: PeriodicDividendPolicy,
+): PeriodicDividendRow[] | null {
+  const { retainedPercent, preferredRatePercent = 0, repatriationPercent = 0 } = policy
+  if (![retainedPercent, preferredRatePercent, repatriationPercent].every(Number.isFinite) ||
+      retainedPercent < 0 || retainedPercent > 100 || preferredRatePercent < 0 || preferredRatePercent > 100 ||
+      repatriationPercent < 0 || repatriationPercent > 100) return null
+  return statements.map((statement, index) => {
+    const netIncome = statement.incomeStatement.netIncome
+    const retained = netIncome > 0 ? netIncome * retainedPercent / 100 : netIncome
+    const distributable = netIncome > 0 ? netIncome - retained : 0
+    const preferredRequested = Math.max(0, statement.balanceSheet.paidInCapital) * preferredRatePercent / 100 + Math.max(0, policy.preferredAbsoluteByPeriod?.[index] ?? 0)
+    const preferredPaid = Math.min(distributable, preferredRequested)
+    const available = Math.max(0, statement.cashFlowStatement.closingCash)
+    const wanted = distributable
+    const totalDividend = Math.min(wanted, available)
+    const preferredFinal = Math.min(preferredPaid, totalDividend)
+    const exportedDividend = totalDividend * repatriationPercent / 100
+    return {
+      period: index + 1, netIncome, retained, distributable, preferredRequested, preferredPaid: preferredFinal,
+      ordinaryDividend: totalDividend - preferredFinal, totalDividend, exportedDividend,
+      localDividend: totalDividend - exportedDividend, cashConstrainedShortfall: wanted - totalDividend,
+    }
+  })
+}
+
+
+function scaleByFactor(values: number[] | undefined, periodFactors: number[], yearFactors: number[] | undefined, yearIndexByPeriod: number[], periodCount: number): number[] | undefined {
+  if (!values) return values
+  if (values.length === periodCount) return values.map((value, index) => value * periodFactors[index])
+  if (yearFactors && values.length <= yearFactors.length) return values.map((value, year) => value * (yearFactors[year] ?? 1))
+  return values
+}
+
+/** Pure pre-processing: escalates revenue/cost/capex series, revalues depreciation and derives automatic working capital. */
+export function applyPeriodicAdjustments(input: PeriodicProjectFinanceInput): PeriodicProjectFinanceInput {
+  const adj = input.adjustments
+  if (!adj) return input
+  const periods = input.periods
+  const yearIndex = periods.map(period => fiscalYearIndexForPeriod(period, periods, input.fiscalYearStartMonth))
+  const factorFor = (factors: number[] | undefined) => yearIndex.map(year => {
+    if (!factors) return 1
+    const value = factors[year]
+    return year >= 0 && value !== undefined ? value : (year >= factors.length && factors.length ? factors[factors.length - 1] : Number.NaN)
+  })
+  const rev = factorFor(adj.yearRevenueFactor), cost = factorFor(adj.yearCostFactor), capex = factorFor(adj.yearCapexFactor), reval = adj.periodAssetRevaluationFactor && adj.periodAssetRevaluationFactor.length === periods.length ? adj.periodAssetRevaluationFactor : factorFor(adj.yearAssetRevaluationFactor)
+  const n = periods.length
+  const next: PeriodicProjectFinanceInput = { ...input }
+  next.annualRevenue = scaleByFactor(input.annualRevenue, rev, adj.yearRevenueFactor, yearIndex, n) as number[]
+  next.periodRevenue = scaleByFactor(input.periodRevenue, rev, adj.yearRevenueFactor, yearIndex, n)
+  next.periodSubsidyIncome = scaleByFactor(input.periodSubsidyIncome, rev, adj.yearRevenueFactor, yearIndex, n)
+  next.annualVariableCost = scaleByFactor(input.annualVariableCost, cost, adj.yearCostFactor, yearIndex, n) as number[]
+  next.annualFixedCost = scaleByFactor(input.annualFixedCost, cost, adj.yearCostFactor, yearIndex, n) as number[]
+  next.periodVariableCost = scaleByFactor(input.periodVariableCost, cost, adj.yearCostFactor, yearIndex, n)
+  next.periodCostOfGoodsSold = scaleByFactor(input.periodCostOfGoodsSold, cost, adj.yearCostFactor, yearIndex, n)
+  next.periodInventoryChange = scaleByFactor(input.periodInventoryChange, cost, adj.yearCostFactor, yearIndex, n)
+  next.rawMaterialsInventoryByPeriod = scaleByFactor(input.rawMaterialsInventoryByPeriod, cost, adj.yearCostFactor, yearIndex, n)
+  next.workInProgressInventoryByPeriod = scaleByFactor(input.workInProgressInventoryByPeriod, cost, adj.yearCostFactor, yearIndex, n)
+  next.finishedGoodsInventoryByPeriod = scaleByFactor(input.finishedGoodsInventoryByPeriod, cost, adj.yearCostFactor, yearIndex, n)
+  next.workingCapitalByPeriod = scaleByFactor(input.workingCapitalByPeriod, cost, adj.yearCostFactor, yearIndex, n) as number[]
+  next.periodAbnormalWasteExpense = scaleByFactor(input.periodAbnormalWasteExpense, cost, adj.yearCostFactor, yearIndex, n)
+  next.annualMaintenanceCapex = scaleByFactor(input.annualMaintenanceCapex, cost, adj.yearCostFactor, yearIndex, n) as number[]
+  next.annualFixedInvestment = scaleByFactor(input.annualFixedInvestment, capex, adj.yearCapexFactor, yearIndex, n) as number[]
+  next.annualPreOperatingCost = scaleByFactor(input.annualPreOperatingCost, capex, adj.yearCapexFactor, yearIndex, n) as number[]
+  next.annualDepreciation = scaleByFactor(input.annualDepreciation, reval, adj.periodAssetRevaluationFactor ? undefined : adj.yearAssetRevaluationFactor, yearIndex, n) as number[]
+  next.periodDepreciationSchedule = scaleByFactor(input.periodDepreciationSchedule, reval, adj.periodAssetRevaluationFactor ? undefined : adj.yearAssetRevaluationFactor, yearIndex, n)
+  if (adj.automaticWorkingCapital) {
+    const { receivableDays, inventoryDays, cashDays, payableDays } = adj.automaticWorkingCapital
+    const revenue = next.periodRevenue ?? (next.annualRevenue.length === n ? next.annualRevenue : undefined)
+    const cogs = next.periodCostOfGoodsSold ??
+      (next.annualVariableCost.length === n && next.annualFixedCost.length === n ? next.annualVariableCost.map((value, index) => value + next.annualFixedCost[index]) : undefined)
+    const valid = [receivableDays, inventoryDays, cashDays, payableDays].every(day => Number.isFinite(day) && day >= 0 && day <= 365)
+    next.workingCapitalByPeriod = valid && revenue && cogs
+      ? periods.map((period, index) => (revenue[index] * receivableDays + cogs[index] * (inventoryDays + cashDays - payableDays)) / period.days)
+      : Array(n).fill(Number.NaN)
+  }
+  return next
+}
+
+export function calculateIntegratedPeriodicFinance(input: PeriodicProjectFinanceInput): PeriodicProjectFinanceResult {
+  return calculateIntegratedPeriodicFinanceCore(applyPeriodicAdjustments(input))
+}
+
+/** Desired IRR / NPV on the full periodic model (project-level cash flows, COMFAR XIII.A.2). */
+export function evaluatePeriodicDriverChanges(input:PeriodicProjectFinanceInput,changes:{price:number;volume:number;variableCost:number;fixedCost:number;capex:number}):{npv:number|null;irr:number|null}{
+ const r=calculateIntegratedPeriodicFinance(scalePeriodicOperatingInput(input,1+changes.price/100,1+changes.volume/100,1+changes.variableCost/100,1+changes.fixedCost/100,1+changes.capex/100))
+ return {npv:r.valid?r.npvProject:null,irr:r.valid?r.irrProject:null}
 }

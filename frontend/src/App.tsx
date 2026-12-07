@@ -1,3 +1,5 @@
+import ModuleStudio from './features/modules/studio/ModuleStudio'
+import { costModule } from './features/modules/studio/defs/cost'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { Activity, Bot, Factory, FileChartColumn, Gauge, Globe2, Plus, ShieldCheck, TrendingUp, Settings, FolderKanban, LayoutDashboard, BookOpen, Zap, Wrench, Boxes, Target, BriefcaseBusiness, Pencil, Trash2, Check, X } from 'lucide-react'
@@ -10,7 +12,6 @@ import SteelGroupWorkspace from './features/steel/SteelGroupWorkspace'
 import FeasibilityWizard from './features/projects/FeasibilityWizard'
 import Guide from './features/guide/Guide'
 import BackupScheduler from './features/settings/BackupScheduler'
-import ModuleIntelligencePanel from './features/modules/ModuleIntelligencePanel'
 import OeeProductionPanel from './features/modules/OeeProductionPanel'
 import ModuleKpiPanel from './features/modules/ModuleKpiPanel'
 import ModuleEnergyPanel from './features/modules/ModuleEnergyPanel'
@@ -845,7 +846,7 @@ export default function App() {
     <BackupScheduler/>
     <header className="topbar">
       <button className="language-switch page-language-switch" type="button" onClick={toggleLanguage} aria-label={isEn ? "Switch to Persian" : "Switch to English"}>{isEn ? "FA" : "EN"}</button>
-      <div className="brand"><button className="brand-title" type="button" onClick={() => navigateTo('dashboard')}><span className="brandmark" aria-hidden="true"><Factory size={22} strokeWidth={2}/></span><span className="brand-name-wrap"><b>{isEn ? "Pishran" : "پیشران"}</b><sup className="brand-version" aria-label={isEn ? "Version 1.0.1" : "نسخه ۱.۰.۱"}>1.0.1</sup></span></button></div>
+      <div className="brand"><button className="brand-title" type="button" onClick={() => navigateTo('dashboard')}><img className="brand-logo" src={`${import.meta.env.BASE_URL}brand/logo-pishran-mark.png`} alt="" width={40} height={40}/><span className="brand-name-wrap"><b>{isEn ? "Pishran" : "پیشران"}</b><sup className="brand-version" aria-label={isEn ? "Version 1.0.1" : "نسخه ۱.۰.۱"}>1.0.1</sup></span></button></div>
       <nav className="main-nav" aria-label={isEn?"Primary navigation":"ناوبری اصلی"}>
         <button className={page === 'dashboard' ? 'nav-item active' : 'nav-item'} onClick={() => navigateTo('dashboard')}>{isEn ? "Home" : "پیشخوان"}</button>
         <button className={page === 'projects' ? 'nav-item active' : 'nav-item'} onClick={() => navigateTo('projects')}>{isEn ? "Projects" : "پروژه‌ها"}</button>
@@ -920,7 +921,7 @@ export default function App() {
       <div className="module-workspace-heading"><button type="button" className="secondary" onClick={() => navigateBack('projects')}>{isEn ? 'Back to previous layer' : 'بازگشت به لایه قبل'}</button><span className="module-id">{activeModule.id}</span></div>
       <ModuleExportActions moduleId={activeModule.id} moduleTitle={isEn ? activeModule.enTitle : activeModule.title} language={settings.language}/>
       {activeModule.id === 'MOD-01' && <ExecutiveDashboardPanel language={settings.language} onOpenModule={openModule}/>}
-      {activeModule.id === 'MOD-02' && <ModuleIntelligencePanel moduleId={activeModule.id} language={settings.language}/>}
+      {activeModule.id === 'MOD-02' && <ModuleStudio def={costModule} language={settings.language}/>}
       {activeModule.id === 'MOD-03' && <OeeProductionPanel language={settings.language}/>}
       {activeModule.id === 'MOD-04' && <ModuleKpiPanel language={settings.language}/>}
       {activeModule.id === 'MOD-05' && <ModuleEnergyPanel language={settings.language}/>}

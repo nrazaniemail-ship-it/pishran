@@ -16,6 +16,8 @@ export type ProjectTaxDraftSchedule = {
   taxCreditsByPeriod:number[]
   taxAmountOverridesByPeriod:number[]|null
   taxAmountSourceReference:string|null
+  taxHolidayYears:number|null
+  taxBrackets:{lowerLimit:number;ratePercent:number}[]
 }
 
 /** Resolve explicit tax-form rates and opening loss vintages onto the exact project calendar. */
@@ -25,14 +27,14 @@ export function buildProjectTaxDraftSchedule(
   fiscalYearStartMonth:number,
 ):ProjectTaxDraftSchedule {
   const documentedAmounts=draft.documentedAmounts??[]
-  const active=draft.system!==null||draft.rates.length>0||documentedAmounts.length>0||draft.allowances.length>0||
+  const active=draft.system!==null||(draft.holidayYears??null)!==null||(draft.brackets?.length??0)>0||draft.rates.length>0||documentedAmounts.length>0||draft.allowances.length>0||
     draft.lossCarryForward!==null||draft.lossCarryForwardYears!==null||draft.openingLossVintages.length>0
   const issues:string[]=[]
   const fiscalYearCount=periods.length
     ?Math.max(...periods.map(period=>fiscalYearIndexForPeriod(period,periods,fiscalYearStartMonth)))+1:0
   const empty=():ProjectTaxDraftSchedule=>({active,valid:false,issues,annualTaxRates:[],taxRatesByPeriod:[],
     taxLossCarryForwardEnabled:false,taxLossCarryForwardYears:null,openingTaxLoss:0,openingTaxLossVintages:[],taxableDeductionsByPeriod:[],taxCreditsByPeriod:[],
-    taxAmountOverridesByPeriod:null,taxAmountSourceReference:null})
+    taxAmountOverridesByPeriod:null,taxAmountSourceReference:null,taxHolidayYears:null,taxBrackets:[]})
   if(!active)return {...empty(),valid:true,annualTaxRates:[],taxRatesByPeriod:[]}
   if(!periods.length||!Number.isInteger(fiscalYearStartMonth)||fiscalYearStartMonth<1||fiscalYearStartMonth>12)
     issues.push('A valid project calendar and fiscal-year start month are required for detailed taxation.')
@@ -133,6 +135,21 @@ export function buildProjectTaxDraftSchedule(
       else taxCreditsByPeriod[index]+=amounts.get(index) as number
     }
   }
+  const holidayYears=draft.holidayYears??null
+  if(holidayYears!==null&&(!Number.isInteger(holidayYears)||holidayYears<0))issues.push('Tax holiday must be a whole number of years (0 or more).')
+  if(holidayYears!==null&&holidayYears>0&&draft.system==='none')issues.push('A tax-free project cannot also define a tax holiday.')
+  const taxBrackets:{lowerLimit:number;ratePercent:number}[]=[]
+  for(const [index,row] of (draft.brackets??[]).entries()){
+    if(row.lowerLimit===null||row.ratePercent===null||!Number.isFinite(row.lowerLimit)||!Number.isFinite(row.ratePercent)||row.lowerLimit<0||row.ratePercent<0||row.ratePercent>100){
+      issues.push('Tax bracket '+(index+1)+' requires a non-negative lower limit and a rate from 0% to 100%.');continue}
+    taxBrackets.push({lowerLimit:row.lowerLimit,ratePercent:row.ratePercent})
+  }
+  if(taxBrackets.length){
+    const limits=taxBrackets.map(row=>row.lowerLimit)
+    if(new Set(limits).size!==limits.length)issues.push('Tax bracket lower limits must be unique.')
+    if(!limits.includes(0))issues.push('The first tax bracket must start at a lower limit of 0.')
+    if(documentedAmounts.length)issues.push('Tax brackets cannot be combined with final documented tax amounts.')
+  }
   const openingTaxLossVintages:TaxLossVintage[]=[]
   for(const [index,item] of draft.openingLossVintages.entries()){
     if(item.amount===null||!Number.isFinite(item.amount)||item.amount<=0||
@@ -159,5 +176,5 @@ export function buildProjectTaxDraftSchedule(
     taxLossCarryForwardEnabled:documentedAmounts.length?false:draft.system==='none'?false:draft.lossCarryForward===true,
     taxLossCarryForwardYears:documentedAmounts.length?null:draft.lossCarryForward===true?draft.lossCarryForwardYears:null,
     openingTaxLoss:openingTaxLossVintages.reduce((sum,item)=>sum+item.amount,0),openingTaxLossVintages,taxableDeductionsByPeriod,taxCreditsByPeriod,
-    taxAmountOverridesByPeriod,taxAmountSourceReference}
+    taxAmountOverridesByPeriod,taxAmountSourceReference,taxHolidayYears:holidayYears,taxBrackets:taxBrackets.sort((a,b)=>a.lowerLimit-b.lowerLimit)}
 }

@@ -2760,3 +2760,5 @@ input,select,textarea{color:var(--text)}
 @media(max-width:420px){
   .comfar-reference-meta{grid-template-columns:1fr}
 }
+
+.brand-logo{width:40px;height:40px;display:block;flex:none}

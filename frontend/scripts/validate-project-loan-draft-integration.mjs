@@ -9,6 +9,8 @@ const fxUrl=asUrl(fxSource)
 let loanSource=transpile(await readFile(new URL('../src/features/projects/projectLoanDraftIntegration.ts',import.meta.url),'utf8'))
 loanSource=loanSource.replace("'../steel/periodicFinancialEngine'",JSON.stringify(engine))
 loanSource=loanSource.replace("'../steel/foreignCurrencyTranslation'",JSON.stringify(fxUrl))
+const adjUrl=asUrl(transpile(await readFile(new URL('../src/features/projects/periodicAdjustmentsIntegration.ts',import.meta.url),'utf8')).replace("'../steel/periodicFinancialEngine'",JSON.stringify(engine)))
+loanSource=loanSource.replace("'./periodicAdjustmentsIntegration'",JSON.stringify(adjUrl))
 const adapter=await import(asUrl(loanSource))
 const periods=[
  {index:1,startDate:'2025-01-01',endDate:'2025-12-31',days:365,partial:false},

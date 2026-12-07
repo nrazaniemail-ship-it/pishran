@@ -5,7 +5,8 @@ const transpile=source=>ts.transpileModule(source,{compilerOptions:{module:ts.Mo
 const engine=transpile(await readFile(new URL('../src/features/steel/periodicFinancialEngine.ts',import.meta.url),'utf8'))
 const engineUrl='data:text/javascript;base64,'+Buffer.from(engine).toString('base64')
 let economic=transpile(await readFile(new URL('../src/features/projects/projectEconomicAnalysis.ts',import.meta.url),'utf8'))
-economic=economic.replace("'../steel/periodicFinancialEngine'",JSON.stringify(engineUrl))
+const valUrl='data:text/javascript;base64,'+Buffer.from(transpile(await readFile(new URL('../src/features/projects/economicItemValuation.ts',import.meta.url),'utf8'))).toString('base64')
+economic=economic.replace("'../steel/periodicFinancialEngine'",JSON.stringify(engineUrl)).replace("'./economicItemValuation'",JSON.stringify(valUrl))
 const module=await import('data:text/javascript;base64,'+Buffer.from(economic).toString('base64'))
 const periods=[
  {index:1,startDate:'2025-01-01',endDate:'2025-12-31',days:365,partial:false},
@@ -81,3 +82,22 @@ const economicForms=await readFile(new URL('../src/features/projects/ProjectMode
 assert.ok(economicForms.includes('Economic discount-rate source reference'))
 assert.ok(economicForms.includes('Shadow-price / adjustment source reference'))
 console.log('Economic NPV/IRR, corporate and indirect-tax transfer removal, subsidy, shadow FX and employment adjustments passed.')
+
+// COMFAR valuation chain integrated into economic cash flow
+{
+ const valuation={category:'traded',tradeType:'exported',currencyCode:'USD',borderPrice:200,nonTradedPriceBasis:null,producerPrice:null,fcePercent:60,useCalculationSupport:false,transport:{financialValue:null,adjustmentFactor:null,fcePercent:null},other:{financialValue:null,adjustmentFactor:null,fcePercent:null},indirectEffectLocal:null,indirectEffectForeign:null,indirectEffectCurrencyCode:''}
+ const item={id:'v',name:'Export steel',period:'1',treatment:'benefit',effectType:'foreign-exchange',financialAmount:1000,economicAmount:0,sourceReference:'ref',sourceVerified:true,unitPrice:180,valuation}
+ const run=(globals,adj=[item])=>module.buildProjectEconomicAnalysis(result,periods,adj,10,365,'period-end',undefined,'actual-days',1,null,false,'src',true,globals)
+ const base=run({}, [])
+ const a=run({numeraire:'local-domestic',rates:[{currencyCode:'USD',oer:50000,ser:62500}]})
+ assert.equal(a.valid,true,a.issues.join())
+ assert.ok(Math.abs(a.totalForeignExchangeAdjustment-1000*(230/180-1))<1e-6)
+ assert.ok(Math.abs(a.rows[0].economicCashFlow-base.rows[0].economicCashFlow-a.totalForeignExchangeAdjustment)<1e-6)
+ assert.equal(a.totalNetForeignExchange,1000)
+ const imp=run({numeraire:'local-domestic',rates:[{currencyCode:'USD',oer:50000,ser:62500}]},[{...item,treatment:'cost',valuation:{...valuation,tradeType:'imported',tradablePercent:40}}])
+ assert.equal(imp.totalNetForeignExchange,-400)
+ const nr=run({numeraire:'local-domestic',rates:[]})
+ assert.equal(nr.valid,false)
+ assert.equal(run({numeraire:'foreign-border',rates:[{currencyCode:'USD',oer:50000,ser:62500}]}).valid,false)
+}
+console.log('economic valuation integration passed')

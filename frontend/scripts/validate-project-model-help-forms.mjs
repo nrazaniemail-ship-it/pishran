@@ -11,7 +11,8 @@ try {
  const formsSource=await readFile(new URL('../src/features/projects/projectModelHelpForms.ts',import.meta.url),'utf8')
  const draftsSource=await readFile(new URL('../src/features/projects/projectModelFormDrafts.ts',import.meta.url),'utf8')
  const formsOutput=ts.transpileModule(formsSource,{compilerOptions}).outputText
- const draftsOutput=ts.transpileModule(draftsSource,{compilerOptions}).outputText.replaceAll("'./projectModelHelpForms'","'./projectModelHelpForms.mjs'").replaceAll('"./projectModelHelpForms"','"./projectModelHelpForms.mjs"')
+ const draftsOutput=ts.transpileModule(draftsSource,{compilerOptions}).outputText.replaceAll("'./projectModelHelpForms'","'./projectModelHelpForms.mjs'").replaceAll('"./projectModelHelpForms"','"./projectModelHelpForms.mjs"').replaceAll("'./economicItemValuation'","'./economicItemValuation.mjs'")
+ await writeFile(join(temp,'economicItemValuation.mjs'),ts.transpileModule(await readFile(new URL('../src/features/projects/economicItemValuation.ts',import.meta.url),'utf8'),{compilerOptions}).outputText)
  await writeFile(join(temp,'projectModelHelpForms.mjs'),formsOutput)
  await writeFile(join(temp,'projectModelFormDrafts.mjs'),draftsOutput)
  const h=await import(pathToFileURL(join(temp,'projectModelHelpForms.mjs')).href)

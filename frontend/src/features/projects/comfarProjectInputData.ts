@@ -12,6 +12,8 @@ export type ComfarSourceWorkingCapitalPeriod = {
   payables?: number
 }
 export type ComfarSourceInputData = {
+  /** Residual (salvage) value realised in the final period, as stated in the COMFAR report. */
+  terminalSalvageValue?: number
   fixedInvestment: ComfarSourceCapexItem[]
   // Interest included in pre-production expenditure; this is not necessarily interest
   // capitalized into loan principal. The loan schedule has its own capitalizedInterest field.
@@ -329,6 +331,7 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     missingSourceDetails: ['مقادیر و مشخصات کلاف گرم ورودی و ضریب تبدیل به کلاف سرد', 'مصرف ویژه اسید، روغن نورد، آب و برق', 'عمر مفید و روش استهلاک تفکیکی دارایی‌ها', 'نرخ قراردادی و جزئیات وثایق و کارمزد تسهیلات'],
   },
   'comfar-integrated-steel-dri': {
+    terminalSalvageValue: 224704008.39,
     fixedInvestment: [
       { name: 'محوطه‌سازی و بهبود زمین', assetClass: 'site', periods: [{ period: '1401', amount: 368482.50 }, { period: '1402', amount: 466744.50 }, { period: '1403', amount: 1007185.50 }, { period: '1404', amount: 614137.50 }] },
       { name: 'کارهای عمرانی، بنا و ساختمان‌ها', assetClass: 'buildings', periods: [{ period: '1401', amount: 267692.10 }, { period: '1402', amount: 535384.20 }, { period: '1403', amount: 803076.30 }, { period: '1404', amount: 1070768.40 }] },

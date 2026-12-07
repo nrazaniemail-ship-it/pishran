@@ -1,3 +1,6 @@
+import type { IndirectEffectDraft } from './indirectEffects'
+import type { EmploymentEffectsDraft } from './employmentEffects'
+import type { EconomicItemValuationDraft, EconomicAncillaryCost, EconomicNumeraire, EconomicRateRow } from './economicItemValuation'
 /**
  * Item-level empty form drafts for COMFAR help-driven project modelling.
  * Every quantitative field is null until explicitly supplied by the analyst.
@@ -24,6 +27,10 @@ export type ProductionCostFormDraft={
  productId:string|null; basis:'nominal-capacity'|'per-unit-output'|'period-adjustments'|null
  standardQuantity:number|null; standardUnitPrice:number|null; standardTotal:number|null
  nominalCapacity:number|null; fixedPercent:number|null; variablePercent:number|null
+ /** COMFAR cost nature for the contribution schedule */
+ costNature?:'material'|'personnel'|'marketing'|'other'|null
+ /** cost centre (project foundation) the item is assigned to when cost-centre analysis is active */
+ costCentreId?:string|null
  adjustments:{period:string;quantity:number|null;unitPrice:number|null;total:number|null;fixedPercent:number|null;variablePercent:number|null}[]
 }
 export function createBlankProductionCostFormDraft(id=''):ProductionCostFormDraft{return{
@@ -43,6 +50,7 @@ export type SalesProductFormDraft={
  unitOfMeasure?:string
  inventoryPolicy:'manual'|'comfar-days-coverage'|null
  finishedGoodsDaysCoverage:number|null
+ finishedGoodsValuation?:'full-cost'|'variable-cost'
  productionStartPeriod:number|null
  productionEndPeriod:number|null
  periods:{period:string;salesQuantity:number|null;netUnitPrice:number|null;salesTaxPercent:number|null;salesTaxSourceReference?:string;salesTaxSourceVerified?:boolean;subsidyPercent:number|null;subsidyAmount:number|null;openingFinishedGoodsQuantity:number|null;openingFinishedGoodsValue:number|null;finishedGoodsClosingQuantity:number|null;rawMaterialPurchasesQuantity:number|null;rawMaterialPurchasesValue:number|null;rawMaterialConsumptionQuantity:number|null;normalRawMaterialWasteQuantity:number|null;abnormalRawMaterialWasteQuantity:number|null;abnormalWasteSourceReference?:string;abnormalWasteSourceVerified?:boolean;unitsStarted:number|null;unitsCompleted:number|null;closingWipQuantity:number|null;materialCompletionPercent:number|null;conversionCompletionPercent:number|null;conversionCost:number|null;openingRawMaterialQuantity:number|null;openingRawMaterialValue:number|null;openingWipQuantity:number|null;openingWipMaterialValue:number|null;openingWipConversionValue:number|null;inventoryLiquidationAtCost?:boolean;productionBridgeEvidence?:ProductionBridgeEvidenceFormDraft}[]
@@ -54,6 +62,8 @@ export type SalesTaxSettlementFormDraft={period:number|null;amount:number|null;s
 export type SalesTaxLedgerFormDraft={openingBalance:number|null;inputCredits:SalesTaxInputCreditFormDraft[];settlements:SalesTaxSettlementFormDraft[]}
 export function createBlankSalesTaxLedgerFormDraft():SalesTaxLedgerFormDraft{return{openingBalance:null,inputCredits:[],settlements:[]}}
 
+export type RemarkGroup='fixed-investment'|'production-costs'|'sales-programme'|'working-capital'|'sources-of-finance'|'taxes'|'economic-analysis'|'results'
+export const REMARK_GROUPS:RemarkGroup[]=['fixed-investment','production-costs','sales-programme','working-capital','sources-of-finance','taxes','economic-analysis','results']
 export type WorkingCapitalComponentFormDraft={
  id:string; name:string; category:'inventory'|'work-in-progress'|'finished-goods'|'receivables'|'cash'|'payables'|'other-current-asset'|'other-current-liability'|null
  minimumDaysCoverage:number|null; turnoverCoefficient:number|null; valuationBasis:'cost-of-production'|'cost-of-sales'|'sales-revenue'|'user-defined'|null
@@ -87,6 +97,9 @@ export type LoanFacilityFormDraft={
  interestRateChanges:{effectiveDate:string;annualRatePercent:number|null}[]
  interestPaymentMonth:number|null
  capitalizedInterestPercent:number|null; capitalizeUntilDate:string
+ /** COMFAR: scheduled principal is repaid at the start of the period (interest accrues on the post-repayment balance). */
+ principalAtPeriodStart?:boolean
+ constructionInterestToAsset?:boolean
  fees:{id:string;type:LoanFeeType|null;ratePercent:number|null;currencyCode:string|null}[]
  manualPeriodSchedule?:{period:string;drawdown:number;principal:number;interestExpense:number;capitalizedInterest:number;closingBalance:number}[]
 }
@@ -103,6 +116,10 @@ export type ProjectTaxFormDraft={
  documentedAmounts?:{period:string;amount:number|null;sourceReference:string;sourceVerified:boolean}[]
  allowances:{id:string;name:string;treatment:'deduction'|'credit'|null;periodAmounts:{period:string;amount:number|null}[]}[]
  lossCarryForward:boolean|null;lossCarryForwardYears:number|null;openingLossVintages:{amount:number|null;originFiscalYearIndex:number|null}[]
+ /** COMFAR tax holiday: whole years from production start without income tax (manual VII.S / XI.P3). */
+ holidayYears?:number|null
+ /** COMFAR progressive/regressive brackets (manual XI.P2): rate applies to profit from lowerLimit up to the next limit. */
+ brackets?:{lowerLimit:number|null;ratePercent:number|null}[]
 }
 export function createBlankProjectTaxFormDraft():ProjectTaxFormDraft{return{
  system:null,rates:[],documentedAmounts:[],allowances:[],lossCarryForward:null,lossCarryForwardYears:null,openingLossVintages:[]
@@ -158,7 +175,8 @@ export function validateLoanFacilityFormDraft(value:LoanFacilityFormDraft):strin
 }
 
 
-export type EconomicAdjustmentFormDraft = { id:string; name:string; period:string; treatment:'benefit'|'cost'|null; effectType:'general'|'foreign-exchange'|'employment'|null; financialAmount:number|null; economicAmount:number|null; sourceReference:string; sourceVerified:boolean }
+export type EconomicAdjustmentFormDraft = { id:string; name:string; period:string; treatment:'benefit'|'cost'|null; effectType:'general'|'foreign-exchange'|'employment'|null; financialAmount:number|null; economicAmount:number|null; sourceReference:string; sourceVerified:boolean; unitPrice?:number|null; valuation?:EconomicItemValuationDraft|null }
+export { createBlankEconomicItemValuation } from './economicItemValuation'
 export function createBlankCppCpsTraceItem(id:string,periodCount:number):CppCpsTraceItem {
  return {
   id,label:'',category:'materials',basis:null,behaviour:null,fixedPercent:null,variablePercent:null,
@@ -312,10 +330,12 @@ export type ProjectModelFinancialFormDrafts = {
  productionCosts: ProductionCostFormDraft[]
  sales: SalesProductFormDraft[]
  workingCapital: WorkingCapitalComponentFormDraft[]
+ /** COMFAR Remarks (V.C): descriptive text per group of items or results */
+ remarks?: Partial<Record<RemarkGroup,string>>
  loans: LoanFacilityFormDraft[]
  tax: ProjectTaxFormDraft
  salesTaxLedger: SalesTaxLedgerFormDraft
- economic: { discountRatePercent:number|null; discountRateSourceReference:string; discountRateSourceVerified:boolean; adjustments:EconomicAdjustmentFormDraft[]; valueAddedPeriods:ValueAddedPeriodFormDraft[] }
+ economic: { indirectEffects?:IndirectEffectDraft[]; cri?:{elasticity:number|null;growthPercent:number|null;timePreferencePercent:number|null}; employment?:EmploymentEffectsDraft; numeraire?:EconomicNumeraire; numeraireOer?:number|null; rates?:EconomicRateRow[]; discountRatePercent:number|null; discountRateSourceReference:string; discountRateSourceVerified:boolean; adjustments:EconomicAdjustmentFormDraft[]; valueAddedPeriods:ValueAddedPeriodFormDraft[] }
 }
 export function createBlankProjectModelFinancialFormDrafts():ProjectModelFinancialFormDrafts {
  return {cppCpsTraceItems:[],costCentres:[],wasteLedgerEntries:[],productionTransfers:[],inventoryReferenceBenchmarks:[],costCentreInventoryMovements:[],inventoryStageTransfers:[],helpDriven:createBlankHelpDrivenProjectForms(),assets:[],productionCosts:[],sales:[],workingCapital:[],loans:[],tax:createBlankProjectTaxFormDraft(),salesTaxLedger:createBlankSalesTaxLedgerFormDraft(),economic:{discountRatePercent:null,discountRateSourceReference:'',discountRateSourceVerified:false,adjustments:[],valueAddedPeriods:[]}}

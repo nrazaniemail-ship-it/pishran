@@ -121,6 +121,9 @@ export function buildProductOperatingSchedule(
   }
   const unitCostByProduct = new Map<string,number>()
   const periodAdjustmentByProduct = new Map<string,Map<number,number>>()
+  const variableUnitCostByProduct = new Map<string,number>()
+  const variableAdjustmentByProduct = new Map<string,Map<number,number>>()
+  const missingVariableSplit = new Set<string>()
   for (const cost of drafts.productionCosts) {
     if (!cost || !cost.id) { issues.push('Every production-cost item requires a stable identifier.'); continue }
     const entered = cost.metadata.description.trim()!=='' || cost.standardQuantity!==null ||
@@ -156,6 +159,9 @@ export function buildProductOperatingSchedule(
       continue
     }
     unitCostByProduct.set(cost.productId,(unitCostByProduct.get(cost.productId)??0)+unitCost)
+    const itemVariableShare=(variablePercent:number|null,fixedPercent:number|null)=>{const v=variablePercent!==null?variablePercent:(fixedPercent!==null?100-fixedPercent:null);return v===null||!Number.isFinite(v)||v<0||v>100?null:v/100}
+    const unitShare=itemVariableShare(cost.variablePercent,cost.fixedPercent)
+    if(unitCost>0){if(unitShare===null)missingVariableSplit.add(cost.productId);else variableUnitCostByProduct.set(cost.productId,(variableUnitCostByProduct.get(cost.productId)??0)+unitCost*unitShare)}
     if(cost.basis==='period-adjustments'&&!cost.adjustments.length)
       issues.push('Period-adjustment cost item '+cost.id+' requires at least one dated amount.')
     for(const adjustment of cost.adjustments){
@@ -177,6 +183,9 @@ export function buildProductOperatingSchedule(
       const productAdjustments=periodAdjustmentByProduct.get(cost.productId)??new Map<number,number>()
       productAdjustments.set(matches[0],(productAdjustments.get(matches[0])??0)+amount)
       periodAdjustmentByProduct.set(cost.productId,productAdjustments)
+      const adjShare=itemVariableShare(adjustment.variablePercent??cost.variablePercent,adjustment.fixedPercent??cost.fixedPercent)
+      if(amount>0&&adjShare===null)missingVariableSplit.add(cost.productId)
+      else{const va=variableAdjustmentByProduct.get(cost.productId)??new Map<number,number>();va.set(matches[0],(va.get(matches[0])??0)+amount*(adjShare??0));variableAdjustmentByProduct.set(cost.productId,va)}
     }
   }
 
@@ -272,7 +281,7 @@ export function buildProductOperatingSchedule(
         :sale.inventoryPolicy==='comfar-days-coverage'?previousClosingQuantity:source.openingFinishedGoodsQuantity
       const openingValue:number|null=index===0
         ?source.openingFinishedGoodsValue
-        :(sale.inventoryPolicy==='comfar-days-coverage'||source.openingFinishedGoodsValue===null)?previousClosingValue:source.openingFinishedGoodsValue
+        :(sale.inventoryPolicy==='comfar-days-coverage'||sale.finishedGoodsValuation==='variable-cost'||source.openingFinishedGoodsValue===null)?previousClosingValue:source.openingFinishedGoodsValue
       if(openingQuantity===null||openingValue===null||!Number.isFinite(openingQuantity)||!Number.isFinite(openingValue)||
         openingQuantity<0||openingValue<0){
         issues.push('Product '+sale.productId+' requires explicit opening inventory quantity and value in period '+(index+1)+'.')
@@ -362,8 +371,19 @@ export function buildProductOperatingSchedule(
         continue
       }
       const weightedAverageUnitCost:number=availableQuantity>0?availableValue/availableQuantity:0
-      const costOfSales=salesQuantity*weightedAverageUnitCost
-      const closingInventoryValue:number=closingQuantity*weightedAverageUnitCost
+      let variableValuationCostOfSales:number|null=null
+      const costOfSalesAtAverage=salesQuantity*weightedAverageUnitCost
+      let costOfSales=costOfSalesAtAverage
+      let closingInventoryValue:number=closingQuantity*weightedAverageUnitCost
+      if(sale.finishedGoodsValuation==='variable-cost'&&!inventoryFlow){
+        // COMFAR: finished goods are carried at variable cost; the fixed part of production cost is expensed in the period.
+        if(missingVariableSplit.has(sale.productId)){issues.push('Product '+sale.productId+' needs a fixed/variable split on every cost item for variable-cost inventory valuation.');continue}
+        const variableProductionCost=Math.max(0,productionQuantity)*(variableUnitCostByProduct.get(sale.productId)??0)+(variableAdjustmentByProduct.get(sale.productId)?.get(index)??0)
+        const availableVariableValue=openingValue+variableProductionCost
+        closingInventoryValue=availableQuantity>0?closingQuantity*availableVariableValue/availableQuantity:0
+        variableValuationCostOfSales=openingValue+productionCost-closingInventoryValue
+        costOfSales=variableValuationCostOfSales
+      }
       const baseRevenue=inventoryLiquidationAtCost?0:salesQuantity*(source.netUnitPrice as number)
       const subsidyIncome=inventoryLiquidationAtCost?0:source.subsidyPercent!=null
         ?baseRevenue*source.subsidyPercent/100
@@ -464,6 +484,8 @@ export function buildProductOperatingSchedule(
   // then revalue subsequent sales and closing stock using the revised weighted average.
   for(const productId of drafts.sales.map(item=>item.productId)){
     const productRows=rows.filter(row=>row.productId===productId).sort((a,b)=>a.period-b.period)
+    // Variable-cost valuation carries its own opening/closing values period by period; no transfer revaluation applies.
+    if(drafts.sales.find(item=>item.productId===productId)?.finishedGoodsValuation==='variable-cost'&&!(drafts.productionTransfers??[]).length)continue
     for(let index=1;index<productRows.length;index++){
       const previous=productRows[index-1],current=productRows[index]
       current.openingInventoryQuantity=previous.closingInventoryQuantity

@@ -6,6 +6,8 @@ export type JointVenturePartner = {
   sharePercent: number
   capitalContribution: number
   profitSharePercent: number
+  /** COMFAR partner type: local or foreign investor. */
+  origin?: 'local' | 'foreign'
 }
 
 export type PartnerCashFlowAllocation = {
@@ -105,8 +107,8 @@ export function allocateJointVentureCashFlows(
     warnings.push('The aggregated equity contribution does not reconcile to the sum of periodic equity and shareholder-funded working-capital contributions.')
     return empty()
   }
-  if (!Array.isArray(partners) || !partners.length || partners.length > 20) {
-    warnings.push('Define between one and twenty joint-venture partners.')
+  if (!Array.isArray(partners) || partners.length < 2 || partners.length > 20) {
+    warnings.push('A COMFAR joint-venture project needs between two and twenty partners.')
     return empty()
   }
   if (!Number.isFinite(positiveCashFlowDistributionPercent) ||
@@ -118,6 +120,7 @@ export function allocateJointVentureCashFlows(
         typeof partner.id!=='string'||!partner.id.trim()||
         typeof partner.name!=='string'||!partner.name.trim()) ||
       new Set(partners.map(partner=>partner.id)).size !== partners.length ||
+      partners.some(partner=>partner.origin!==undefined&&partner.origin!=='local'&&partner.origin!=='foreign') ||
       partners.some(partner=>
         ![partner.sharePercent,partner.capitalContribution,partner.profitSharePercent].every(Number.isFinite) ||
         partner.sharePercent < 0 || partner.sharePercent > 100 ||

@@ -1,12 +1,14 @@
 import type { ProjectCalendarPeriod, ProjectDiscountConvention } from './projectFoundation'
 import type { EconomicAdjustmentFormDraft } from './projectModelFormDrafts'
+import { valuateEconomicItem, toNumeraire, netForeignExchangeEffect, type EconomicNumeraire, type EconomicRateRow } from './economicItemValuation'
+import type { IndirectEffectsResult } from './indirectEffects'
 import type { SalesTaxLedgerResult } from './salesTaxLedger'
 import { calculatePeriodicIrr, calculatePeriodicNpv, type PeriodicProjectFinanceResult, type PeriodCashFlowTiming } from '../steel/periodicFinancialEngine'
 
 export type ProjectEconomicAnalysisResult = {
   valid:boolean
   issues:string[]
-  rows:{period:number;financialProjectCashFlow:number;taxTransferRemoved:number;indirectTaxTransferRemoved:number;subsidyTransferRemoved:number;economicAdjustment:number;economicCashFlow:number}[]
+  rows:{period:number;financialProjectCashFlow:number;taxTransferRemoved:number;indirectTaxTransferRemoved:number;subsidyTransferRemoved:number;economicAdjustment:number;economicCashFlow:number;indirectEffects?:number;economicCashFlowWithIndirect?:number}[]
   economicCashFlows:number[]
   economicNpv:number|null
   economicIrr:number|null
@@ -16,6 +18,13 @@ export type ProjectEconomicAnalysisResult = {
   totalForeignExchangeAdjustment:number
   totalEmploymentAdjustment:number
   totalGeneralAdjustment:number
+  netForeignExchangeByPeriod?:number[]
+  totalNetForeignExchange?:number
+  /** COMFAR VIII.K: economic value including the monetary indirect effects (benefits - costs) as a separate window. */
+  totalIndirectEffects?:number
+  economicCashFlowsWithIndirect?:number[]
+  economicNpvWithIndirect?:number|null
+  economicIrrWithIndirect?:number|null
 }
 
 /** Shadow-price adjustment report based on the validated unlevered periodic cash flow. */
@@ -33,6 +42,8 @@ export function buildProjectEconomicAnalysis(
   salesTaxLedgerActive=false,
   discountRateSourceReference='',
   discountRateSourceVerified=false,
+  globals:{numeraire?:EconomicNumeraire;numeraireOer?:number|null;rates?:EconomicRateRow[]}={},
+  indirect:IndirectEffectsResult|null=null,
 ):ProjectEconomicAnalysisResult {
   const issues:string[]=[]
   const empty=():ProjectEconomicAnalysisResult=>({
@@ -50,7 +61,12 @@ export function buildProjectEconomicAnalysis(
     issues.push('The economic discount rate requires an independently verified source reference.')
   if((dayCountBasis!==360&&dayCountBasis!==365)||!['period-end','mid-period'].includes(timing))
     issues.push('A valid economic discount timing and day-count basis are required.')
+  if(indirect){
+    if(!indirect.valid)issues.push(...indirect.issues.map(x=>'Indirect effects: '+x))
+    else if(indirect.netByPeriod.length!==periods.length)issues.push('Indirect effects must have one value per project period.')
+  }
   const adjustmentByPeriod=periods.map(()=>0)
+  const fxByPeriod=periods.map(()=>0)
   let totalForeignExchangeAdjustment=0,totalEmploymentAdjustment=0,totalGeneralAdjustment=0
   for(const item of adjustments){
     if(!item.name.trim()||!item.treatment||!item.effectType){
@@ -73,7 +89,20 @@ export function buildProjectEconomicAnalysis(
       issues.push('Economic adjustment '+item.name+' requires non-negative financial and economic amounts.')
       continue
     }
-    const difference=item.economicAmount-item.financialAmount
+    let economicAmount=item.economicAmount
+    if(item.valuation){
+      const direction=item.treatment==='benefit'?'output':'input'
+      const res=valuateEconomicItem({direction,numeraire:globals.numeraire??'local-domestic',
+        financialValue:item.unitPrice??null,valuation:item.valuation,rates:globals.rates??[]})
+      if(!res.valid){issues.push('Economic item '+item.name+': '+res.issues.join(' '));continue}
+      economicAmount=item.financialAmount*res.conversionFactor
+      if(globals.numeraire==='foreign-border'){
+        if(!globals.numeraireOer||globals.numeraireOer<=0){issues.push('A numeraire exchange rate (OER*) is required.');continue}
+        economicAmount=toNumeraire(economicAmount,globals.numeraireOer)
+      }
+    }
+    if(item.valuation)fxByPeriod[matches[0]]+=netForeignExchangeEffect(item.treatment==='benefit'?'output':'input',item.valuation.category,item.financialAmount,item.valuation.tradablePercent)
+    const difference=economicAmount-item.financialAmount
     const signed=item.treatment==='benefit'?difference:-difference
     const index=matches[0]
     adjustmentByPeriod[index]+=signed
@@ -92,18 +121,25 @@ export function buildProjectEconomicAnalysis(
     const subsidyTransferRemoved=row.subsidyIncome??0
     const economicAdjustment=adjustmentByPeriod[index]
     const economicCashFlow=row.projectFreeCashFlow+taxTransferRemoved+indirectTaxTransferRemoved-subsidyTransferRemoved+economicAdjustment
+    const indirectEffects=indirect?indirect.netByPeriod[index]:undefined
     return {period:index+1,financialProjectCashFlow:row.projectFreeCashFlow,taxTransferRemoved,
-      indirectTaxTransferRemoved,subsidyTransferRemoved,economicAdjustment,economicCashFlow}
+      indirectTaxTransferRemoved,subsidyTransferRemoved,economicAdjustment,economicCashFlow,
+      ...(indirect?{indirectEffects,economicCashFlowWithIndirect:economicCashFlow+(indirectEffects??0)}:{})}
   })
   const economicCashFlows=rows.map(row=>row.economicCashFlow)
   const economicNpv=calculatePeriodicNpv(economicCashFlows,periods,discountRatePercent as number,
     dayCountBasis,timing,valuationDate,discountConvention,periodsPerYear)
   const economicIrr=calculatePeriodicIrr(economicCashFlows,periods,dayCountBasis,timing,valuationDate,discountConvention,periodsPerYear)
+  const withIndirect=indirect?rows.map(r=>r.economicCashFlowWithIndirect as number):undefined
+  const economicNpvWithIndirect=withIndirect?calculatePeriodicNpv(withIndirect,periods,discountRatePercent as number,dayCountBasis,timing,valuationDate,discountConvention,periodsPerYear):undefined
+  const economicIrrWithIndirect=withIndirect?calculatePeriodicIrr(withIndirect,periods,dayCountBasis,timing,valuationDate,discountConvention,periodsPerYear):undefined
+  if(economicNpvWithIndirect!==undefined&&!Number.isFinite(economicNpvWithIndirect))issues.push('Economic NPV including indirect effects could not be calculated.')
   if(!Number.isFinite(economicNpv))issues.push('Economic NPV could not be calculated from the supplied dates, rate and cash flows.')
   if(issues.length)return empty()
-  return {valid:true,issues:[],rows,economicCashFlows,economicNpv,economicIrr,
+  return {valid:true,issues:[],netForeignExchangeByPeriod:fxByPeriod,totalNetForeignExchange:fxByPeriod.reduce((a,b)=>a+b,0),rows,economicCashFlows,economicNpv,economicIrr,
     totalTaxTransferRemoved:rows.reduce((sum,row)=>sum+row.taxTransferRemoved,0),
     totalIndirectTaxTransferRemoved:rows.reduce((sum,row)=>sum+row.indirectTaxTransferRemoved,0),
     totalSubsidyTransferRemoved:rows.reduce((sum,row)=>sum+row.subsidyTransferRemoved,0),
-    totalForeignExchangeAdjustment,totalEmploymentAdjustment,totalGeneralAdjustment}
+    totalForeignExchangeAdjustment,totalEmploymentAdjustment,totalGeneralAdjustment,
+    ...(withIndirect?{totalIndirectEffects:indirect!.totalNet,economicCashFlowsWithIndirect:withIndirect,economicNpvWithIndirect,economicIrrWithIndirect}:{})}
 }

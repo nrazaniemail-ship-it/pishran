@@ -1,4 +1,17 @@
+import { buildAssetRevaluationFactors, type AssetRevaluationPlan } from './assetRevaluation'
+import { buildPartnerReturns } from './partnerReturns'
+import { buildProductContribution, buildOperatingBridge, buildProductProfitability, type ProductProfitabilityKey } from './productContribution'
+import { buildPeriodicRatios, type PeriodicRatioExtras } from '../steel/periodicRatios'
+import { seekDesiredReturn, type GoalSeekResult } from '../steel/periodicSensitivityGoalSeek'
+import { listForeignLoans, transferForeignLoansToEconomic, removeForeignLoanFromEconomic, type ForeignLoanSource } from './economicForeignLoans'
+import type { EconomicAdjustmentFormDraft } from './projectModelFormDrafts'
+import { buildIncrementalAnalysis, buildPeriodicSnapshot, INCREMENTAL_SCHEDULES, type IncrementalSchedule, type PeriodicSnapshot } from './incrementalAnalysis'
+import { calculateStockNetWorkingCapital, type StockCategory, type StockMode, type StockItemInput } from './comfarStockModel'
+import { buildCostCentreAllocation, buildCostCentreSchedule, ALLOCATION_KEYS, type AllocationKey } from './costCentreAllocation'
+import type { ProjectCostCentre } from './projectFoundation'
+import { runParametricAnalysis, isParametricApplicable, PARAMETRIC_APPLICABILITY, PARAMETRIC_CHART_LABELS, PARAMETRIC_VARIABLE_LABELS, type ParametricChart, type ParametricVariable } from '../steel/parametricAnalysis'
 import { useEffect, useMemo, useState } from 'react'
+import { COMFAR_PROJECT_INPUTS } from './comfarProjectInputData'
 import { Plus, Trash2, RefreshCw } from 'lucide-react'
 import { localStore } from '../../core/storage/localStore'
 import { allocateJointVentureCashFlows, type JointVenturePartner, type PartnerFinanceResult } from './partnerFinance'
@@ -19,7 +32,9 @@ import { buildProjectTaxDraftSchedule } from './projectTaxDraftIntegration'
 import { buildProjectLoanDraftIntegration } from './projectLoanDraftIntegration'
 import type { LoanFacilityFormDraft } from './projectModelFormDrafts'
 import { calculateOperatingCycleWorkingCapital, calculateWorkingCapitalTurnoverCoefficient, calculateWorkingCapitalDaysCoverageFromTurnover } from '../steel/financialModel'
-import { allocateAnnualFlowsToPeriods, calculateIntegratedPeriodicFinance, buildPeriodicThreeFinancialStatements, fiscalYearIndexForPeriod, calculatePeriodicNpv, calculatePeriodicSensitivityMatrix, calculatePeriodicFinancialScenarios, type PeriodicProjectFinanceResult, type PeriodicProjectFinanceInput, type PeriodicLoanInput, type PeriodicFinancialScenarioSet, type PeriodicSensitivityCell } from '../steel/periodicFinancialEngine'
+import { allocateIndirectCost } from './projectModelHelpFormulaRules'
+import { blendedEquityDiscountRate } from './periodicAdjustmentsIntegration'
+import { allocateAnnualFlowsToPeriods, calculateIntegratedPeriodicFinance, buildPeriodicThreeFinancialStatements, buildPeriodicDividendSchedule, evaluatePeriodicDriverChanges, type PeriodicAdjustments, fiscalYearIndexForPeriod, calculatePeriodicNpv, calculatePeriodicSensitivityMatrix, calculatePeriodicFinancialScenarios, type PeriodicProjectFinanceResult, type PeriodicProjectFinanceInput, type PeriodicLoanInput, type PeriodicFinancialScenarioSet, type PeriodicSensitivityCell } from '../steel/periodicFinancialEngine'
 import {
   calculateIntegratedFinance, calculateAssetDepreciationSchedule,
   calculateOneWaySensitivity, buildThreeFinancialStatements, type SensitivityCell, calculateComfarAssetLifecycle,
@@ -101,6 +116,8 @@ type Props = {
   loanTermYears?: number
   depreciationAssets?: Asset[]
   comfarDepreciationAssets?: ComfarDepreciationAssetInput[]
+  assetRevaluationPlan?: AssetRevaluationPlan
+  assetRevaluationDefaultRates?: number[] | null
   comfarDepreciationSchedule?: number[]
   comfarCashFlowOpexByPeriod?: number[]
   comfarCashFlowFixedCostByPeriod?: number[]
@@ -122,6 +139,19 @@ type Props = {
   onPartnerFinanceResult?: (result:PartnerFinanceResult|null)=>void
   equityPercent: number
   costOfEquity: number
+  /** COMFAR inflation/escalation, revaluation and automatic working capital derived from the foundation. */
+  periodicAdjustments?: PeriodicAdjustments | null
+  periodicAdjustmentIssues?: string[]
+  /** Cost centres of the project foundation (only passed when cost-centre analysis is active). */
+  costCentres?: ProjectCostCentre[]
+  /** Display name stored with the periodic snapshot used by incremental analysis. */
+  projectName?: string
+  /** Economic-analysis items and a setter, used to transfer foreign loans to the economic browser (COMFAR VIII.J). */
+  economicAdjustments?: EconomicAdjustmentFormDraft[]
+  onChangeEconomicAdjustments?: (items: EconomicAdjustmentFormDraft[]) => void
+  /** Receives a working-capital component built from the COMFAR stock model (closing balances per project period). */
+  onApplyStockComponent?: (component: WorkingCapitalComponentFormDraft) => void
+  equityClasses?: { name: string; sharePercent: number | null; ratePercent: number | null }[]
   costOfDebt: number
   taxRate: number
   capexRows: CapexRow[]
@@ -197,6 +227,8 @@ export default function AdvancedFinancePanel(props: Props) {
     discountMode:props.initialDiscountMode??'wacc',manualRate:props.initialManualRate??props.costOfEquity,maintenancePercent:0,salesEscalationPercent:0,opexEscalationPercent:0
   }))
   const [loaded,setLoaded]=useState(false)
+  const [indirect,setIndirect]=useState<{total:string;key:'direct-cost'|'sales-revenue'|'equal-products'|'user-defined';percent:Record<string,string>}>({total:'',key:'direct-cost',percent:{}})
+  const [dividendPolicy,setDividendPolicy]=useState({retainedPercent:'',preferredRatePercent:'',repatriationPercent:''})
   const [stagePostingPersistence,setStagePostingPersistence]=useState<{status:'idle'|'saving'|'saved'|'error';count:number;error:string}>({status:'idle',count:0,error:''})
   const [stageJournalEntries,setStageJournalEntries]=useState<PersistedStageInventoryAccountingPosting[]>([])
   const [stageJournalLoaded,setStageJournalLoaded]=useState(false)
@@ -254,6 +286,10 @@ export default function AdvancedFinancePanel(props: Props) {
   const comfarCalendarLifecycle = useMemo(()=>props.comfarDepreciationAssets?.length && projectPeriods.length && props.fiscalYearStartMonth!=null
     ? calculateComfarCalendarAssetLifecycle(props.comfarDepreciationAssets,props.comfarAssetSales??[],projectPeriods,props.fiscalYearStartMonth)
     : null,[JSON.stringify(props.comfarDepreciationAssets??[]),JSON.stringify(props.comfarAssetSales??[]),JSON.stringify(projectPeriods),props.fiscalYearStartMonth])
+  const assetRevaluation=useMemo(()=>{
+    if(!props.assetRevaluationPlan?.length||!props.comfarDepreciationAssets?.length||!projectPeriods.length||props.fiscalYearStartMonth==null)return {factors:null as number[]|null,issues:[] as string[]}
+    return buildAssetRevaluationFactors({assets:props.comfarDepreciationAssets,sales:props.comfarAssetSales??[],periods:projectPeriods,fiscalYearStartMonth:props.fiscalYearStartMonth,plan:props.assetRevaluationPlan,defaultRatesPercent:props.assetRevaluationDefaultRates??null,fiscalYearIndexOfPeriod:projectPeriods.map(period=>fiscalYearIndexForPeriod(period,projectPeriods,props.fiscalYearStartMonth as number))})
+  },[JSON.stringify(props.assetRevaluationPlan??[]),JSON.stringify(props.assetRevaluationDefaultRates??null),JSON.stringify(props.comfarDepreciationAssets??[]),JSON.stringify(props.comfarAssetSales??[]),JSON.stringify(projectPeriods),props.fiscalYearStartMonth])
   const comfarLifecycle = comfarCalendarLifecycle ?? (props.comfarDepreciationAssets?.length
     ? calculateComfarAssetLifecycle(props.comfarDepreciationAssets,props.comfarAssetSales??[],years)
     : null)
@@ -532,7 +568,7 @@ export default function AdvancedFinancePanel(props: Props) {
       if(mismatch)periodicWorkingCapitalByPeriod=Array(periods.length).fill(Number.NaN)
     }
     const periodicInput:PeriodicProjectFinanceInput={
-      periods,fiscalYearStartMonth:fiscalMonth,preOperatingCostIncludesCapitalizedInterest:props.projectId==='comfar-hr-coil-200k',annualFlowsArePeriodTotals:props.comfarCashFlowOpexByPeriod?.length===periods.length&&props.comfarCashFlowFixedCostByPeriod?.length===periods.length,constructionPeriodCount:periods.filter(period=>fiscalYearIndexForPeriod(period,periods,fiscalMonth)<construction).length,dayCountBasis:props.dayCountBasis,cashFlowTiming:props.cashFlowTiming,
+      periods,fiscalYearStartMonth:fiscalMonth,taxBrackets:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxBrackets:undefined,taxHolidayYears:projectTaxSchedule?.active&&projectTaxSchedule.valid?(projectTaxSchedule.taxHolidayYears??undefined):undefined,shortNpvYears:Math.min(10,Math.max(1,years)),preOperatingFinancingCostByPeriod:props.projectId==='comfar-integrated-steel-dri'?periods.map((_,index)=>COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri'].preproduction.find(row=>Number(row.period)-1401===index)?.capitalizedInterest??0):undefined,capitalizeConstructionInterestToAsset:props.loanDrafts?.some(l=>l.constructionInterestToAsset===true)?true:undefined,preOperatingCostIncludesCapitalizedInterest:props.projectId==='comfar-hr-coil-200k'||props.projectId==='comfar-integrated-steel-dri',annualFlowsArePeriodTotals:props.comfarCashFlowOpexByPeriod?.length===periods.length&&props.comfarCashFlowFixedCostByPeriod?.length===periods.length,constructionPeriodCount:periods.filter(period=>fiscalYearIndexForPeriod(period,periods,fiscalMonth)<construction).length,dayCountBasis:props.dayCountBasis,cashFlowTiming:props.cashFlowTiming,
       minimumDscr:state.minimumDscr,periodOtherIncomeByPeriod:props.periodOtherIncomeByPeriod,periodOtherIncomeSourceReference:props.periodOtherIncomeSourceReference,
       annualRevenue:productOperatingSchedule?.valid?productOperatingSchedule.annualRevenue:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.revenue),periodRevenue:productOperatingSchedule?.valid?productOperatingSchedule.periodRevenue:undefined,periodSubsidyIncome:productOperatingSchedule?.valid?productOperatingSchedule.periodSubsidyIncome:undefined,annualVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.annualCostOfSales:productOperatingSchedule?Array(years).fill(Number.NaN):result.years.map(row=>row.variableCashCost),periodVariableCost:props.comfarCashFlowOpexByPeriod?.length===periods.length?props.comfarCashFlowOpexByPeriod:productOperatingSchedule?.valid?productOperatingSchedule.periodCostOfSales:undefined,
       annualFixedCost:props.comfarCashFlowFixedCostByPeriod?.length===periods.length?props.comfarCashFlowFixedCostByPeriod:result.years.map(row=>row.fixedCashCost),periodAbnormalWasteExpense:productOperatingSchedule?.valid?productOperatingSchedule.periodAbnormalWasteExpense:undefined,annualDepreciation:depreciationValues,
@@ -546,12 +582,19 @@ export default function AdvancedFinancePanel(props: Props) {
       cashInHandByPeriod,shortTermDepositsByPeriod,
       openingWorkingCapital:props.openingWorkingCapitalBalance??0,openingCash:props.openingCashBalance??0,loans:periodLoans,loanScheduleOverrides:loanDraftIntegration?.valid?loanDraftIntegration.loanScheduleOverrides:undefined,foreignExchangeLossByPeriod:loanDraftIntegration?.valid?loanDraftIntegration.foreignExchangeLossByPeriod:undefined,
       taxRatesByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxRatesByPeriod:Array(periods.length).fill(Number.NaN)):(periodTaxRateDatesMatch()?state.periodTaxRates:undefined),taxAmountOverridesByPeriod:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountOverridesByPeriod??undefined:undefined,taxAmountSourceReference:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountSourceReference??undefined:undefined,taxableDeductionsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxableDeductionsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,taxCreditsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxCreditsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,openingTaxLoss:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLoss:undefined,openingTaxLossVintages:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLossVintages:undefined,taxLossCarryForwardEnabled:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardEnabled:undefined,taxLossCarryForwardYears:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardYears:undefined,
+      salvageInRecoveryPeriod:props.projectId==='comfar-integrated-steel-dri'?true:undefined,
+      salvageValue:props.projectId==='comfar-integrated-steel-dri'?COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri'].terminalSalvageValue:undefined,
       discountRatePercent:result.discountRate==null?null:result.discountRate*100,
-      equityDiscountRatePercent:props.costOfEquity,
+      equityDiscountRatePercent:(props.equityClasses?.length?blendedEquityDiscountRate(props.equityClasses):null)??props.costOfEquity,
+      adjustments:assetRevaluation.factors?{...(props.periodicAdjustments??{}),periodAssetRevaluationFactor:assetRevaluation.factors}:(props.periodicAdjustments??undefined),
       valuationDate:props.valuationDate||undefined,
       discountConvention:props.discountConvention??'actual-days',
       discountPeriodsPerYear:periodsPerYear,
       mirrFinanceRatePercent:props.mirrFinanceRate??null,mirrReinvestmentRatePercent:props.mirrReinvestmentRate??null
+    }
+    if(props.periodicAdjustmentIssues?.length){
+      const blockedInput={...periodicInput,annualTaxRates:Array(years).fill(Number.NaN)}
+      return {result:calculateIntegratedPeriodicFinance(blockedInput),input:blockedInput}
     }
     if(loanDraftIntegration&&!loanDraftIntegration.valid){
       const invalidInput={...periodicInput,annualTaxRates:Array(years).fill(Number.NaN)}
@@ -602,7 +645,7 @@ export default function AdvancedFinancePanel(props: Props) {
       return {result:calculateIntegratedPeriodicFinance(invalidInput),input:invalidInput}
     }
     return {result:calculateIntegratedPeriodicFinance(withFinishedGoods),input:withFinishedGoods}
-  },[JSON.stringify(input),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),JSON.stringify(props.comfarCashFlowOpexByPeriod??[]),JSON.stringify(props.comfarCashFlowFixedCostByPeriod??[]),props.initialWorkingCapital,productOperatingSchedule,scalarWorkingCapitalSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
+  },[JSON.stringify(input),JSON.stringify(props.periodicAdjustments??null),JSON.stringify(assetRevaluation.factors),JSON.stringify(props.periodicAdjustmentIssues??[]),JSON.stringify(props.equityClasses??[]),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),JSON.stringify(props.comfarCashFlowOpexByPeriod??[]),JSON.stringify(props.comfarCashFlowFixedCostByPeriod??[]),props.initialWorkingCapital,productOperatingSchedule,scalarWorkingCapitalSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
   const periodicFinanceResult=periodicFinanceBundle?.result??null
   const periodicFinanceInput=periodicFinanceBundle?.input??null
   const periodicTaxSourceReference=[...new Set((periodicFinanceResult?.rows??[]).map(row=>row.taxAmountSourceReference).filter((value):value is string=>!!value))].join(' | ')
@@ -823,7 +866,140 @@ export default function AdvancedFinancePanel(props: Props) {
       Math.abs(cashTotal-(props.openingCashBalance??0))<=0.01
     return {valid,assetTotal,liabilityTotal,netWorkingCapital,cashTotal}
   },[props.openingCurrentAccounts,props.openingWorkingCapitalBalance,props.openingCashBalance])
-  const sensitivity=useMemo(()=>periodicFinanceInput&&!salesTaxLedgerActive&&!hasUnpostedStageInventoryData?calculatePeriodicSensitivityMatrix(periodicFinanceInput,[-20,-10,0,10,20],[-20,-10,0,10,20]):[],[periodicFinanceInput,salesTaxLedgerActive,hasUnpostedStageInventoryData])
+ const [paramChart,setParamChart]=useState<ParametricChart>('npvProject')
+ const [paramVariable,setParamVariable]=useState<ParametricVariable>('salesRevenues')
+ const [paramPercent,setParamPercent]=useState('10')
+  const periodicRatioExtras=useMemo<PeriodicRatioExtras>(()=>{
+  const rowsOf=workingCapitalDraftSchedule?.valid?workingCapitalDraftSchedule.componentRows:null
+  if(!(rowsOf&&rowsOf.length&&periodicStatements.length))return {}
+  const sum=(cats:string[],period:number)=>rowsOf.filter(r=>cats.includes(r.category)&&r.period===period).reduce((a,r)=>a+r.amount,0)
+  const assetCats=['inventory','work-in-progress','finished-goods','receivables','cash','other-current-asset']
+  const liabCats=['payables','other-current-liability']
+  const has=(c:string)=>rowsOf.some(r=>r.category===c)
+  return {
+   currentAssets:periodicStatements.map(st=>st.balanceSheet.cash+sum(assetCats,st.period)),
+   currentLiabilities:periodicStatements.map(st=>st.balanceSheet.automaticOverdraft+sum(liabCats,st.period)),
+   ...(has('receivables')&&has('payables')?{receivables:periodicStatements.map(st=>sum(['receivables'],st.period)),payables:periodicStatements.map(st=>sum(['payables'],st.period))}:{}),
+  }
+ },[periodicStatements,workingCapitalDraftSchedule])
+ const periodicRatioRows=useMemo(()=>periodicFinanceResult?.valid&&periodicStatements.length?buildPeriodicRatios(periodicFinanceResult,periodicStatements,periodicRatioExtras):[],[periodicFinanceResult,periodicStatements,periodicRatioExtras])
+ const grossBalanceSheet=useMemo(()=>{
+  const ca=periodicRatioExtras.currentAssets,cl=periodicRatioExtras.currentLiabilities
+  if(!ca||!cl||ca.length!==periodicStatements.length)return []
+  return periodicStatements.map((st,i)=>{
+   const totalAssets=st.balanceSheet.totalAssets,fixedAndOther=totalAssets-ca[i]
+   return {period:st.period,currentAssets:ca[i],fixedAndOtherAssets:fixedAndOther,totalAssets,currentLiabilities:cl[i],longTermDebt:st.balanceSheet.debt,equity:st.balanceSheet.totalEquity,totalLiabilitiesAndEquity:st.balanceSheet.totalLiabilitiesAndEquity,
+    currentRatio:cl[i]>0?ca[i]/cl[i]:null}
+  })
+ },[periodicRatioExtras,periodicStatements])
+ const productContribution=useMemo(()=>baseProductOperatingSchedule?.valid&&props.productFinancialDrafts?buildProductContribution(baseProductOperatingSchedule.rows,props.productFinancialDrafts.productionCosts,projectPeriods.length):null,[baseProductOperatingSchedule,JSON.stringify(props.productFinancialDrafts?.productionCosts??null),projectPeriods.length])
+
+ const parametricAnalysis=useMemo(()=>{
+  if(!periodicFinanceResult?.valid||!periodicFinanceInput||periodicStatements.length!==periodicFinanceResult.rows.length)return null
+  const factors=(rate:number|null|undefined)=>rate==null?null:periodicFinanceResult.rows.map((_,i)=>calculatePeriodicNpv(
+   periodicFinanceResult.rows.map((__,k)=>k===i?1:0),periodicFinanceInput.periods,rate,periodicFinanceInput.dayCountBasis,periodicFinanceInput.cashFlowTiming??'period-end',
+   periodicFinanceInput.valuationDate,periodicFinanceInput.discountConvention??'actual-days',periodicFinanceInput.discountPeriodsPerYear??1))
+  const personnel=productContribution?.valid&&productContribution.products.every(p=>p.rows.every(r=>r.variableByNature&&r.fixedByNature))
+   ?periodicFinanceResult.rows.map((_,i)=>productContribution.products.reduce((a,p)=>a+(p.rows[i]?.variableByNature?.personnel??0)+(p.rows[i]?.fixedByNature?.personnel??0),0)):undefined
+  return runParametricAnalysis({result:periodicFinanceResult,statements:periodicStatements,
+   projectDiscountFactors:factors(periodicFinanceInput.discountRatePercent),equityDiscountFactors:factors(periodicFinanceInput.equityDiscountRatePercent??periodicFinanceInput.discountRatePercent),
+   personnelCosts:personnel},paramChart,paramVariable,Number(paramPercent))
+ },[periodicFinanceResult,periodicFinanceInput,periodicStatements,productContribution,paramChart,paramVariable,paramPercent])
+ const partnerReturns=useMemo(()=>{
+  if(!partnerFinanceResult?.valid||!periodicFinanceInput||!periodicFinanceResult?.valid)return []
+  const settings={periods:periodicFinanceInput.periods,discountRatePercent:periodicFinanceInput.equityDiscountRatePercent??periodicFinanceInput.discountRatePercent??null,dayCountBasis:periodicFinanceInput.dayCountBasis,timing:periodicFinanceInput.cashFlowTiming,valuationDate:periodicFinanceInput.valuationDate,convention:periodicFinanceInput.discountConvention,periodsPerYear:periodicFinanceInput.discountPeriodsPerYear,shortNpvYears:periodicFinanceInput.shortNpvYears,mirrFinanceRatePercent:periodicFinanceInput.mirrFinanceRatePercent,mirrReinvestmentRatePercent:periodicFinanceInput.mirrReinvestmentRatePercent}
+  return partnerFinanceResult.rows.map(row=>buildPartnerReturns(row,settings))
+ },[partnerFinanceResult,periodicFinanceInput,periodicFinanceResult])
+ const operatingBridge=useMemo(()=>productContribution?.valid&&periodicFinanceResult?.valid?buildOperatingBridge(productContribution.totals,periodicFinanceResult.rows):[],[productContribution,periodicFinanceResult])
+ const [profKey,setProfKey]=useState<ProductProfitabilityKey>('direct-cost')
+ const [profPeriod,setProfPeriod]=useState(1)
+ const [profPercent,setProfPercent]=useState<Record<string,string>>({})
+ const productProfitability=useMemo(()=>{
+  if(!productContribution?.valid||productContribution.products.length<2||!operatingBridge.length)return null
+  const i=Math.min(Math.max(profPeriod,1),operatingBridge.length)-1
+  const bridge=operatingBridge[i]
+  return buildProductProfitability({products:productContribution.products.map(p=>({productId:p.productId,revenue:p.rows[i].revenue,directCost:p.rows[i].variableCost+p.rows[i].fixedCost})),
+   unallocatedIndirectCosts:Math.max(bridge.unallocatedIndirectCosts,0),depreciation:Math.max(bridge.depreciation,0),key:profKey,
+   userPercentages:Object.fromEntries(productContribution.products.map(p=>[p.productId,Number(profPercent[p.productId]??'')]))})
+ },[productContribution,operatingBridge,profKey,profPeriod,profPercent])
+
+ type AllocRegisterItem={id:string;label:string;source:'manual'|'unallocated'|'depreciation'|'finance';centreId:string;key:AllocationKey;amounts:Record<string,string>;percent:Record<string,string>}
+ const [allocRegister,setAllocRegister]=useState<AllocRegisterItem[]>([])
+ const [allocLoaded,setAllocLoaded]=useState(false)
+ useEffect(()=>{let alive=true;localStore.get<AllocRegisterItem[]>(storageKey+':cost-centre-allocation').then(v=>{if(alive){if(Array.isArray(v))setAllocRegister(v);setAllocLoaded(true)}}).catch(()=>setAllocLoaded(true));return()=>{alive=false}},[storageKey])
+ useEffect(()=>{if(allocLoaded)void localStore.set(storageKey+':cost-centre-allocation',allocRegister)},[allocRegister,allocLoaded,storageKey])
+ const allocInputFor=(i:number)=>{
+  const bridge=operatingBridge[i]
+  const amountOf=(it:AllocRegisterItem)=>it.source==='unallocated'?Math.max(bridge.unallocatedIndirectCosts,0):it.source==='depreciation'?Math.max(bridge.depreciation,0):it.source==='finance'?Math.max(bridge.financialCosts,0):Number(it.amounts[String(i+1)]||0)
+  return {
+   centres:props.costCentres!.map(c=>({id:c.id,name:c.name||c.code||c.id,group:c.group??null,productIds:c.productIds??[]})),
+   products:productContribution!.products.map(p=>{const r=p.rows[i];return {productId:p.productId,revenue:r.revenue,directCost:r.variableCost+r.fixedCost,
+    materialCost:(r.variableByNature?.material??0)+(r.fixedByNature?.material??0),labourCost:(r.variableByNature?.personnel??0)+(r.fixedByNature?.personnel??0)}}),
+   directItems:productContribution!.products.flatMap(p=>Object.entries(p.rows[i].directByCentre??{}).map(([cid,amount])=>({id:'direct:'+p.productId+':'+cid,label:p.productId,productId:p.productId,centreId:cid||null,amount}))),
+   indirectItems:allocRegister.map(it=>({id:it.id,label:it.label,centreId:it.centreId||null,amount:amountOf(it),key:it.key,
+    userPercentages:Object.fromEntries(Object.entries(it.percent).map(([k,v])=>[k,Number(v)]))}))}
+ }
+ const costCentreAllocation=useMemo(()=>{
+  if(!props.costCentres?.length||!productContribution?.valid||!operatingBridge.length)return null
+  return buildCostCentreAllocation(allocInputFor(Math.min(Math.max(profPeriod,1),operatingBridge.length)-1))
+ },[props.costCentres,productContribution,operatingBridge,profPeriod,allocRegister])
+ const costCentreSchedule=useMemo(()=>{
+  if(!props.costCentres?.length||!productContribution?.valid||!operatingBridge.length)return null
+  return buildCostCentreSchedule(operatingBridge.map((_,i)=>allocInputFor(i)))
+ },[props.costCentres,productContribution,operatingBridge,allocRegister])
+
+ type StockRegisterItem={id:string;name:string;category:StockCategory;mode:StockMode;daysCoverage:string;startingBalance:string;initialStocks:string;basis:string;productionQuantity:string;quantityPerUnit:string;price:string;initialPrice:string}
+ const [stockRegister,setStockRegister]=useState<StockRegisterItem[]>([])
+ const [stockLoaded,setStockLoaded]=useState(false)
+ useEffect(()=>{let alive=true;localStore.get<StockRegisterItem[]>(storageKey+':stock-model').then(v=>{if(alive){if(Array.isArray(v))setStockRegister(v);setStockLoaded(true)}}).catch(()=>setStockLoaded(true));return()=>{alive=false}},[storageKey])
+ useEffect(()=>{if(stockLoaded)void localStore.set(storageKey+':stock-model',stockRegister)},[stockRegister,stockLoaded,storageKey])
+ const stockPhase=useMemo(()=>{
+  const rows=periodicFinanceResult?.valid?periodicFinanceResult.rows:[]
+  const construction=rows.findIndex(r=>r.revenue>0)
+  return construction<0?null:{construction,production:rows.slice(construction).map(r=>Math.max(1,Math.round(r.days*12/365.25)))}
+ },[periodicFinanceResult])
+ const stockModel=useMemo(()=>{
+  if(!stockPhase||!stockRegister.length)return null
+  const nums=(text:string,n:number)=>{const v=text.split(/[\s,،;]+/).filter(Boolean).map(Number);return v.length===n&&v.every(Number.isFinite)?v:undefined}
+  const items:StockItemInput[]=stockRegister.map(it=>({id:it.id,name:it.name||it.id,category:it.category,mode:it.mode,daysCoverage:Number(it.daysCoverage),periodMonths:stockPhase.production,
+   startingBalance:Number(it.startingBalance||0),initialStocks:it.category==='material'?(nums(it.initialStocks||Array(stockPhase.construction).fill('0').join(','),stockPhase.construction)??[NaN]):[],
+   basis:nums(it.basis,stockPhase.production.length),productionQuantity:nums(it.productionQuantity,stockPhase.production.length),quantityPerUnit:nums(it.quantityPerUnit,stockPhase.production.length),price:nums(it.price,stockPhase.production.length),
+   ...(it.initialPrice?{initialPrice:Number(it.initialPrice)}:{})}))
+  return calculateStockNetWorkingCapital(items)
+ },[stockPhase,stockRegister])
+
+ const SNAPSHOT_KEY='feasibility:periodic-snapshots'
+ const [snapshots,setSnapshots]=useState<Record<string,PeriodicSnapshot>>({})
+ const [incrementalSecond,setIncrementalSecond]=useState('')
+ const [incrementalSchedule,setIncrementalSchedule]=useState<IncrementalSchedule>('dcf-total-capital')
+ useEffect(()=>{let alive=true;localStore.get<Record<string,PeriodicSnapshot>>(SNAPSHOT_KEY).then(v=>{if(alive&&v&&typeof v==='object')setSnapshots(v)}).catch(()=>{});return()=>{alive=false}},[])
+ const currentSnapshot=useMemo(()=>periodicFinanceResult?.valid&&periodicFinanceInput&&periodicStatements.length===periodicFinanceResult.rows.length
+  ?buildPeriodicSnapshot({projectId:props.projectId,projectName:props.projectName||props.projectId,savedAt:new Date().toISOString(),result:periodicFinanceResult,statements:periodicStatements,periods:periodicFinanceInput.periods,
+   dayCountBasis:periodicFinanceInput.dayCountBasis,timing:periodicFinanceInput.cashFlowTiming??'period-end',valuationDate:periodicFinanceInput.valuationDate,convention:periodicFinanceInput.discountConvention??'actual-days',periodsPerYear:periodicFinanceInput.discountPeriodsPerYear??1,
+   projectDiscountRatePercent:periodicFinanceInput.discountRatePercent??null,equityDiscountRatePercent:periodicFinanceInput.equityDiscountRatePercent??null}):null,
+  [periodicFinanceResult,periodicFinanceInput,periodicStatements,props.projectId,props.projectName])
+ const snapshotSignature=currentSnapshot?JSON.stringify([currentSnapshot.periods,currentSnapshot.flows,currentSnapshot.projectDiscountRatePercent,currentSnapshot.equityDiscountRatePercent]):''
+ useEffect(()=>{
+  if(!currentSnapshot)return
+  localStore.get<Record<string,PeriodicSnapshot>>(SNAPSHOT_KEY).then(existing=>{
+   const all={...(existing&&typeof existing==='object'?existing:{})}
+   const prev=all[currentSnapshot.projectId]
+   if(prev&&JSON.stringify([prev.periods,prev.flows,prev.projectDiscountRatePercent,prev.equityDiscountRatePercent])===snapshotSignature)return
+   all[currentSnapshot.projectId]=currentSnapshot
+   return localStore.set(SNAPSHOT_KEY,all).then(()=>setSnapshots(all))
+  }).catch(()=>{})
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[snapshotSignature])
+ const incrementalAnalysis=useMemo(()=>currentSnapshot&&incrementalSecond&&snapshots[incrementalSecond]?buildIncrementalAnalysis(currentSnapshot,snapshots[incrementalSecond],incrementalSchedule):null,[currentSnapshot,incrementalSecond,snapshots,incrementalSchedule])
+
+ const [loanTransferMessage,setLoanTransferMessage]=useState<string[]>([])
+ const foreignLoanSources=useMemo<ForeignLoanSource[]>(()=>periodicFinanceResult?.valid&&props.loanDrafts?props.loanDrafts.map(d=>({id:d.id,name:d.name,marketOrigin:d.marketOrigin,currencyCode:d.currencyCode,schedule:periodicFinanceResult.loanSchedules?.[d.id]??[]})):[],[periodicFinanceResult,props.loanDrafts])
+ const foreignLoanInfo=useMemo(()=>listForeignLoans(foreignLoanSources,props.economicAdjustments??[]),[foreignLoanSources,props.economicAdjustments])
+ const [goalKind,setGoalKind]=useState<'irr'|'npv'>('irr')
+ const [goalValue,setGoalValue]=useState('')
+ const [goalMax,setGoalMax]=useState({price:'20',volume:'20',variableCost:'-20',fixedCost:'-20',capex:'-20'})
+ const [goalResult,setGoalResult]=useState<GoalSeekResult|null>(null)
+ const sensitivity=useMemo(()=>periodicFinanceInput&&!salesTaxLedgerActive&&!hasUnpostedStageInventoryData?calculatePeriodicSensitivityMatrix(periodicFinanceInput,[-20,-10,0,10,20],[-20,-10,0,10,20]):[],[periodicFinanceInput,salesTaxLedgerActive,hasUnpostedStageInventoryData])
   const scenarios=useMemo(()=>periodicFinanceInput&&periodicFinanceResult?.valid&&!salesTaxLedgerActive&&!hasUnpostedStageInventoryData?calculatePeriodicFinancialScenarios(periodicFinanceInput):null,[periodicFinanceInput,periodicFinanceResult?.valid,salesTaxLedgerActive,hasUnpostedStageInventoryData])
   useEffect(()=>{props.onScenarioAnalysis?.(sensitivity,scenarios)},[sensitivity,scenarios,props.onScenarioAnalysis])
   const updateAsset=(id:string,patch:Partial<Asset>)=>setState(s=>({...s,assets:s.assets.map(a=>a.id===id?{...a,...patch}:a)}))
@@ -832,6 +1008,20 @@ export default function AdvancedFinancePanel(props: Props) {
   const setWorkingCapitalEquity=(index:number,value:number)=>setState(s=>({...s,equityWorkingCapitalContributions:Array.from({length:years},(_,i)=>i===index?Math.max(0,value):(s.equityWorkingCapitalContributions[i]??0))}))
   const totalBalanceChecks=statements.filter(r=>r.balanceSheet.reconciled).length
   const totalMovementChecks=statements.filter(r=>Object.values(r.movementChecks).every(value=>Math.abs(value)<=0.01)).length
+  const dividendSchedule=useMemo(()=>{
+    if(dividendPolicy.retainedPercent.trim()==='')return null
+    return buildPeriodicDividendSchedule(periodicStatements,{retainedPercent:Number(dividendPolicy.retainedPercent),preferredRatePercent:Number(dividendPolicy.preferredRatePercent||0),repatriationPercent:Number(dividendPolicy.repatriationPercent||0)})
+  },[periodicStatements,dividendPolicy])
+  const indirectAllocation=useMemo(()=>{
+    if(!productOperatingSchedule?.valid||indirect.total.trim()==='')return null
+    const ids=[...new Set(productOperatingSchedule.rows.map(row=>row.productId))]
+    if(ids.length<2)return {error:'single-product' as const,rows:[]}
+    const products=ids.map(id=>{const rows=productOperatingSchedule.rows.filter(row=>row.productId===id);const direct=rows.reduce((sum,row)=>sum+row.costOfSales,0);return {id,directCost:direct,directFactoryCost:direct,directMaterialCost:0,directLabourCost:0,salesRevenue:rows.reduce((sum,row)=>sum+row.netSalesRevenue,0)}})
+    try{
+      const result=allocateIndirectCost(Number(indirect.total),products,indirect.key,indirect.key==='user-defined'?Object.fromEntries(ids.map(id=>[id,Number(indirect.percent[id]??NaN)])):undefined)
+      return {error:null,rows:result.map(row=>({...row,product:products.find(item=>item.id===row.productId)!}))}
+    }catch{return {error:'invalid' as const,rows:[]}}
+  },[productOperatingSchedule,indirect])
   const periodicUnreconciledStatements=periodicStatements.filter(row=>!row.balanceSheet.reconciled)
   const maximumPeriodicBalanceDifference=Math.max(0,...periodicStatements.map(row=>Math.abs(row.balanceSheet.balanceDifference)))
   const periodicInputDiagnostic=(()=>{
@@ -1075,6 +1265,7 @@ export default function AdvancedFinancePanel(props: Props) {
     </div>
 
     <h4>{t('۴. شاخص‌های مالی، CFADS و DSCR','4. Financial Metrics, CFADS & DSCR')}</h4>
+    {periodicFinanceResult?.valid&&<p className="fw-hint" role="note">{t('هشدار: شاخص‌های این بخش از مدل سالانهٔ ساده (ظرفیت/قیمت کلی) محاسبه می‌شوند و با نتایج مدل دوره‌ای (کارت‌های پایین‌تر و مرحلهٔ ۸) که از داده‌های تفصیلی ساخته شده تفاوت دارند؛ برای تصمیم‌گیری از نتایج دوره‌ای استفاده کنید.','Note: the indicators in this section come from the simplified annual model (aggregate capacity/price) and differ from the detailed periodic results (cards below and step 8); use the periodic results for decisions.')}</p>}
     <div className="fw-kpis">
       <article><small>{tr('NPV پروژه')}</small><b>{money(result.npvProject??NaN)}</b></article>
        <article><small>NPVR {tr('پروژه')}</small><b>{result.npvrProject==null?'—':money(result.npvrProject)}</b></article>
@@ -1096,6 +1287,27 @@ export default function AdvancedFinancePanel(props: Props) {
     <p className="fw-hint">{tr('ردیف‌ها تغییر حجم/ظرفیت و ستون‌ها تغییر قیمت فروش را نشان می‌دهند. مقادیر NPV پروژه با همان برنامه وام، مالیات و سرمایه در گردش دوباره محاسبه می‌شوند.')}</p>
     {salesTaxLedgerActive&&<p className="fw-hint" role="status">{t('تحلیل حساسیت و سناریوها موقتاً غیرفعال است؛ تغییر قیمت/حجم باید دفتر مالیات خروجی، اعتبار ورودی و پرداخت‌ها را دوباره محاسبه کند تا نتایج نادرست تولید نشود.','Sensitivity and scenarios are temporarily disabled: price/volume changes must recalculate output tax, input credits and remittances before producing valid results.')}</p>}
     <div style={{overflowX:'auto'}}><table className="fw-table"><thead><tr><th>{tr('حجم \\ قیمت')}</th>{[-20,-10,0,10,20].map(v=><th key={v}>{v}%</th>)}</tr></thead><tbody>{sensitivity.map((row,i)=><tr key={i}><th>{[-20,-10,0,10,20][i]}%</th>{row.map((cell,j)=><td key={j}>{cell.npv==null?'—':money(cell.npv)}</td>)}</tr>)}</tbody></table></div>
+    <h4>{t('هدف‌یابی بازده مطلوب (COMFAR: Desired IRR / NPV)','Desired IRR / NPV goal seek (COMFAR)')}</h4>
+    {periodicFinanceInput&&periodicFinanceResult?.valid&&!salesTaxLedgerActive&&!hasUnpostedStageInventoryData?<div className="fw-validation" style={{padding:10}}>
+     <div className="fw-grid">
+      <label className="fw-field"><span>{t('هدف','Target')}</span><select value={goalKind} onChange={e=>setGoalKind(e.target.value as 'irr'|'npv')}><option value="irr">IRR (%)</option><option value="npv">NPV</option></select></label>
+      <label className="fw-field"><span>{t('مقدار مطلوب','Desired value')}</span><input type="number" value={goalValue} onChange={e=>setGoalValue(e.target.value)}/></label>
+      {(['price','volume','variableCost','fixedCost','capex'] as const).map(d=><label className="fw-field" key={d}><span>{({price:t('قیمت فروش','Sales price'),volume:t('مقدار فروش','Sales quantity'),variableCost:t('هزینهٔ متغیر','Variable cost'),fixedCost:t('هزینهٔ ثابت','Fixed cost'),capex:t('سرمایه‌گذاری ثابت','Fixed investment')})[d]} ({t('حداکثر تغییر ٪؛ ترتیب ثابت','max change %; fixed order')})</span><input type="number" value={goalMax[d]} onChange={e=>setGoalMax({...goalMax,[d]:e.target.value})}/></label>)}
+     </div>
+     <button type="button" className="secondary-button" onClick={()=>{
+      const raw=Number(goalValue)
+      const target={kind:goalKind,value:goalKind==='irr'?raw/100:raw}
+      const steps=(['price','volume','variableCost','fixedCost','capex'] as const).filter(d=>goalMax[d]!==''&&Number(goalMax[d])!==0).map(d=>({driver:d,maxChangePercent:Number(goalMax[d])}))
+      setGoalResult(goalValue===''||!Number.isFinite(raw)?{found:false,issues:[t('مقدار مطلوب را وارد کنید.','Enter a desired value.')],warnings:[],baseValue:null,finalValue:null,changes:{price:0,volume:0,variableCost:0,fixedCost:0,capex:0},steps:[],iterations:0}:seekDesiredReturn({target,steps,evaluate:c=>evaluatePeriodicDriverChanges(periodicFinanceInput,c)}))
+     }}>{t('شروع محاسبه','Start calculation')}</button>
+     {goalResult&&<div className="fw-hint" role="status">
+      {goalResult.issues.length?goalResult.issues.join(' '):<>
+       <div><b>{goalResult.found?t('هدف حاصل شد','Target achieved'):t('هدف با تغییرات مجاز حاصل نشد','Target not reached within allowed changes')}</b> · {t('پایه','Base')}={goalKind==='irr'?((goalResult.baseValue??NaN)*100).toFixed(2)+'%':money(goalResult.baseValue??NaN)} · {t('نهایی','Final')}={goalKind==='irr'?((goalResult.finalValue??NaN)*100).toFixed(2)+'%':money(goalResult.finalValue??NaN)}</div>
+       <table className="fw-table"><thead><tr><th>{t('متغیر','Variable')}</th><th>{t('تغییر اعمال‌شده ٪','Applied %')}</th><th>{goalKind==='irr'?'IRR achieved':'NPV achieved'}</th></tr></thead><tbody>{goalResult.steps.map(r=><tr key={r.driver}><td>{r.driver}</td><td>{r.appliedChangePercent}</td><td>{r.achieved===null?'—':goalKind==='irr'?(r.achieved*100).toFixed(2)+'%':money(r.achieved)}</td></tr>)}</tbody></table>
+       {goalResult.warnings.map((w,i)=><div key={i}>⚠ {w}</div>)}
+      </>}
+     </div>}
+    </div>:<p className="fw-hint">{t('هدف‌یابی پس از معتبر شدن مدل دوره‌ای در دسترس است.','Goal seek is available once the periodic model is valid.')}</p>}
     <h4>{t('۶. سناریوهای خوش‌بینانه و بدبینانه','6. Optimistic & Pessimistic Scenarios')}</h4>
     {scenarios?<div className="fw-grid">
       <div className="fw-result">{tr('بدبینانه')} · NPV {money(scenarios.pessimistic.npvProject??NaN)} · IRR {scenarios.pessimistic.irrProject==null?'—':money(scenarios.pessimistic.irrProject*100)+'٪'}</div>
@@ -1139,6 +1351,10 @@ export default function AdvancedFinancePanel(props: Props) {
       <div className="fw-kpis">
         <article><small>NPV {t('پروژه','Project')}</small><b>{money(periodicFinanceResult.npvProject??NaN)}</b></article>
         <article><small>NPVR {t('پروژه','Project')}</small><b>{periodicFinanceResult.npvrProject==null?'—':money(periodicFinanceResult.npvrProject)}</b></article>
+        <article><small>{t('بازگشت سرمایه ساده (سال)','Simple payback (years)')}</small><b>{periodicFinanceResult.simplePaybackYears==null?'—':periodicFinanceResult.simplePaybackYears.toFixed(2)}</b></article>
+        <article><small>{t('بازگشت سرمایه پویا (سال)','Dynamic payback (years)')}</small><b>{periodicFinanceResult.dynamicPaybackYears==null?'—':periodicFinanceResult.dynamicPaybackYears.toFixed(2)}</b></article>
+        <article><small>{t('NPV کوتاه‌مدت پروژه','Short NPV project')} ({periodicFinanceResult.shortNpvYears??'—'} {t('سال','y')})</small><b>{periodicFinanceResult.shortNpvProject==null?'—':money(periodicFinanceResult.shortNpvProject)}</b></article>
+        <article><small>{t('NPV کوتاه‌مدت سهامدار','Short NPV equity')}</small><b>{periodicFinanceResult.shortNpvEquity==null?'—':money(periodicFinanceResult.shortNpvEquity)}</b></article>
         <article><small>PVI</small><b>{money(periodicFinanceResult.presentValueInvestment??NaN)}</b></article>
         <article><small>IRR {t('پروژه','Project')}</small><b>{periodicFinanceResult.irrProject==null?'—':money(periodicFinanceResult.irrProject)+'%'}</b></article>
         <article><small>MIRR {t('پروژه','Project')}</small><b>{periodicFinanceResult.mirrProject==null?'—':money(periodicFinanceResult.mirrProject)+'%'}</b></article>
@@ -1242,6 +1458,172 @@ export default function AdvancedFinancePanel(props: Props) {
           <tbody>{periodicStatements.map(row=><tr key={row.period}><td>{row.period}</td><td>{row.endDate}</td><td>{money(row.incomeStatement.ebit)}</td><td>{money(row.incomeStatement.shortTermDepositInterest)}</td><td>{money(row.incomeStatement.profitBeforeTax)}</td><td>{money(row.incomeStatement.foreignExchangeGainLoss)}</td><td>{money(row.incomeStatement.taxableDeductions)}</td><td>{money(row.incomeStatement.taxBeforeCredits)}</td><td>{money(row.incomeStatement.taxCredits)}</td><td>{money(row.incomeStatement.tax)}</td><td>{money(row.incomeStatement.netIncome)}</td><td>{money(row.cashFlowStatement.operatingCashFlow)}</td><td>{money(row.cashFlowStatement.investingCashFlow)}</td><td>{money(row.cashFlowStatement.financingCashFlow)}</td><td>{money(row.cashFlowStatement.closingCash)}</td><td>{money(row.balanceSheet.cashInHand)}</td><td>{money(row.balanceSheet.shortTermDeposits)}</td><td>{money(row.balanceSheet.debt)}</td><td>{money(row.balanceSheet.netWorkingCapital)}</td><td>{money(row.balanceSheet.rawMaterialsInventory)}</td><td>{money(row.balanceSheet.workInProgressInventory)}</td><td>{money(row.balanceSheet.otherNetWorkingCapital)}</td><td>{money(row.balanceSheet.paidInCapital)}</td><td>{money(row.balanceSheet.retainedEarnings)}</td><td>{money(row.balanceSheet.grants)}</td><td>{money(row.balanceSheet.totalAssets)}</td><td>{money(row.balanceSheet.totalLiabilitiesAndEquity)}</td><td>{money(row.balanceSheet.netFixedAssets)}</td><td>{money(row.balanceSheet.balanceDifference)} {row.balanceSheet.reconciled?'✓':'⚠'}</td></tr>)}</tbody>
         </table>
       </div>
+      {productContribution&&<div style={{overflowX:'auto',marginTop:12}}>
+        <h4>{t('حاشیه و مشارکت مستقیم به تفکیک محصول و سربه‌سر (COMFAR X.C.6)','Direct contribution by product & break-even (COMFAR X.C.6)')}</h4>
+        {productContribution.valid?<>
+         {[{productId:t('همه محصولات','All products'),rows:productContribution.totals},...productContribution.products].map(p=><div key={p.productId}><strong>{p.productId}</strong>
+          <table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('فروش','Sales')}</th><th>{t('هزینه متغیر','Variable cost')}</th><th>{t('حاشیه متغیر','Variable margin')}</th><th>%</th><th>{t('هزینه ثابت مستقیم','Direct fixed cost')}</th><th>{t('مشارکت مستقیم','Direct contribution')}</th><th>%</th><th>{t('فروش سربه‌سر','Break-even sales')}</th><th>{t('نسبت سربه‌سر ٪','Break-even %')}</th></tr></thead>
+          <tbody>{p.rows.map(r=>{const f=(v:number|null,d=1)=>v===null?'—':v.toLocaleString(undefined,{maximumFractionDigits:d});return <tr key={r.period}><td>{r.period}</td><td>{money(r.revenue)}</td><td>{money(r.variableCost)}</td><td>{money(r.variableMargin)}</td><td>{f(r.variableMarginPercent)}</td><td>{money(r.fixedCost)}</td><td>{money(r.directContribution)}</td><td>{f(r.directContributionPercent)}</td><td>{r.breakEvenSales===null?'—':money(r.breakEvenSales)}</td><td>{f(r.breakEvenCapacityPercent)}</td></tr>})}</tbody></table>
+          {p.rows[0]?.variableByNature&&<details><summary>{t('تفکیک به مواد / پرسنل / بازاریابی / سایر','Split by material / personnel / marketing / other')}</summary>
+           <table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th>{(['material','personnel','marketing','other'] as const).map(k=><th key={'v'+k}>{t('متغیر','Var.')} {({material:t('مواد','Material'),personnel:t('پرسنل','Personnel'),marketing:t('بازاریابی','Marketing'),other:t('سایر','Other')})[k]}</th>)}{(['material','personnel','marketing','other'] as const).map(k=><th key={'f'+k}>{t('ثابت','Fixed')} {({material:t('مواد','Material'),personnel:t('پرسنل','Personnel'),marketing:t('بازاریابی','Marketing'),other:t('سایر','Other')})[k]}</th>)}</tr></thead>
+           <tbody>{p.rows.map(r=><tr key={r.period}><td>{r.period}</td>{(['material','personnel','marketing','other'] as const).map(k=><td key={'v'+k}>{money(r.variableByNature?.[k]??0)}</td>)}{(['material','personnel','marketing','other'] as const).map(k=><td key={'f'+k}>{money(r.fixedByNature?.[k]??0)}</td>)}</tr>)}</tbody></table></details>}
+         </div>)}
+         {operatingBridge.length>0&&<div style={{overflowX:'auto'}}><strong>{t('از مشارکت مستقیم تا سود ناخالص عملیاتی','From direct contribution to gross profit from operations')}</strong>
+          <table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('مشارکت مستقیم','Direct contribution')}</th><th>{t('هزینه غیرمستقیم تخصیص‌نیافته','Unallocated indirect costs')}</th><th>{t('مشارکت','Contribution')}</th><th>{t('استهلاک','Depreciation')}</th><th>{t('حاشیه عملیاتی','Operational margin')}</th><th>{t('سایر اقلام (تراز با EBIT)','Other items (to EBIT)')}</th><th>{t('بهره سپرده کوتاه‌مدت','Short-term deposit interest')}</th><th>{t('هزینه‌های مالی','Financial costs')}</th><th>{t('سود ناخالص عملیاتی','Gross profit from operations')}</th><th>%</th><th>{t('فروش سربه‌سر (با هزینه مالی)','Break-even sales (incl. finance)')}</th><th>{t('نسبت سربه‌سر ٪ (با هزینه مالی)','Break-even % (incl. finance)')}</th></tr></thead>
+          <tbody>{operatingBridge.map(r=><tr key={r.period}><td>{r.period}</td><td>{money(r.directContribution)}</td><td>{money(r.unallocatedIndirectCosts)}</td><td>{money(r.contribution)}</td><td>{money(r.depreciation)}</td><td>{money(r.operationalMargin)}</td><td>{money(r.otherItems)}</td><td>{money(r.depositInterest)}</td><td>{money(r.financialCosts)}</td><td>{money(r.grossProfitFromOperations)}</td><td>{r.grossProfitPercent===null?'—':r.grossProfitPercent.toFixed(1)}</td><td>{r.breakEvenInclFinanceSales===null?'—':money(r.breakEvenInclFinanceSales)}</td><td>{r.breakEvenInclFinancePercent===null?'—':r.breakEvenInclFinancePercent.toFixed(1)}</td></tr>)}</tbody></table></div>}
+         {productContribution.products.length>1&&<div style={{overflowX:'auto'}}><strong>{t('شاخص‌های سودآوری محصول (با تسهیم هزینه)','Product profitability indicators (cost allocation)')}</strong>
+          <div className="fw-grid">
+           <label className="fw-field"><span>{t('سال مرجع (دوره)','Reference period')}</span><input type="number" min={1} max={operatingBridge.length} value={profPeriod} onChange={e=>setProfPeriod(Number(e.target.value)||1)}/></label>
+           <label className="fw-field"><span>{t('کلید تسهیم','Allocation key')}</span><select value={profKey} onChange={e=>setProfKey(e.target.value as ProductProfitabilityKey)}><option value="direct-cost">{t('هزینه مستقیم','Direct cost')}</option><option value="sales-revenue">{t('درآمد فروش','Sales revenue')}</option><option value="equal-products">{t('مساوی بین محصولات','Equal per product')}</option><option value="user-defined">{t('درصد کاربر','User-defined %')}</option></select></label>
+           {profKey==='user-defined'&&productContribution.products.map(p=><label className="fw-field" key={p.productId}><span>{p.productId} %</span><input type="number" value={profPercent[p.productId]??''} onChange={e=>setProfPercent({...profPercent,[p.productId]:e.target.value})}/></label>)}
+          </div>
+          {productProfitability?.valid?<table className="fw-table"><thead><tr><th>{t('محصول','Product')}</th><th>{t('فروش','Sales')}</th><th>{t('هزینه کارخانه','Factory cost')}</th><th>{t('حاشیه','Margin')} %</th><th>{t('پوشش','Coverage')}</th><th>{t('هزینه عملیاتی','Operating cost')}</th><th>{t('حاشیه','Margin')} %</th><th>{t('پوشش','Coverage')}</th><th>{t('کل هزینه تولید','Total production cost')}</th><th>{t('حاشیه','Margin')} %</th><th>{t('پوشش','Coverage')}</th></tr></thead>
+           <tbody>{productProfitability.rows.map(r=>{const f=(v:number|null,d=2)=>v===null?'—':v.toLocaleString(undefined,{maximumFractionDigits:d});return <tr key={r.productId}><td>{r.productId}</td><td>{money(r.revenue)}</td><td>{money(r.factoryCost)}</td><td>{f(r.factoryMarginPercent,1)}</td><td>{f(r.factoryCoverage)}</td><td>{money(r.operatingCost)}</td><td>{f(r.operatingMarginPercent,1)}</td><td>{f(r.operatingCoverage)}</td><td>{money(r.totalProductionCost)}</td><td>{f(r.totalMarginPercent,1)}</td><td>{f(r.totalCoverage)}</td></tr>})}</tbody></table>:<p className="fw-hint">{productProfitability?.issues.join(' ')}</p>}
+         </div>}
+         <p className="fw-hint">{t('هزینهٔ فروش هر محصول (میانگین موزون با تعدیل موجودی) بر اساس درصدهای ثابت/متغیر اقلام هزینهٔ مستقیم و وزن هزینهٔ هر قلم تفکیک شده است. مرکز هزینه و هزینه‌های غیرمستقیم تخصیص‌نیافته در این جدول نیستند.','Each product cost of sales (weighted average, stock-adjusted) is split by the fixed/variable percentages of its direct cost items weighted by cost. Cost-centre and unallocated indirect costs are not in this table.')}</p>
+        {props.costCentres&&props.costCentres.length>0&&<div style={{marginTop:12}}>
+          <h5>{t('تخصیص مراکز هزینه به محصول (COMFAR VII.J)','Cost-centre allocation to products (COMFAR VII.J)')}</h5>
+          <p className="fw-hint">{t('هزینهٔ غیرمستقیم هر مرکز فقط بین محصولات تخصیص‌یافته به همان مرکز تسهیم می‌شود (محصول = مرکز سود). اقلام بدون مرکز بین همهٔ محصولات تسهیم می‌شوند.','Indirect cost of a centre is allocated only to the products assigned to it (product = profit centre). Items without a centre are spread over all products.')}</p>
+          {allocRegister.map(it=><div className="fw-grid" key={it.id}>
+            <label className="fw-field"><span>{t('شرح','Item')}</span><input value={it.label} onChange={e=>setAllocRegister(r=>r.map(x=>x.id===it.id?{...x,label:e.target.value}:x))}/></label>
+            <label className="fw-field"><span>{t('منبع مبلغ','Amount source')}</span><select value={it.source} onChange={e=>setAllocRegister(r=>r.map(x=>x.id===it.id?{...x,source:e.target.value as AllocRegisterItem['source']}:x))}>
+              <option value="manual">{t('ورودی دستی (برای دورهٔ انتخاب‌شده)','Manual (selected period)')}</option><option value="unallocated">{t('هزینهٔ غیرمستقیم تخصیص‌نیافته (پل عملیاتی)','Unallocated indirect (bridge)')}</option><option value="depreciation">{t('استهلاک','Depreciation')}</option><option value="finance">{t('هزینه‌های مالی','Financial costs')}</option></select></label>
+            {it.source==='manual'&&<label className="fw-field"><span>{t('مبلغ دورهٔ','Amount, period')} {profPeriod}</span><input type="number" min={0} value={it.amounts[String(profPeriod)]??''} onChange={e=>setAllocRegister(r=>r.map(x=>x.id===it.id?{...x,amounts:{...x.amounts,[String(profPeriod)]:e.target.value}}:x))}/></label>}
+            <label className="fw-field"><span>{t('مرکز هزینه','Cost centre')}</span><select value={it.centreId} onChange={e=>setAllocRegister(r=>r.map(x=>x.id===it.id?{...x,centreId:e.target.value}:x))}><option value="">{t('— همهٔ محصولات','— all products')}</option>{props.costCentres!.map(c=><option key={c.id} value={c.id}>{c.name||c.code||c.id}</option>)}</select></label>
+            <label className="fw-field"><span>{t('کلید تسهیم','Key')}</span><select value={it.key} onChange={e=>setAllocRegister(r=>r.map(x=>x.id===it.id?{...x,key:e.target.value as AllocationKey}:x))}>{ALLOCATION_KEYS.map(k=><option key={k} value={k}>{({'direct-cost':t('هزینه مستقیم','Direct cost'),'direct-factory-cost':t('هزینه مستقیم کارخانه','Direct factory cost'),'direct-material-cost':t('هزینه مواد مستقیم','Direct material cost'),'direct-labour-cost':t('هزینه دستمزد مستقیم','Direct labour cost'),'sales-revenue':t('درآمد فروش','Sales revenue'),'equal-products':t('مساوی بین محصولات','Equally among products'),'user-defined':t('کلید تعریف‌شده توسط کاربر','User-defined')})[k]}</option>)}</select></label>
+            {it.key==='user-defined'&&productContribution.products.map(p=><label className="fw-field" key={p.productId}><span>{p.productId} %</span><input type="number" min={0} max={100} value={it.percent[p.productId]??''} onChange={e=>setAllocRegister(r=>r.map(x=>x.id===it.id?{...x,percent:{...x.percent,[p.productId]:e.target.value}}:x))}/></label>)}
+            <button type="button" className="secondary-button" onClick={()=>setAllocRegister(r=>r.filter(x=>x.id!==it.id))}>{t('حذف','Remove')}</button>
+          </div>)}
+          <button type="button" className="secondary-button" onClick={()=>setAllocRegister(r=>[...r,{id:'alloc-'+Date.now()+'-'+r.length,label:'',source:'manual',centreId:'',key:'direct-cost',amounts:{},percent:{}}])}>{t('افزودن قلم هزینهٔ غیرمستقیم','Add indirect cost item')}</button>
+          {costCentreAllocation?.valid&&<>
+            {costCentreAllocation.issues.length>0&&<div className="fw-validation" role="alert">{costCentreAllocation.issues.map(x=><div key={x}>{x}</div>)}</div>}
+            <table className="fw-table"><thead><tr><th>{t('مرکز هزینه','Cost centre')}</th><th>{t('گروه','Group')}</th><th>{t('هزینهٔ مستقیم','Direct')}</th><th>{t('هزینهٔ غیرمستقیم','Indirect')}</th><th>{t('جمع','Total')}</th></tr></thead>
+              <tbody>{costCentreAllocation.centres.map(c=><tr key={c.centreId}><td>{c.name}</td><td>{c.group??'—'}</td><td>{money(c.direct)}</td><td>{money(c.indirect)}</td><td>{money(c.total)}</td></tr>)}</tbody></table>
+            <table className="fw-table"><thead><tr><th>{t('محصول','Product')}</th><th>{t('فروش','Sales')}</th><th>{t('هزینهٔ مستقیم','Direct cost')}</th><th>{t('هزینهٔ تخصیصی','Allocated')}</th><th>{t('حاشیهٔ سود','Margin')}</th><th>%</th></tr></thead>
+              <tbody>{costCentreAllocation.products.map(r=><tr key={r.productId}><td>{r.productId}</td><td>{money(r.revenue)}</td><td>{money(r.directCost)}</td><td>{money(r.allocatedIndirect)}</td><td>{money(r.margin)}</td><td>{r.marginPercent===null?'—':r.marginPercent.toFixed(1)}</td></tr>)}</tbody></table>
+            <p className="fw-hint">{t('جمع تخصیص‌یافته','Allocated total')}: {money(costCentreAllocation.totalAllocated)} · {t('تخصیص‌نیافته','Unallocated')}: {money(costCentreAllocation.unallocated)}</p>
+          </>}
+          {costCentreSchedule&&<div style={{overflowX:'auto',marginTop:12}} data-testid="cost-centre-schedule">
+            <h5>{t('جدول هزینه به تفکیک مرکز هزینه در طول افق برنامه‌ریزی (COMFAR فصل X)','Cost by cost centre over the planning horizon (COMFAR chapter X)')}</h5>
+            {!costCentreSchedule.valid?<div className="fw-validation" role="alert">{costCentreSchedule.issues.map(x=><div key={x}>{x}</div>)}</div>:<>
+              {costCentreSchedule.issues.length>0&&<div className="fw-validation" role="status">{costCentreSchedule.issues.map(x=><div key={x}>{x}</div>)}</div>}
+              <table className="fw-table"><thead><tr><th>{t('مرکز هزینه','Cost centre')}</th><th>{t('نوع','Type')}</th>{costCentreSchedule.totalByPeriod.map((_,i)=><th key={i}>{i+1}</th>)}<th>{t('جمع','Total')}</th></tr></thead><tbody>
+                {costCentreSchedule.centres.flatMap(c=>[
+                  <tr key={c.centreId+'d'}><td rowSpan={3}>{c.name}{c.group?' ('+c.group+')':''}</td><td>{t('مستقیم','Direct')}</td>{c.direct.map((v,i)=><td key={i}>{money(v)}</td>)}<td>{money(c.direct.reduce((a,b)=>a+b,0))}</td></tr>,
+                  <tr key={c.centreId+'i'}><td>{t('غیرمستقیم','Indirect')}</td>{c.indirect.map((v,i)=><td key={i}>{money(v)}</td>)}<td>{money(c.indirect.reduce((a,b)=>a+b,0))}</td></tr>,
+                  <tr key={c.centreId+'t'}><td><strong>{t('جمع','Total')}</strong></td>{c.total.map((v,i)=><td key={i}><strong>{money(v)}</strong></td>)}<td><strong>{money(c.sum)}</strong></td></tr>])}
+                <tr><td colSpan={2}><strong>{t('جمع همهٔ مراکز','All centres')}</strong></td>{costCentreSchedule.totalByPeriod.map((v,i)=><td key={i}><strong>{money(v)}</strong></td>)}<td><strong>{money(costCentreSchedule.grandTotal)}</strong></td></tr>
+              </tbody></table>
+              <table className="fw-table"><thead><tr><th>{t('گروه مرکز هزینه','Cost-centre group')}</th>{costCentreSchedule.totalByPeriod.map((_,i)=><th key={i}>{i+1}</th>)}<th>{t('جمع','Total')}</th></tr></thead><tbody>
+                {costCentreSchedule.groups.map(g=><tr key={g.group}><td>{g.group==='none'?t('بدون گروه','No group'):g.group}</td>{g.total.map((v,i)=><td key={i}>{money(v)}</td>)}<td>{money(g.sum)}</td></tr>)}</tbody></table>
+              <table className="fw-table"><thead><tr><th>{t('محصول (مرکز سود)','Product (profit centre)')}</th><th>{t('ردیف','Line')}</th>{costCentreSchedule.totalByPeriod.map((_,i)=><th key={i}>{i+1}</th>)}<th>{t('جمع','Total')}</th></tr></thead><tbody>
+                {costCentreSchedule.products.flatMap(p=>[
+                  <tr key={p.productId+'a'}><td rowSpan={2}>{p.productId}</td><td>{t('هزینهٔ تخصیصی','Allocated')}</td>{p.allocated.map((v,i)=><td key={i}>{money(v)}</td>)}<td>{money(p.allocatedSum)}</td></tr>,
+                  <tr key={p.productId+'m'}><td>{t('حاشیهٔ سود','Margin')}</td>{p.margin.map((v,i)=><td key={i}>{money(v)}</td>)}<td>{money(p.marginSum)}</td></tr>])}</tbody></table>
+            </>}
+          </div>}
+        </div>}
+        </>:<p className="fw-hint">{productContribution.issues.join(' ')}</p>}
+      </div>}
+      {stockPhase&&<div style={{overflowX:'auto',marginTop:12}}>
+        <h4>{t('مدل موجودی COMFAR (Stock model — XI.K)','COMFAR stock model (XI.K)')}</h4>
+        <p className="fw-hint">{t('موجودی اولیه (مانده ابتدایی + موجودی‌های اولیهٔ دورهٔ ساخت) در نخستین دوره‌های بهره‌برداری مصرف و نیاز سرمایه در گردش کاهش می‌یابد. مقادیر هر دوره را با ویرگول جدا کنید؛ تعداد دوره‌های ساخت','Initial stocks (starting balance + construction-phase initial stocks) are consumed in the earliest production periods and reduce working capital. Enter per-period values separated by commas; construction periods')}: {stockPhase.construction}, {t('دوره‌های بهره‌برداری','production periods')}: {stockPhase.production.length}.</p>
+        {stockRegister.map(it=>{const set=(patch:Partial<StockRegisterItem>)=>setStockRegister(r=>r.map(x=>x.id===it.id?{...x,...patch}:x));return <div className="fw-grid" key={it.id}>
+          <label className="fw-field"><span>{t('نام قلم','Item')}</span><input value={it.name} onChange={e=>set({name:e.target.value})}/></label>
+          <label className="fw-field"><span>{t('طبقه','Category')}</span><select value={it.category} onChange={e=>{const c=e.target.value as StockCategory;set({category:c,mode:c==='material'?it.mode:'value'})}}>
+            <option value="material">{t('مواد (اولیه/ملزومات/انرژی/قطعات)','Material')}</option><option value="work-in-progress">{t('کالای در جریان ساخت','Work in progress')}</option><option value="cash">{t('وجه نقد','Cash in hand')}</option><option value="receivable">{t('حساب‌های دریافتنی','Receivables')}</option><option value="payable">{t('حساب‌های پرداختنی','Payables')}</option></select></label>
+          {it.category==='material'&&<label className="fw-field"><span>{t('الگوریتم','Algorithm')}</span><select value={it.mode} onChange={e=>set({mode:e.target.value as StockMode})}><option value="value">{t('ارزش کل','Total value')}</option><option value="quantity">{t('مقدار','Quantity')}</option></select></label>}
+          <label className="fw-field"><span>{t('روزهای پوشش','Days coverage')}</span><input type="number" min={1} value={it.daysCoverage} onChange={e=>set({daysCoverage:e.target.value})}/></label>
+          {(it.category==='material'||it.category==='work-in-progress'||it.category==='cash')&&<label className="fw-field"><span>{t('مانده ابتدایی','Starting balance')}</span><input type="number" min={0} value={it.startingBalance} onChange={e=>set({startingBalance:e.target.value})}/></label>}
+          {it.category==='material'&&<label className="fw-field"><span>{t('موجودی اولیه دوره‌های ساخت','Initial stocks (construction)')}</span><input value={it.initialStocks} placeholder={Array(stockPhase.construction).fill(0).join(',')} onChange={e=>set({initialStocks:e.target.value})}/></label>}
+          {it.mode==='value'?<label className="fw-field"><span>{t('مبنا (B) هر دوره','Basis per period')}</span><input value={it.basis} onChange={e=>set({basis:e.target.value})}/></label>:<>
+            <label className="fw-field"><span>{t('مقدار تولید/فروش','Production qty')}</span><input value={it.productionQuantity} onChange={e=>set({productionQuantity:e.target.value})}/></label>
+            <label className="fw-field"><span>{t('مقدار در واحد محصول','Qty per unit')}</span><input value={it.quantityPerUnit} onChange={e=>set({quantityPerUnit:e.target.value})}/></label>
+            <label className="fw-field"><span>{t('قیمت','Price')}</span><input value={it.price} onChange={e=>set({price:e.target.value})}/></label>
+            <label className="fw-field"><span>{t('قیمت موجودی اولیه','Initial price')}</span><input type="number" value={it.initialPrice} onChange={e=>set({initialPrice:e.target.value})}/></label></>}
+          <button type="button" className="secondary-button" onClick={()=>setStockRegister(r=>r.filter(x=>x.id!==it.id))}>{t('حذف','Remove')}</button>
+        </div>})}
+        <button type="button" className="secondary-button" onClick={()=>setStockRegister(r=>[...r,{id:'stock-'+Date.now()+'-'+r.length,name:'',category:'material',mode:'value',daysCoverage:'',startingBalance:'',initialStocks:'',basis:'',productionQuantity:'',quantityPerUnit:'',price:'',initialPrice:''}])}>{t('افزودن قلم موجودی','Add stock item')}</button>
+        {stockModel&&!stockModel.valid&&<div className="fw-validation" role="alert">{stockModel.issues.map(x=><div key={x}>{x}</div>)}</div>}
+        {stockModel?.valid&&<>
+          <table className="fw-table"><thead><tr><th>{t('قلم','Item')}</th><th>{t('موجودی اولیه','Initial stock')}</th>{stockModel.currentAssets.map((_,j)=><th key={j}>{t('دوره','P')} {stockPhase.construction+j+1}</th>)}</tr></thead>
+            <tbody>{stockModel.items.map(r=><tr key={r.id}><td>{r.name}</td><td>{money(r.initialStock)}</td>{r.rows.map(x=><td key={x.period}>{money(x.closingValue)}</td>)}</tr>)}
+              <tr><td><b>{t('خالص سرمایه در گردش','Net working capital')}</b></td><td/>{stockModel.netWorkingCapital.map((v,j)=><td key={j}><b>{money(v)}</b></td>)}</tr>
+              <tr><td>{t('تغییر سرمایه در گردش','Change in NWC')}</td><td/>{stockModel.changeInNetWorkingCapital.map((v,j)=><td key={j}>{money(v)}</td>)}</tr>
+              <tr><td>{t('کاهش موجودی (سایر درآمد)','Released (other income)')}</td><td/>{stockModel.items.reduce((a,r)=>a.map((v,j)=>v+(r.category==='payable'||r.category==='receivable'?0:r.rows[j].releasedAsOtherIncome)),Array(stockModel.currentAssets.length).fill(0) as number[]).map((v,j)=><td key={j}>{money(v)}</td>)}</tr></tbody></table>
+          {props.onApplyStockComponent&&<div>{stockModel.items.map(r=><button type="button" className="secondary-button" key={r.id} onClick={()=>{
+            const reg=stockRegister.find(x=>x.id===r.id)!
+            const cats:Record<StockCategory,NonNullable<WorkingCapitalComponentFormDraft['category']>>={material:'inventory','work-in-progress':'work-in-progress',cash:'cash',receivable:'receivables',payable:'payables'}
+            const initialValue=r.mode==='quantity'?r.initialStock*Number(reg.initialPrice||0):r.initialStock
+            const construction=Array.from({length:stockPhase.construction},(_,j)=>{
+              const is=reg.initialStocks.split(/[\s,،;]+/).filter(Boolean).map(Number)
+              const held=(Number(reg.startingBalance||0)+is.slice(0,j+1).reduce((a,b)=>a+b,0))*(r.mode==='quantity'?Number(reg.initialPrice||0):1)
+              return {period:String(j+1),amount:r.category==='material'||r.category==='work-in-progress'||r.category==='cash'?(j===stockPhase.construction-1?initialValue:held):0}})
+            props.onApplyStockComponent!({id:'stock-model:'+r.id,name:r.name,category:cats[r.category],minimumDaysCoverage:Number(reg.daysCoverage),turnoverCoefficient:null,valuationBasis:'user-defined',
+              periodBalances:[...construction,...r.rows.map(x=>({period:String(stockPhase.construction+x.period),amount:x.closingValue}))]})
+          }}>{t('اعمال در فرم سرمایه در گردش:','Apply to working-capital form:')} {r.name}</button>)}</div>}
+        </>}
+      </div>}
+      {currentSnapshot&&<div style={{overflowX:'auto',marginTop:12}}>
+        <h4>{t('تحلیل افزایشی (COMFAR XIV)','Incremental analysis (COMFAR XIV)')}</h4>
+        <p className="fw-hint">{t('پروژه فعلی «پایه» است؛ گزینهٔ دوم از پروژه‌هایی انتخاب می‌شود که نتایج دوره‌ای آن‌ها قبلاً محاسبه و ذخیره شده و افق برنامه‌ریزی یکسان دارند. اثر افزایشی = گزینهٔ دوم − پایه.','The current project is the base; the 2nd alternative is chosen among projects whose periodic results were calculated and saved and that share the planning horizon. Incremental effect = 2nd − base.')}</p>
+        <div className="fw-grid">
+          <label className="fw-field"><span>{t('پروژهٔ دوم','2nd project')}</span><select value={incrementalSecond} onChange={e=>setIncrementalSecond(e.target.value)}><option value="">{t('— بدون تحلیل افزایشی','— no incremental analysis')}</option>{Object.values(snapshots).filter(x=>x.projectId!==props.projectId).map(x=><option key={x.projectId} value={x.projectId}>{x.projectName}</option>)}</select></label>
+          <label className="fw-field"><span>{t('جدول','Schedule')}</span><select value={incrementalSchedule} onChange={e=>setIncrementalSchedule(e.target.value as IncrementalSchedule)}>{INCREMENTAL_SCHEDULES.map(k=><option key={k} value={k}>{({'financial-planning':t('جریان نقدی برای برنامه‌ریزی مالی','Cash flow for financial planning'),'dcf-total-capital':t('جریان نقدی تنزیل‌شده سرمایهٔ کل','DCF on total capital'),'dcf-equity':t('جریان نقدی تنزیل‌شده سهام','DCF on equity')})[k]}</option>)}</select></label>
+        </div>
+        {incrementalAnalysis&&!incrementalAnalysis.valid&&<div className="fw-validation" role="alert">{incrementalAnalysis.issues.map(x=><div key={x}>{x}</div>)}</div>}
+        {incrementalAnalysis?.valid&&<>
+          <table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('پایه','Base')}</th><th>{t('پروژهٔ دوم','2nd project')}</th><th>{t('افزایشی','Incremental')}</th><th>{t('افزایشی تجمعی','Cumulative')}</th></tr></thead>
+            <tbody>{incrementalAnalysis.incremental.map((v,i)=><tr key={i}><td>{i+1}</td><td>{money(incrementalAnalysis.base[i])}</td><td>{money(incrementalAnalysis.second[i])}</td><td>{money(v)}</td><td>{money(incrementalAnalysis.cumulativeIncremental[i])}</td></tr>)}</tbody></table>
+          {incrementalAnalysis.npv!==null&&<p className="fw-hint">NPV {t('افزایشی','incremental')}: {money(incrementalAnalysis.npv)} · IRR {t('افزایشی','incremental')}: {incrementalAnalysis.irr===null?'—':incrementalAnalysis.irr.toFixed(2)+'%'} · {t('نرخ تنزیل','discount rate')}: {incrementalAnalysis.discountRatePercent}%</p>}
+        </>}
+      </div>}
+      {grossBalanceSheet.length>0&&<div style={{overflowX:'auto',marginTop:12}}>
+        <h4>{t('ترازنامهٔ ناخالص (جاری / غیرجاری)','Gross balance sheet (current / non-current)')}</h4>
+        <table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('دارایی‌های جاری','Current assets')}</th><th>{t('دارایی‌های ثابت و سایر','Fixed & other assets')}</th><th>{t('جمع دارایی‌ها','Total assets')}</th><th>{t('بدهی‌های جاری','Current liabilities')}</th><th>{t('بدهی بلندمدت','Long-term debt')}</th><th>{t('حقوق صاحبان سهام','Equity')}</th><th>{t('جمع بدهی و حقوق','Total liabilities & equity')}</th><th>{t('نسبت جاری','Current ratio')}</th></tr></thead>
+          <tbody>{grossBalanceSheet.map(r=><tr key={r.period}><td>{r.period}</td><td>{money(r.currentAssets)}</td><td>{money(r.fixedAndOtherAssets)}</td><td>{money(r.totalAssets)}</td><td>{money(r.currentLiabilities)}</td><td>{money(r.longTermDebt)}</td><td>{money(r.equity)}</td><td>{money(r.totalLiabilitiesAndEquity)}</td><td>{r.currentRatio===null?'—':r.currentRatio.toFixed(2)}</td></tr>)}</tbody></table>
+        <p className="fw-hint">{t('جاری‌ها از اقلام صریح سرمایه در گردش و وجه نقد؛ دارایی‌های ثابت و سایر = جمع دارایی‌ها − دارایی‌های جاری (شامل دارایی‌های ثابت خالص و هزینه‌های پیش از بهره‌برداری مستهلک‌نشده).','Current items come from explicit working-capital components and cash; fixed & other = total assets − current assets (net fixed assets plus unamortised pre-operating costs).')}</p>
+      </div>}
+      {foreignLoanInfo.length>0&&props.onChangeEconomicAdjustments&&<div style={{overflowX:'auto',marginTop:12}}>
+        <h4>{t('وام‌های خارجی در تحلیل اقتصادی (COMFAR VIII.J)','Foreign loans in the economic analysis (COMFAR VIII.J)')}</h4>
+        <p className="fw-hint">{t('فقط وامی را منتقل کنید که دسترسی به آن منوط به اجرای همین پروژه است. دریافت وام به‌عنوان منفعت و اقساط، بهره و کارمزد به‌عنوان هزینه در زمان پرداخت وارد تحلیل هزینه–فایده می‌شود.','Transfer a loan only if its availability is contingent on the project. Disbursements enter as benefits and principal, interest and fees as costs at the time of payment.')}</p>
+        <table className="fw-table"><thead><tr><th>{t('وام','Loan')}</th><th>{t('ارز','Currency')}</th><th>{t('جمع دریافت','Total disbursement')}</th><th/></tr></thead>
+          <tbody>{foreignLoanInfo.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.currencyCode??'—'}</td><td>{money(l.totalDisbursement)}</td><td>
+            {l.transferred?<button type="button" className="secondary-button" onClick={()=>{props.onChangeEconomicAdjustments!(removeForeignLoanFromEconomic(l.id,props.economicAdjustments??[]));setLoanTransferMessage([])}}>{t('حذف از تحلیل اقتصادی','Remove')}</button>
+            :<button type="button" className="secondary-button" onClick={()=>{const r=transferForeignLoansToEconomic(foreignLoanSources,[l.id],props.economicAdjustments??[]);setLoanTransferMessage(r.issues);if(!r.issues.length)props.onChangeEconomicAdjustments!(r.items)}}>{t('انتقال به تحلیل اقتصادی','Transfer')}</button>}</td></tr>)}</tbody></table>
+        {loanTransferMessage.length>0&&<div className="fw-validation" role="alert">{loanTransferMessage.map(x=><div key={x}>{x}</div>)}</div>}
+      </div>}
+      {periodicRatioRows.length>0&&<div style={{overflowX:'auto',marginTop:12}}>
+        <h4>{t('نسبت‌های مالی و کارایی (COMFAR X.C.7)','Financial & efficiency ratios (COMFAR X.C.7)')}</h4>
+        <table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('بدهی بلندمدت به ارزش ویژه','LT debt / net worth')}</th><th>{t('نسبت جاری','Current ratio')}</th><th>{t('بدهکاران به بستانکاران','Debtors / creditors')}</th><th>{t('جریان نقد به بدهی بلندمدت','Cash flow / LT debt')}</th><th>{t('پوشش خدمت بدهی','LT debt service coverage')}</th><th>{t('فروش به سرمایه','Output / capital')}</th><th>{t('موجودی به فروش','Inventory / sales')}</th><th>{t('جریان نقد خالص به فروش','Net cash flow / sales')}</th><th>{t('سرمایه‌گذاری به هزینه پرسنلی','Investment / personnel cost')}</th></tr></thead>
+        <tbody>{periodicRatioRows.map(r=>{const f=(v:number|null)=>v===null?'—':v.toLocaleString(undefined,{maximumFractionDigits:3});return <tr key={r.period}><td>{r.period}</td><td>{f(r.ltDebtToNetWorth)}</td><td>{f(r.currentRatio)}</td><td>{f(r.debtorsToCreditors)}</td><td>{f(r.cashFlowToLtDebt)}</td><td>{f(r.ltDebtServiceCoverage)}</td><td>{f(r.outputToCapital)}</td><td>{f(r.inventoryTurnover)}</td><td>{f(r.netCashFlowToOutput)}</td><td>{f(r.investmentToPersonnelCost)}</td></tr>})}</tbody></table>
+        <p className="fw-hint">{t('نسبت جاری و بدهکاران به بستانکاران از اقلام صریح سرمایه در گردش (مطالبات، پرداختنی‌ها و ...) محاسبه می‌شود؛ بدون ورود این اقلام «—» نمایش داده می‌شود. نسبت سرمایه‌گذاری به هزینه پرسنلی نیازمند هزینه پرسنلی هر دوره است.','Current ratio and debtors/creditors use the explicit working-capital items (receivables, payables, ...); without them they show —. Investment/personnel cost needs per-period personnel cost.')}</p>
+      </div>}
+      {periodicFinanceResult?.valid&&<div style={{overflowX:'auto',marginTop:12}}>
+        <h4>{t('تحلیل پارامتریک (COMFAR XIII.B)','Parametric analysis (COMFAR XIII.B)')}</h4>
+        <div className="fw-grid">
+          <label className="fw-field"><span>{t('نمودار','Chart')}</span><select value={paramChart} onChange={e=>{const c=e.target.value as ParametricChart;setParamChart(c);if(!isParametricApplicable(c,paramVariable))setParamVariable(PARAMETRIC_APPLICABILITY[c][0])}}>{(Object.keys(PARAMETRIC_CHART_LABELS) as ParametricChart[]).map(c=><option key={c} value={c}>{PARAMETRIC_CHART_LABELS[c]}</option>)}</select></label>
+          <label className="fw-field"><span>{t('تغییر متغیر','Variation of')}</span><select value={paramVariable} onChange={e=>setParamVariable(e.target.value as ParametricVariable)}>{PARAMETRIC_APPLICABILITY[paramChart].map(v=><option key={v} value={v}>{PARAMETRIC_VARIABLE_LABELS[v]}</option>)}</select></label>
+          <label className="fw-field"><span>{t('تغییر ± (٪)','Variation ± (%)')}</span><input type="number" min={1} max={99} value={paramPercent} onChange={e=>setParamPercent(e.target.value)}/></label>
+        </div>
+        {parametricAnalysis?.valid?<table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('پایه','Base')}</th><th>+{paramPercent}%</th><th>−{paramPercent}%</th></tr></thead>
+          <tbody>{parametricAnalysis.periods.map((p,i)=>{const f=(v:number|null)=>v===null?'—':v.toLocaleString(undefined,{maximumFractionDigits:3});return <tr key={p}><td>{p}</td><td>{f(parametricAnalysis.base[i])}</td><td>{f(parametricAnalysis.up[i])}</td><td>{f(parametricAnalysis.down[i])}</td></tr>})}</tbody></table>
+          :<p className="fw-hint">{parametricAnalysis?.issues.join(' ')||t('نتایج دوره‌ای در دسترس نیست.','Periodic results unavailable.')}</p>}
+        <p className="fw-hint">{t('طبق COMFAR فقط اثر مالیات بر درآمد لحاظ می‌شود؛ سرمایه در گردش، کسری/مازاد نقدی و بهرهٔ پرداختنی تغییر نمی‌کنند. برای اثر کامل از تحلیل حساسیت چندمتغیره استفاده کنید.','As in COMFAR only the income-tax effect is carried; working capital, cash deficits and interest are not re-derived. Use the multivariable sensitivity for full effects.')}</p>
+      </div>}
+      {(props.periodicAdjustmentIssues?.length??0)>0&&<div className="fw-validation" role="alert">{props.periodicAdjustmentIssues!.map(x=><div key={x}>{x}</div>)}</div>}
+      {props.equityClasses&&props.equityClasses.length>0&&periodicFinanceResult&&<div style={{overflowX:'auto'}}><h5>{t('NPV سهامدار به تفکیک گروه سهام','Equity NPV by equity class')}</h5><table className="fw-table"><thead><tr><th>{t('گروه','Class')}</th><th>{t('سهم %','Share %')}</th><th>{t('نرخ تنزیل %','Discount rate %')}</th><th>NPV</th></tr></thead><tbody>{props.equityClasses.map((row,i)=><tr key={i}><td>{row.name}</td><td>{row.sharePercent}</td><td>{row.ratePercent}</td><td>{row.ratePercent==null?'—':money(calculatePeriodicNpv(periodicFinanceResult.rows.map(r=>r.equityFreeCashFlow),props.projectPeriods??[],row.ratePercent,props.dayCountBasis??365,props.cashFlowTiming==='mid-period'?'mid-period':'period-end',props.valuationDate||undefined,props.discountConvention??'actual-days',periodsPerYear))}</td></tr>)}</tbody></table></div>}
+      {productOperatingSchedule?.valid&&<><h5>{t('تسهیم هزینهٔ غیرمستقیم بین محصولات (COMFAR)','Indirect-cost allocation between products (COMFAR)')}</h5>
+      <div className="fw-grid"><label className="fw-field"><span>{t('کل هزینهٔ غیرمستقیم دوره‌های پروژه','Total indirect cost over the project')}</span><input type="number" min={0} value={indirect.total} onChange={e=>setIndirect({...indirect,total:e.target.value})}/></label><label className="fw-field"><span>{t('مبنای تسهیم','Allocation key')}</span><select value={indirect.key} onChange={e=>setIndirect({...indirect,key:e.target.value as typeof indirect.key})}><option value="direct-cost">{t('هزینهٔ مستقیم','Direct cost')}</option><option value="sales-revenue">{t('درآمد فروش','Sales revenue')}</option><option value="equal-products">{t('مساوی بین محصولات','Equal per product')}</option><option value="user-defined">{t('درصد دلخواه','User-defined %')}</option></select></label></div>
+      {indirect.key==='user-defined'&&indirectAllocation&&<div className="fw-grid">{[...new Set(productOperatingSchedule.rows.map(row=>row.productId))].map(id=><label className="fw-field" key={id}><span>{id} %</span><input type="number" min={0} max={100} value={indirect.percent[id]??''} onChange={e=>setIndirect({...indirect,percent:{...indirect.percent,[id]:e.target.value}})}/></label>)}</div>}
+      {indirectAllocation?.error&&<p className="fw-hint">{indirectAllocation.error==='single-product'?t('تسهیم نیازمند دو محصول یا بیشتر است.','Allocation needs two or more products.'):t('ورودی‌های تسهیم معتبر نیست (مبلغ نامنفی، مبنای غیرصفر، مجموع درصدها ۱۰۰).','Allocation inputs are invalid (non-negative amount, non-zero basis, percentages totalling 100).')}</p>}
+      {indirectAllocation&&!indirectAllocation.error&&<div style={{overflowX:'auto'}}><table className="fw-table"><thead><tr><th>{t('محصول','Product')}</th><th>{t('سهم هزینهٔ غیرمستقیم','Allocated indirect cost')}</th><th>{t('درآمد','Revenue')}</th><th>{t('هزینهٔ مستقیم','Direct cost')}</th><th>{t('سود ناخالص پس از تسهیم','Gross profit after allocation')}</th></tr></thead><tbody>{indirectAllocation.rows.map(r=><tr key={r.productId}><td>{r.productId}</td><td>{money(r.allocatedCost)}</td><td>{money(r.product.salesRevenue)}</td><td>{money(r.product.directCost)}</td><td>{money(r.product.salesRevenue-r.product.directCost-r.allocatedCost)}</td></tr>)}</tbody></table></div>}
+      <p className="fw-hint">{t('تسهیم نمایشی است و مجموع هزینه‌ها یا جریان نقد را تغییر نمی‌دهد (هزینهٔ غیرمستقیم قبلاً در هزینه‌های ثابت وارد شده است).','The allocation is a memo view and does not change total costs or cash flow (indirect cost is already included in fixed costs).')}</p></>}
+      <h5>{t('سیاست تقسیم سود (COMFAR)','Profit-distribution policy (COMFAR)')}</h5>
+      <div className="fw-grid">{([['retainedPercent',t('درصد سود اندوخته','Retained profit %')],['preferredRatePercent',t('نرخ سود ممتاز روی سرمایه پرداخت‌شده','Preferred dividend rate on paid-in equity %')],['repatriationPercent',t('درصد انتقال سود به خارج','Dividend repatriation %')]] as const).map(([key,label])=><label className="fw-field" key={key}><span>{label}</span><input type="number" min={0} max={100} value={dividendPolicy[key]} onChange={e=>setDividendPolicy({...dividendPolicy,[key]:e.target.value})}/></label>)}</div>
+      {dividendPolicy.retainedPercent.trim()!==''&&!dividendSchedule&&<p className="fw-hint">{t('درصدها باید بین ۰ تا ۱۰۰ باشند.','Percentages must be between 0 and 100.')}</p>}
+      {dividendSchedule&&<div style={{overflowX:'auto',maxHeight:360}}><table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('سود خالص','Net income')}</th><th>{t('اندوخته','Retained')}</th><th>{t('سود ممتاز پرداختی','Preferred paid')}</th><th>{t('سود عادی','Ordinary')}</th><th>{t('کل سود تقسیمی','Total dividend')}</th><th>{t('انتقال به خارج','Exported')}</th><th>{t('داخلی','Local')}</th><th>{t('کسری نقدینگی','Cash shortfall')}</th></tr></thead><tbody>{dividendSchedule.map(r=><tr key={r.period}><td>{r.period}</td><td>{money(r.netIncome)}</td><td>{money(r.retained)}</td><td>{money(r.preferredPaid)}</td><td>{money(r.ordinaryDividend)}</td><td>{money(r.totalDividend)}</td><td>{money(r.exportedDividend)}</td><td>{money(r.localDividend)}</td><td>{money(r.cashConstrainedShortfall)}</td></tr>)}</tbody></table></div>}
+      <p className="fw-hint">{t('جدول تقسیم سود نمایشی است و جریان نقد سهامداران را تغییر نمی‌دهد (جریان نقد سهام کل وجه قابل توزیع را نشان می‌دهد).','The dividend schedule is a memo view; equity cash flow already represents total distributable cash.')}</p>
       <p className="fw-hint">{t('سرمایه در گردش به‌صورت خالص (دارایی‌های جاری منهای بدهی‌های عملیاتی) نمایش داده می‌شود؛ تفکیک ناخالص اقلام جاری بدون داده تفصیلی ساخته نمی‌شود. بهره سرمایه‌ای‌شده هم‌زمان به دارایی‌های قبل از بهره‌برداری و بدهی افزوده می‌شود.','Working capital remains the net total. Raw-material and WIP balances are separately disclosed from explicit component balances or the operating-cycle cost/day and completion assumptions; the residual other-net-current-accounts line offsets these sub-ledgers so inventory is never counted twice. Capitalized interest increases both deferred pre-operating assets and debt.')}</p>
       <p className="fw-hint">{t('ضایعات غیرعادی به‌صورت هزینه جداگانه در EBIT، مالیات و جریان نقدی منظور می‌شود؛ چون رفتار ثابت/متغیر آن بدون شاهد مستقل مشخص نیست، در دو سبد هزینه ثابت و متغیر یا ضرایب سناریو پخش نمی‌شود. تحلیل نقطه سربه‌سر مبتنی بر تفکیک ثابت/متغیر باید این مبلغ تفکیک‌نشده را جداگانه افشا کند.','Abnormal waste is expensed separately through EBIT, tax and cash flow. Without independent cost-behaviour evidence it is not assigned to fixed/variable buckets or scaled by scenario cost factors. Any break-even analysis based on fixed/variable splits must disclose this unclassified amount separately.')}</p>
       <div style={{overflowX:'auto',maxHeight:480}}>
@@ -1270,6 +1652,15 @@ export default function AdvancedFinancePanel(props: Props) {
         <div style={{overflowX:'auto'}}><table className="fw-table"><thead><tr><th>{t('شریک','Partner')}</th><th>{t('آورده قراردادی','Declared capital')}</th><th>{t('آورده مورد انتظار بر اساس سهم','Expected capital by share')}</th><th>{t('اختلاف آورده شریک','Partner capital variance')}</th><th>{t('جریان نقدی منفی تخصیص‌یافته','Allocated negative CF')}</th><th>{t('توزیع جریان نقدی مثبت','Positive CF distribution')}</th><th>{t('خالص جریان نقدی شریک','Partner net CF')}</th></tr></thead>
           <tbody>{partnerFinanceResult.rows.map(row=><tr key={row.partnerId}><td>{row.partnerName}</td><td>{money(row.declaredCapitalContribution)}</td><td>{money(row.expectedCapitalContribution)}</td><td>{money(row.capitalContributionVariance)}</td><td>{money(row.negativeCashFlowAllocation)}</td><td>{money(row.positiveCashFlowDistribution)}</td><td>{money(row.netCashFlow)}</td></tr>)}</tbody>
         </table></div>
+        {partnerReturns.length>0&&<div style={{overflowX:'auto'}}>
+          <h4>{t('بازده سهامدار / شریک (COMFAR: DCF سرمایه شریک)','Partner / shareholder returns (COMFAR: DCF partner capital)')}</h4>
+          <table className="fw-table"><thead><tr><th>{t('شریک','Partner')}</th><th>NPV</th><th>IRR</th><th>MIRR</th><th>{t('NPV کوتاه‌مدت','Short NPV')}</th><th>{t('بازگشت سرمایه ساده (سال)','Normal payback (yrs)')}</th><th>{t('بازگشت سرمایه پویا (سال)','Dynamic payback (yrs)')}</th></tr></thead>
+          <tbody>{partnerReturns.map(r=><tr key={r.partnerId}><td>{r.partnerName}</td><td>{r.npv===null?'—':money(r.npv)}</td><td>{r.irr===null?'—':(r.irr*100).toFixed(2)+'%'}</td><td>{r.mirr===null?'—':(r.mirr*100).toFixed(2)+'%'}</td><td>{r.shortNpv===null?'—':money(r.shortNpv)}</td><td>{r.normalPaybackYears===null?'—':r.normalPaybackYears.toFixed(2)}</td><td>{r.dynamicPaybackYears===null?'—':r.dynamicPaybackYears.toFixed(2)}</td></tr>)}</tbody></table>
+          {partnerReturns.map(r=>r.rows.length>0&&<details key={r.partnerId}><summary>{r.partnerName} — {t('جدول دوره‌ای','period schedule')}</summary>
+           <table className="fw-table"><thead><tr><th>{t('دوره','Period')}</th><th>{t('ورودی نقد','Cash inflow')}</th><th>{t('خروجی نقد','Cash outflow')}</th><th>{t('بازده خالص نقدی','Net cash return')}</th><th>{t('تجمعی','Cumulative')}</th><th>NPV</th><th>{t('NPV تجمعی','Cumulative NPV')}</th></tr></thead>
+           <tbody>{r.rows.map(x=><tr key={x.period}><td>{x.period}</td><td>{money(x.inflow)}</td><td>{money(x.outflow)}</td><td>{money(x.netCashReturn)}</td><td>{money(x.cumulativeNetCashReturn)}</td><td>{money(x.npv)}</td><td>{money(x.cumulativeNpv)}</td></tr>)}</tbody></table></details>)}
+          <p className="fw-hint">{t('نرخ تنزیل سهامدار: نرخ ترکیبی گروه‌های سهام یا هزینه سرمایه سهام؛ ورودی = سود تقسیمی و بازپرداخت سرمایه، خروجی = آورده سهام.','Equity discount rate: blended equity-class rate or cost of equity; inflow = dividends and capital refund, outflow = equity paid in.')}</p>
+        </div>}
         <div style={{overflowX:'auto',maxHeight:360}}><table className="fw-table"><thead><tr>
           <th>{t('دوره','Period')}</th><th>{t('تاریخ','Date')}</th><th>{t('جریان نقد سهامداران','Total equity CF')}</th>
           <th>{t('خالص تخصیص به شرکا','Partner net CF')}</th><th>{t('توزیع مثبت به شرکا','Positive distributions')}</th><th>{t('وجه نقد نگه‌داشته‌شده','Retained cash')}</th>

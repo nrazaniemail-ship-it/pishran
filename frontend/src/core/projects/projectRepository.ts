@@ -204,11 +204,12 @@ export async function listProjects(): Promise<FeasibilityProject[]> {
   return normalized
 }
 
-export async function createProject(input: Pick<FeasibilityProject, 'name' | 'industry' | 'projectType' | 'capacity' | 'location'>): Promise<FeasibilityProject> {
+export async function createProject(input: Pick<FeasibilityProject, 'name' | 'industry' | 'projectType' | 'capacity' | 'location'> & Partial<Pick<FeasibilityProject, 'steelStage'>>): Promise<FeasibilityProject> {
   const projects = await listProjects()
   const now = new Date().toISOString()
   const project: FeasibilityProject = {
     name: input.name, industry: input.industry, projectType: input.projectType,
+    ...(input.steelStage ? { steelStage: input.steelStage } : {}),
     capacity: input.capacity, location: input.location, templateId: 'raw',
     id: crypto.randomUUID?.() ?? `project-${Date.now()}`, status: 'draft', createdAt: now, updatedAt: now
   }

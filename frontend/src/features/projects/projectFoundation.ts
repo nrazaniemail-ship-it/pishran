@@ -1,7 +1,15 @@
 export type ProjectPeriodFrequency = 'unspecified' | 'annual' | 'semiannual' | 'quarterly' | 'monthly'
 export type ProjectDiscountConvention = 'actual-days' | 'period-count'
-export type ProjectCurrency = { id: string; code: string; name: string; exchangeRates: { period: string; rateToLocal: number }[] }
-export type ProjectCostCentre = { id: string; code: string; name: string; parentId?: string }
+/** COMFAR VII.F: devaluation (revaluation) follows the inflation of the local currency relative to this currency. */
+export type ProjectCurrencyDevaluation = { enabled: boolean; baseRateToLocal: number | null; localIndexId: string; currencyIndexId: string }
+export type ProjectCurrency = { id: string; code: string; name: string; exchangeRates: { period: string; rateToLocal: number }[]; devaluation?: ProjectCurrencyDevaluation }
+export type ProjectCostCentre = {
+  id: string; code: string; name: string; parentId?: string
+  /** COMFAR cost centre group (production, storage, environment, marketing, services, administration). */
+  group?: 'production' | 'storage' | 'environment' | 'marketing' | 'services' | 'administration'
+  /** Products assigned to the centre; indirect costs of the centre are allocated only to these products. */
+  productIds?: string[]
+}
 export type ProjectInflationIndex = { id: string; name: string; currencyCode: string; rates: { period: string; ratePercent: number }[] }
 export type ProjectTaxRate = { id: string; period: string; ratePercent: number }
 
@@ -77,17 +85,45 @@ export type ProjectFoundation = {
     valuationDate: string
     discountConvention: ProjectDiscountConvention
     cashFlowTiming: 'unspecified' | 'period-end' | 'mid-period'
+    /** COMFAR reference year (the base year prices and the discounting date refer to). */
+    referenceYear?: number | null
+    /** COMFAR accounting unit as a power of ten (0 = units … 9 = billions); one of 10 units. */
+    accountingUnitExponent?: number | null
+    /** COMFAR start-up phase length in months (maximum 24). */
+    startUpMonths?: number | null
   }
   currencies: {
     localCurrencyCode: string
+    /** Currency in which reports/evaluation are expressed; must be the local or a defined foreign currency. */
+    referenceCurrencyCode?: string
     localCurrencyName: string
     foreignCurrencies: ProjectCurrency[]
   }
   costCentres: { active: boolean; items: ProjectCostCentre[] }
-  inflation: { active: boolean; indices: ProjectInflationIndex[] }
+  inflation: {
+    active: boolean
+    indices: ProjectInflationIndex[]
+    /** Index (by id) driving sales prices / operating costs / investment; first index when omitted. */
+    salesIndexId?: string
+    costIndexId?: string
+    capexIndexId?: string
+    /** Real escalation added on top of the inflation index, percent per year. */
+    salesEscalationPercent?: number | null
+    costEscalationPercent?: number | null
+    /** Revalue fixed assets by the cost index so depreciation follows (COMFAR fixed-asset revaluation). */
+    revalueFixedAssets?: boolean
+    /** COMFAR VII.F: revalue individual assets with their own inflation index (overrides the cost index for those assets). */
+    assetRevaluation?: { assetId: string; indexId: string }[]
+    /** COMFAR 'escalate first year': how many times the annual escalation rate is applied to the first model year (price-basis shift). */
+    escalateFirstYear?: number | null
+    /** Automatic working capital by days of coverage (COMFAR MDC/COTO). */
+    automaticWorkingCapital?: { enabled: boolean; receivableDays: number | null; inventoryDays: number | null; cashDays: number | null; payableDays: number | null }
+  }
   discounting: {
     method: 'unspecified' | 'manual' | 'wacc'
     financialRatePercent: number | null
+    /** Per equity-class discount rates (e.g. sponsors / preferred / ordinary); shares must total 100%. */
+    equityClasses?: { name: string; sharePercent: number | null; ratePercent: number | null }[]
     economicRatePercent: number | null
   }
   taxation: {
@@ -184,6 +220,35 @@ export function validateProjectFoundation(value: ProjectFoundation): ProjectFoun
   if (planning.cashFlowTiming === 'unspecified')
     issue('planning.cashFlowTiming', 'warning', 'missing-cash-flow-timing', 'Cash-flow timing for discounting has not been defined.')
   if (!planning.valuationDate) issue('planning.valuationDate', 'warning', 'missing-valuation-date', 'Valuation date has not been defined.')
+  if (planning.startUpMonths != null && (!Number.isInteger(planning.startUpMonths) || planning.startUpMonths < 0 || planning.startUpMonths > 24))
+    issue('planning.startUpMonths', 'error', 'invalid-startup-months', 'COMFAR start-up phase must be a whole number of months from 0 to 24.')
+  if (planning.referenceYear != null && (!Number.isInteger(planning.referenceYear) || planning.referenceYear < 1000 || planning.referenceYear > 2200))
+    issue('planning.referenceYear', 'error', 'invalid-reference-year', 'Reference year must be a four-digit whole year.')
+  if (planning.accountingUnitExponent != null && (!Number.isInteger(planning.accountingUnitExponent) || planning.accountingUnitExponent < 0 || planning.accountingUnitExponent > 9))
+    issue('planning.accountingUnitExponent', 'error', 'invalid-accounting-unit', 'Accounting unit must be one of the 10 COMFAR units (10^0 to 10^9).')
+  if (value.currencies.foreignCurrencies.length + 1 > 20)
+    issue('currencies', 'error', 'too-many-currencies', 'COMFAR allows at most 20 currencies (one local plus 19 foreign).')
+  {
+    const reference = (value.currencies.referenceCurrencyCode ?? '').trim().toUpperCase()
+    const known = [value.currencies.localCurrencyCode, ...value.currencies.foreignCurrencies.map(c => c.code)].map(c => c.trim().toUpperCase())
+    if (reference && !known.includes(reference))
+      issue('currencies.referenceCurrencyCode', 'error', 'unknown-reference-currency', 'Reference currency must be the local currency or one of the defined foreign currencies.')
+  }
+  ;(value.inflation.assetRevaluation ?? []).forEach((row, index) => {
+    if (!value.inflation.indices.some(item => item.id === row.indexId))
+      issue('inflation.assetRevaluation[' + index + ']', 'error', 'unknown-asset-revaluation-index', 'Select an existing inflation index for the revalued asset.')
+  })
+  value.currencies.foreignCurrencies.forEach((currency, index) => {
+    const dev = currency.devaluation
+    if (!dev?.enabled) return
+    const path = 'currencies.foreignCurrencies[' + index + '].devaluation'
+    if (dev.baseRateToLocal === null || !Number.isFinite(dev.baseRateToLocal) || dev.baseRateToLocal <= 0)
+      issue(path, 'error', 'invalid-devaluation-base-rate', 'Inflation-driven devaluation needs a positive base exchange rate.')
+    if (!value.inflation.indices.some(item => item.id === dev.localIndexId) || !value.inflation.indices.some(item => item.id === dev.currencyIndexId))
+      issue(path, 'error', 'unknown-devaluation-index', 'Select the local and foreign inflation indices for inflation-driven devaluation.')
+    if (!value.inflation.active)
+      issue(path, 'warning', 'devaluation-without-inflation', 'Inflation is not active; devaluation by relative inflation requires the Inflation option.')
+  })
   if (!value.currencies.localCurrencyCode.trim()) issue('currencies.localCurrencyCode', 'error', 'missing-local-currency', 'Define the local currency code before calculating the project.')
   const currencyCodes = [value.currencies.localCurrencyCode, ...value.currencies.foreignCurrencies.map(c => c.code)]
   const normalizedCodes = currencyCodes.map(code => code.trim().toUpperCase()).filter(Boolean)
@@ -203,6 +268,10 @@ export function validateProjectFoundation(value: ProjectFoundation): ProjectFoun
   if (new Set(costCentreCodes).size !== costCentreCodes.length)
     issue('costCentres.items', 'error', 'duplicate-cost-centre-code', 'Cost centre codes must be unique.')
   value.costCentres.items.forEach((item, index) => {
+    if (item.group && !['production', 'storage', 'environment', 'marketing', 'services', 'administration'].includes(item.group))
+      issue(`costCentres.items[${index}]`, 'error', 'invalid-cost-centre-group', 'Cost centre group must be one of the six COMFAR groups.')
+    if (new Set(item.productIds ?? []).size !== (item.productIds ?? []).length)
+      issue(`costCentres.items[${index}]`, 'error', 'duplicate-cost-centre-product', 'A product can be assigned to a cost centre only once.')
     if (!item.code.trim() || !item.name.trim())
       issue(`costCentres.items[${index}]`, 'error', 'incomplete-cost-centre', 'Each cost centre requires a code and name.')
     if (item.parentId && !value.costCentres.items.some(parent => parent.id === item.parentId))
@@ -221,6 +290,26 @@ export function validateProjectFoundation(value: ProjectFoundation): ProjectFoun
   for (const [key, rate] of [['financialRatePercent', value.discounting.financialRatePercent], ['economicRatePercent', value.discounting.economicRatePercent]] as const) {
     if (rate !== null && (!Number.isFinite(rate) || rate <= -100))
       issue(`discounting.${key}`, 'error', 'invalid-discount-rate', 'Discount rates must be greater than -100%.')
+  }
+  {
+    const infl = value.inflation
+    for (const [key, v] of [['salesEscalationPercent', infl.salesEscalationPercent], ['costEscalationPercent', infl.costEscalationPercent]] as const)
+      if (v != null && (!Number.isFinite(v) || v <= -100)) issue(`inflation.${key}`, 'error', 'invalid-escalation', 'Escalation must be greater than -100% per year.')
+    if (infl.escalateFirstYear != null && (!Number.isInteger(infl.escalateFirstYear) || infl.escalateFirstYear < 0 || infl.escalateFirstYear > 50))
+      issue('inflation.escalateFirstYear', 'error', 'invalid-escalate-first-year', 'Escalate-first-year must be a whole number from 0 to 50.')
+    const ids = infl.indices.map(index => index.id)
+    for (const [key, id] of [['salesIndexId', infl.salesIndexId], ['costIndexId', infl.costIndexId], ['capexIndexId', infl.capexIndexId]] as const)
+      if (id && !ids.includes(id)) issue(`inflation.${key}`, 'error', 'unknown-inflation-index', 'The selected inflation index does not exist.')
+    const wc = infl.automaticWorkingCapital
+    if (wc?.enabled && [wc.receivableDays, wc.inventoryDays, wc.cashDays, wc.payableDays].some(day => day == null || !Number.isFinite(day) || day < 0 || day > 365))
+      issue('inflation.automaticWorkingCapital', 'error', 'invalid-working-capital-days', 'Automatic working capital needs coverage days from 0 to 365 for receivables, inventory, cash and payables.')
+    const classes = value.discounting.equityClasses ?? []
+    if (classes.length) {
+      const bad = classes.some(row => !row.name.trim() || row.sharePercent == null || row.ratePercent == null || row.sharePercent < 0 || row.sharePercent > 100 || !Number.isFinite(row.ratePercent) || row.ratePercent <= -100)
+      if (bad) issue('discounting.equityClasses', 'error', 'invalid-equity-class', 'Each equity class requires a name, a share from 0% to 100% and a discount rate above -100%.')
+      else if (Math.abs(classes.reduce((sum, row) => sum + (row.sharePercent ?? 0), 0) - 100) > 1e-6)
+        issue('discounting.equityClasses', 'error', 'equity-class-shares-not-100', 'Equity class shares must total 100%.')
+    }
   }
   if (value.discounting.method === 'unspecified')
     issue('discounting.method', 'warning', 'missing-discounting-method', 'Discounting method has not been selected.')
