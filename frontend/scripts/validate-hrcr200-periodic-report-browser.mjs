@@ -44,10 +44,10 @@ try {
  assert.ok(Math.abs(engineOutput.rows?.[0]?.equityFreeCashFlow - (-8905157.30)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.equityFreeCashFlow - (-4186827.70)) < 0.05)
  assert.ok(Math.abs(engineOutput.rows?.[2]?.equityFreeCashFlow - 6238373.52) < 0.05)
- assert.ok(Math.abs(engineOutput.rows?.[0]?.projectFreeCashFlow - (-12721653.30)) < 0.05,
-   'Project cash flow excludes capitalized interest already carried in the debt schedule; only cash pre-operating costs are counted.')
- assert.ok(Math.abs(engineOutput.rows?.[1]?.projectFreeCashFlow - (-5981182.70)) < 0.05,
-   'Second-period project cash flow must exclude non-cash capitalized interest as well.')
+ assert.ok(Math.abs(engineOutput.rows?.[0]?.projectFreeCashFlow - (-13907805.03)) < 0.05,
+   'Total project investment must include capitalized interest recorded in the COMFAR pre-operating schedule.')
+ assert.ok(Math.abs(engineOutput.rows?.[1]?.projectFreeCashFlow - (-8093664.03)) < 0.05,
+   'Second-period total project cash flow must include the scheduled capitalized interest exactly once.')
  assert.equal(engineOutput.rows?.length, 18, 'HRCR200 must retain all 18 financial periods')
  assert.ok(Math.abs(engineOutput.rows?.[0]?.capitalizedInterest - 1186151.73) < 0.01)
  assert.ok(Math.abs(engineOutput.rows?.[1]?.capitalizedInterest - 2112481.33) < 0.01)
