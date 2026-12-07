@@ -109,7 +109,7 @@ export function computeCapital(inputs: Inputs): EngineOutput {
     { kind: 'bars', title: bi('SPI هر پروژه', 'SPI by project'), fmt: 'ratio', digits: 2, target: { value: 1, label: bi('هدف', 'Target') }, max: Math.max(1.3, ...projects.map(p => p.spi)),
       items: projects.map(p => ({ label: p.name, value: p.spi, status: statusHigh(p.spi, 1, 0.9) })) },
     { kind: 'waterfall', title: bi('از بودجه کل تا برآورد نهایی', 'From BAC to forecast cost'), fmt: 'money', digits: 0,
-      items: [{ label: bi('BAC', 'BAC'), value: t.bac, type: 'total' }, { label: bi('VAC', 'VAC') + (t.vac < 0 ? ' (−)' : ' (+)'), value: -(t.eac - t.bac), type: 'delta' }, { label: bi('EAC', 'EAC'), value: t.eac, type: 'total' }] },
+      items: [{ label: bi('BAC', 'BAC'), value: t.bac, type: 'total' }, { label: both(bi('VAC', 'VAC')) + (t.vac < 0 ? ' (−)' : ' (+)'), value: -(t.eac - t.bac), type: 'delta' }, { label: bi('EAC', 'EAC'), value: t.eac, type: 'total' }] },
     { kind: 'bars', title: bi('NPV هر پروژه', 'NPV by project'), fmt: 'money', digits: 0, items: projects.map(p => ({ label: p.name, value: p.npv, status: p.npv > 0 ? 'good' : 'bad' })) },
     { kind: 'bars', title: bi('شاخص سودآوری (PI) هر پروژه', 'Profitability index (PI) by project'), fmt: 'ratio', digits: 2, target: { value: 1, label: bi('حد پذیرش', 'Hurdle') },
       items: ranking.map(x => ({ label: x.name, value: x.pi, status: statusHigh(x.pi, 1.2, 1) })) },
