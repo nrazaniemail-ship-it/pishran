@@ -353,7 +353,7 @@ function baseModel(project:FeasibilityProject):Model {
     const group=row.facilityName??row.loanType??'long-term'
     sourceLoanGroups.set(group,[...(sourceLoanGroups.get(group)??[]),row])
    })
-   financialForms.loans=[...sourceLoanGroups.entries()].map(([facilityKey,rows],index)=>({
+   financialForms.loans=[...sourceLoanGroups.entries()].map(([,rows],index)=>({
     id:project.id+'-comfar-facility-'+index,
     name:rows[0].facilityName??(rows[0].loanType==='short-term'?'تسهیلات کوتاه‌مدت سرمایه در گردش مطابق برنامه گزارش':'تسهیلات بلندمدت مطابق برنامه گزارش'),
     currencyCode,
@@ -440,9 +440,7 @@ function baseModel(project:FeasibilityProject):Model {
   makeRow('بهره سرمایه‌ای‌شده پیش از بهره‌برداری',report.currency,1,report.capitalizedInterest,report.reportFile+'؛ صفحه ۹'),
  ]:blankCustomProject?[]:stageCapexRows(stageFormDefinitions[selectedStage.id]?.capex??[],'میلیون ریال','فرم سرمایه‌گذاری تخصصی مرحله '+selectedStage.name+'؛ مبلغ باید از CAPEX و استعلام‌های پروژه تکمیل شود')
  const opexRows=sourceInputs&&report?sourceInputs.operatingCostRows.filter(row=>row.amount>0).map(row=>makeRow(row.name,report.currency+'/سال',row.amount,1,report.reportFile+'؛ صفحه ۲۴، سال مرجع '+sourceInputs.operatingCostYear)):blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.opex??[],'فرم OPEX تخصصی مرحله '+selectedStage.name+'؛ مقادیر نیازمند تکمیل از فایل هزینه‌ها و استعلام‌های پروژه')
- const sourceFactoryCost=sourceInputs?.operatingCostRows.filter(row=>!row.name.includes('بازاریابی')).reduce((total,row)=>total+row.amount,0)??0
- const sourceCostVariance=report?sourceFactoryCost-report.referenceFactoryCost:0
- const sourceNotes=sourceInputs&&report?[
+  const sourceNotes=sourceInputs&&report?[
   'اطلاعات CAPEX، مخارج پیش از تولید، بهره سرمایه‌ای‌شده و سرمایه در گردش از جداول تفصیلی گزارش مرجع وارد شده‌اند.',
   'ریز OPEX سال مرجع '+sourceInputs.operatingCostYear+' از COMFAR ثبت شده است؛ استهلاک از OPEX نقدی جدا نگه داشته شده و از برنامه استهلاک سالانه COMFAR خوانده می‌شود. طبقه‌بندی متغیر/ثابت از شیت سر به سری OPEX.xlsx با حذف استهلاک بازسازی شده است.',
   'ریز مواد اولیه از OPEX.xlsx شامل خوراک گندله، مواد احیا، قراضه، فروآلیاژها، نسوزها و افزودنی‌های سه گرید ویژه تختال است؛ جمع مواد خام سالانه در ظرفیت کامل 537,485,060 یورو است.',
@@ -663,7 +661,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
     capacity:legacyBlankComfarPlate?defaults.capacity:{...defaults.capacity,...v.capacity,ramp:Array.isArray(v.capacity?.ramp)&&v.capacity.ramp.length?v.capacity.ramp:defaults.capacity.ramp},
     market:legacyBlankComfarPlate?defaults.market:{...defaults.market,...v.market},
     products:legacyBlankComfarPlate||legacyIntegratedProducts?defaults.products:Array.isArray(v.products)?v.products:defaults.products,
-    process:legacyBlankComfarPlate?defaults.process:{...defaults.process,...v.process},
+    process:legacyBlankComfarPlate||(isIntegratedSteel&&String(v.process?.notes??'').includes('موازنه فیزیکی DRI'))?defaults.process:{...defaults.process,...v.process},
     technical:legacyBlankComfarPlate||legacyIntegratedTechnical?defaults.technical:Array.isArray(v.technical)?v.technical:defaults.technical,
     balance:legacyBlankComfarPlate||legacyIntegratedBalance?defaults.balance:Array.isArray(v.balance)?v.balance:defaults.balance,
     utilities:legacyBlankComfarPlate||legacyIntegratedUtilities?defaults.utilities:Array.isArray(v.utilities)?v.utilities:defaults.utilities,
