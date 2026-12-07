@@ -61,6 +61,28 @@ assert.equal(updated.name, 'Updated foundation project')
 await projects.deleteProject(created.id)
 assert.deepEqual(await projects.listProjects(), [])
 
+// 2b) COMFAR reference projects: all four steel examples seed, remain unique,
+// and are restored if their records disappear while the seed marker remains set.
+const comfarProjects = await projects.seedComfarReferenceProjects()
+const expectedComfarIds = [
+  'comfar-hr-coil-200k',
+  'comfar-hr-plate-250k',
+  'comfar-cold-coil-200k',
+  'comfar-integrated-steel-dri'
+]
+assert.deepEqual(
+  expectedComfarIds.every(id => comfarProjects.some(project => project.id === id)),
+  true,
+  'All four COMFAR steel reference projects must be present after seeding'
+)
+assert.equal(comfarProjects.filter(project => project.templateId === 'comfar-import').length, 4)
+await projects.deleteProject('comfar-hr-coil-200k')
+const recoveredComfar = await projects.seedComfarReferenceProjects()
+assert.equal(recoveredComfar.filter(project => expectedComfarIds.includes(project.id)).length, 4,
+  'A missing COMFAR reference project must be restored even when the seed marker is already set')
+assert.equal(new Set(recoveredComfar.map(project => project.id)).size, recoveredComfar.length,
+  'COMFAR reconciliation must not create duplicate project IDs')
+
 // 3) Backup compatibility and round-trip restore/undo, including preferences.
 const legacyBackup = { app: 'Pishran', schema: 1, exportedAt: '2026-01-01T00:00:00.000Z', records: [] }
 const currentBackup = { app: 'Pishran', schema: 2, exportedAt: '2026-01-01T00:00:00.000Z', records: [] }
