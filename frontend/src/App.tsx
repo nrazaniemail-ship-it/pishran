@@ -721,18 +721,63 @@ export default function App() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([loadSettings(), purgeRemovedCaseProjects()])
-      .then(async ([nextSettings]) => {
-        const nextProjects = await seedComfarReferenceProjects()
-        const info = await localStore.info()
-        if (!alive) return
-        setSettings(nextSettings)
-        applySettings(nextSettings)
-        setProjects(nextProjects)
-        setStorageInfo(info)
-        setReady(true)
-      }).catch(() => setReady(true))
+    const initialize = async () => {
+      // Settings, retired-record cleanup and project loading are independent.
+      // A failure in cleanup must never prevent the feasibility-project index
+      // from loading (the previous Promise.all path silently left it empty).
+      let nextSettings = DEFAULT_SETTINGS
+      try {
+        nextSettings = await loadSettings()
+      } catch {
+        // Keep usable defaults and continue loading projects.
+      }
+
+      try {
+        await purgeRemovedCaseProjects()
+      } catch {
+        // Legacy cleanup is best-effort; it must not block current projects.
+      }
+
+      let nextProjects: FeasibilityProject[] = []
+      try {
+        nextProjects = await seedComfarReferenceProjects()
+      } catch {
+        // If reconciliation cannot write, still show every project already stored.
+        try { nextProjects = await listProjects() } catch { nextProjects = [] }
+      }
+
+      let info = { backend: 'نامشخص', items: nextProjects.length }
+      try { info = await localStore.info() } catch {
+        // Project cards remain useful even if storage diagnostics are unavailable.
+      }
+      if (!alive) return
+      setSettings(nextSettings)
+      applySettings(nextSettings)
+      setProjects(nextProjects)
+      setStorageInfo(info)
+      setReady(true)
+    }
+    void initialize().catch(async () => {
+      // Last-resort read path: do not convert an initialization error into
+      // an apparently successful empty project list.
+      let recovered: FeasibilityProject[] = []
+      try { recovered = await listProjects() } catch { /* storage unavailable */ }
+      if (!alive) return
+      setProjects(recovered)
+      setReady(true)
+    })
     return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    // Re-read local projects when the installed PWA returns to the foreground.
+    // This also refreshes the visible list after browser storage restoration.
+    const refreshVisibleProjects = () => {
+      if (document.visibilityState !== 'visible') return
+      void listProjects().then(setProjects).catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', refreshVisibleProjects)
+    return () => document.removeEventListener('visibilitychange', refreshVisibleProjects)
   }, [])
 
   useEffect(() => {
