@@ -1,8 +1,16 @@
 import type { ComfarReferenceBaseline } from '../../core/projects/projectRepository'
 
-type Props = { baseline: ComfarReferenceBaseline; language?: 'fa' | 'en' }
+type ActualFinance = {
+  investmentNpv: number | null
+  investmentIrr: number | null
+  investmentMirr: number | null
+  equityNpv: number | null
+  equityIrr: number | null
+  equityMirr: number | null
+}
+type Props = { baseline: ComfarReferenceBaseline; language?: 'fa' | 'en'; actual?: ActualFinance }
 
-export default function ComfarReferencePanel({ baseline, language = 'fa' }: Props) {
+export default function ComfarReferencePanel({ baseline, language = 'fa', actual }: Props) {
   const en = language === 'en'
   const number = (value: number) => new Intl.NumberFormat(en ? 'en-US' : 'fa-IR', { maximumFractionDigits: 2 }).format(value)
   const money = (value: number) => number(value) + ' ' + baseline.currency
@@ -34,6 +42,21 @@ export default function ComfarReferencePanel({ baseline, language = 'fa' }: Prop
     metric('نرخ بازده داخلی حقوق صاحبان سهام', 'Equity IRR', `${number(baseline.equityIrr)}٪`),
     metric('IRR تعدیل‌شده حقوق صاحبان سهام', 'Equity MIRR', `${number(baseline.equityMirr)}٪`),
   ]
+  const compareRows = [
+    { label: t('NPV کل سرمایه', 'Total-investment NPV'), reference: baseline.investmentNpv, actual: actual?.investmentNpv ?? null, unit: baseline.currency },
+    { label: t('IRR کل سرمایه', 'Total-investment IRR'), reference: baseline.investmentIrr, actual: actual?.investmentIrr ?? null, unit: '%' },
+    { label: t('MIRR کل سرمایه', 'Total-investment MIRR'), reference: baseline.investmentMirr, actual: actual?.investmentMirr ?? null, unit: '%' },
+    { label: t('NPV حقوق صاحبان سهام', 'Equity NPV'), reference: baseline.equityNpv, actual: actual?.equityNpv ?? null, unit: baseline.currency },
+    { label: t('IRR حقوق صاحبان سهام', 'Equity IRR'), reference: baseline.equityIrr, actual: actual?.equityIrr ?? null, unit: '%' },
+    { label: t('MIRR حقوق صاحبان سهام', 'Equity MIRR'), reference: baseline.equityMirr, actual: actual?.equityMirr ?? null, unit: '%' },
+  ]
+  const comparisonAvailable = !!actual && compareRows.some(row => row.actual !== null)
+  const comparisonClose = actual?.investmentNpv != null && actual?.investmentIrr != null &&
+    Math.abs(actual.investmentNpv - baseline.investmentNpv) <= 2.5 &&
+    Math.abs(actual.investmentIrr - baseline.investmentIrr) <= 0.02
+  const delta = (value: number | null, reference: number) => value === null
+    ? t('محاسبه نشده', 'Not calculated')
+    : (value - reference > 0 ? '+' : '') + number(value - reference) + (value === null ? '' : '')
   const groups = [
     { title: t('هزینه‌های سرمایه‌گذاری', 'Investment costs'), rows: investment },
     { title: t('منابع تأمین مالی', 'Financing sources'), rows: funding },
@@ -58,6 +81,18 @@ export default function ComfarReferencePanel({ baseline, language = 'fa' }: Prop
       <span>{t('تاریخ ارزش‌گذاری', 'Valuation date')}: <b>{baseline.valuationDate}</b></span>
     </div>
     <div className="comfar-reference-groups">
+      {comparisonAvailable&&<div className="comfar-reference-group comfar-reference-comparison">
+        <h3>{t('مقایسه خروجی پیشران با COMFAR', 'Pishran vs COMFAR reconciliation')}</h3>
+        <dl>{compareRows.map(row=><div key={row.label}>
+          <dt>{row.label}</dt>
+          <dd>{number(row.reference)} {row.unit} <span>({t('مرجع','COMFAR')})</span></dd>
+          <dd>{row.actual===null?t('محاسبه نشده','Not calculated'):number(row.actual)+' '+row.unit} <span>({t('پیشران','Pishran')})</span></dd>
+          <dd>{delta(row.actual,row.reference)} {row.unit}</dd>
+        </div>)}</dl>
+        <p>{comparisonClose
+          ?t('NPV و IRR کل سرمایه در محدوده تلورانس آزمون مستقل COMFAR تطبیق دارند (NPV حداکثر ۲٫۵ یورو و IRR حداکثر ۰٫۰۲ واحد درصد اختلاف).','Total-investment NPV and IRR match the independent COMFAR audit tolerances (up to EUR 2.5 NPV and 0.02 percentage points IRR).')
+          :t('تطبیق NPV و IRR کل سرمایه هنوز در محدوده آزمون مستقل تأیید نشده است.','Total-investment NPV and IRR have not yet passed the independent reconciliation tolerance.')}</p>
+      </div>}
       {groups.map(group => <div className="comfar-reference-group" key={group.title}>
         <h3>{group.title}</h3>
         <dl>{group.rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
