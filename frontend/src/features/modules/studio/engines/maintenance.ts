@@ -98,7 +98,7 @@ export function computeMaintenance(inputs: Inputs): EngineOutput {
     { kind: 'line', title: bi('قابلیت اطمینان در برابر زمان (مدل نمایی)', 'Reliability vs mission time (exponential model)'), x: grid.map(g => f(g, 0)), fmt: 'pct', digits: 0,
       series: [{ name: bi('ناوگان', 'Fleet'), values: grid.map(g => reliability(g, t.mtbf) * 100) }, ...worst.map(a => ({ name: bi(a.name, a.name), values: grid.map(g => reliability(g, a.mtbf) * 100), dashed: true }))],
       subtitle: bi('محور افقی: ساعت', 'Horizontal axis: hours') },
-    { kind: 'donut', title: bi('کار برنامه‌ریزی‌شده در برابر اضطراری (ساعت)', 'Planned vs reactive work (hours)'), items: [{ label: 'نت پیشگیرانه / Planned', value: t.pm }, { label: 'تعمیرات اصلاحی / Reactive', value: t.cm }], fmt: 'pct', centre: { value: f(t.plannedRatio, 0) + '%', label: bi('برنامه‌ریزی‌شده', 'Planned') } },
+    { kind: 'donut', title: bi('کار برنامه‌ریزی‌شده در برابر اضطراری (ساعت)', 'Planned vs reactive work (hours)'), items: [{ label: 'نت پیشگیرانه / Planned', value: t.pm }, { label: bi('تعمیرات اصلاحی / Reactive', 'تعمیرات اصلاحی / Reactive'), value: t.cm }], fmt: 'pct', centre: { value: f(t.plannedRatio, 0) + '%', label: bi('برنامه‌ریزی‌شده', 'Planned') } },
   ]
   const insights: Insight[] = []
   if (worst[0]) insights.push({ level: 'warn', text: bi(`«${worst[0].name}» بیشترین هزینه توقف را دارد (${Math.round(worst[0].downCost).toLocaleString('en-US')}) و ${f((worst[0].downCost / t.downCost) * 100, 0)}٪ کل هزینه توقف است.`, `"${worst[0].name}" is the top bad actor with ${Math.round(worst[0].downCost).toLocaleString('en-US')} downtime cost (${f((worst[0].downCost / t.downCost) * 100, 0)}% of total).`) })
@@ -112,7 +112,7 @@ export function computeMaintenance(inputs: Inputs): EngineOutput {
     kpis, headline: 'availability', score, status: statusFromScore(score), visuals, insights,
     tables: [{ title: bi('شاخص‌های قابلیت اطمینان هر تجهیز', 'Reliability indicators per asset'), columns: [
       { key: 'a', label: bi('تجهیز', 'Asset'), fmt: 'text' }, { key: 'c', label: bi('حساسیت', 'Crit.'), fmt: 'text', align: 'center' }, { key: 'f', label: bi('خرابی', 'Failures'), fmt: 'int' },
-      { key: 'mtbf', label: 'MTBF', fmt: 'hours', digits: 0 }, { key: 'mttr', label: 'MTTR', fmt: 'hours', digits: 1 }, { key: 'av', label: bi('دسترس‌پذیری', 'Availability'), fmt: 'pct' },
+      { key: 'mtbf', label: bi('MTBF', 'MTBF'), fmt: 'hours', digits: 0 }, { key: 'mttr', label: bi('MTTR', 'MTTR'), fmt: 'hours', digits: 1 }, { key: 'av', label: bi('دسترس‌پذیری', 'Availability'), fmt: 'pct' },
       { key: 'pm', label: bi('انطباق PM', 'PM compl.'), fmt: 'pct', digits: 0 }, { key: 'pl', label: bi('برنامه‌ریزی‌شده', 'Planned'), fmt: 'pct', digits: 0 }, { key: 'cp', label: bi('هزینه/RAV', 'Cost/RAV'), fmt: 'pct', digits: 2 }, { key: 'dc', label: bi('هزینه توقف', 'Downtime cost'), fmt: 'money' }],
       rows: assets.map(a => ({ a: a.name, c: a.crit, f: a.failures, mtbf: a.mtbf, mttr: a.mttr, av: { text: f(a.inherent, 1) + '%', status: statusHigh(a.inherent, 95, 90) as Status }, pm: a.pmCompliance, pl: a.plannedRatio, cp: a.costPctRav, dc: a.downCost })),
       note: bi('هزینه/RAV سالانه‌سازی شده است؛ تجهیز بدون خرابی دسترس‌پذیری ۱۰۰٪ دارد.', 'Cost/RAV is annualised; an asset without failures has 100% availability.') }],
