@@ -2729,6 +2729,11 @@ input,select,textarea{color:var(--text)}
   background:rgba(255,255,255,.74);
 }
 .comfar-reference-group h3{margin:0 0 9px;color:#42536a;font-size:.9rem}
+.comfar-reference-comparison{grid-column:1/-1}
+.comfar-reference-comparison dl>div{display:grid;grid-template-columns:minmax(145px,1.1fr) repeat(3,minmax(0,1fr));align-items:start}
+.comfar-reference-comparison dd{font-variant-numeric:tabular-nums}
+.comfar-reference-comparison dd span{display:block;color:#8a7b67;font-size:.68rem;font-weight:500}
+.comfar-reference-comparison>p{margin:10px 0 0;color:#526b55;font-size:.76rem;line-height:1.7}
 .comfar-reference-group dl{display:grid;gap:7px;margin:0}
 .comfar-reference-group dl>div{
   display:flex;
@@ -2756,6 +2761,8 @@ input,select,textarea{color:var(--text)}
   .comfar-reference-source{display:block;max-width:none;margin-top:8px;text-align:start}
   .comfar-reference-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
   .comfar-reference-groups{grid-template-columns:1fr}
+  .comfar-reference-comparison dl>div{grid-template-columns:1fr 1fr;gap:4px 10px}
+  .comfar-reference-comparison dt{grid-column:1/-1}
 }
 @media(max-width:420px){
   .comfar-reference-meta{grid-template-columns:1fr}
