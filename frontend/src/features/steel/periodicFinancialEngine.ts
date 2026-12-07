@@ -1434,8 +1434,12 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
       ? 'not-tested' : dscr + 1e-9 >= input.minimumDscr ? 'pass' : 'breach'
     if (dscrCovenantStatus === 'breach') warnings.push('Minimum DSCR covenant breached in period ' + (index + 1) + ': actual ' + dscr!.toFixed(4) + ', minimum ' + input.minimumDscr!.toFixed(4) + '.')
     const projectCashFlowTax = input.taxAmountOverridesByPeriod ? periodTax.tax : unleveredPeriodTax.tax
+    // Capitalized interest is non-cash in the period cash ledger, but when the
+    // COMFAR pre-operating schedule explicitly includes it, it remains part of
+    // total project investment and must be deducted in project (unlevered) FCF.
+    const projectCapitalizedInterest = input.preOperatingCostIncludesCapitalizedInterest ? capitalizedInterest : 0
     const projectFreeCashFlow = ebit + shortTermDepositInterest[index] - assetSale.otherIncomeLoss - salvageGainLoss - projectCashFlowTax + depreciation[index]
-      - fixedInvestment[index] - Math.max(0,cashPreOperatingCost - Math.max(assetInterest,Math.max(0,input.preOperatingFinancingCostByPeriod?.[index] ?? 0))) - maintenanceCapex[index]
+      - fixedInvestment[index] - Math.max(0,cashPreOperatingCost - Math.max(assetInterest,Math.max(0,input.preOperatingFinancingCostByPeriod?.[index] ?? 0))) - projectCapitalizedInterest - maintenanceCapex[index]
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage
     // COMFAR equity cash flow (manual XI.F/Q): construction = equity paid in (loans fund capex and construction interest);
     // production = cash after all uses (tax, debt service, working capital, sustaining capex) with debt drawdowns netted in.
