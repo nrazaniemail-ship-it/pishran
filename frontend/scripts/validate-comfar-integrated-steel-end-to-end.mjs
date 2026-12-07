@@ -476,7 +476,7 @@ console.log(JSON.stringify({
   workingCapitalRollForward,
   workingCapitalTreatment: 'COMFAR total working capital is passed directly; finished-goods inventory is disclosure-only and not added twice',
   constructionInterestExpense: constructionInterest,
-  constructionLoanCapitalizedInterest: longTermSourceLoans.slice(0, 4).map(item => item.capitalizedInterest),
+  constructionLoanCapitalizedInterest: longTermByYear.slice(0, 4).map(item => item.capitalizedInterest),
   operatingCostBasisStatus: 'production-cost schedule and cost-of-goods-sold schedule are reconciled through inventory build; no synthetic OPEX adjustment',
   detailedInputAudit: { capexRows: source.capexDetailRows.length, materialRows: source.materialBalanceRows.length, utilityRows: source.utilityRows.length, productMixRows: source.productMixRows.length, loanFacilities: financingByType.size },
   annualCashFlowTrace: result.rows.map((row, index) => ({
