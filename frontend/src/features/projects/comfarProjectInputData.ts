@@ -87,7 +87,7 @@ const coldRollingOperatingCostSchedule = [
 }))
 
 const integratedSteelCapexDetailRows: ComfarSourceCapexDetailRow[] = [
-  { name: 'محوطه‌سازی و آماده‌سازی سایت', amount: 2456550, source: 'CAPEX.xlsx؛ شیت سرمایه‌گذاری ثابت طرح و محوطه‌سازی؛ COMFAR صفحه ۳' },
+  { name: 'محوطه‌سازی و بهبود زمین', amount: 2456550, source: 'CAPEX.xlsx؛ شیت سرمایه‌گذاری ثابت طرح و محوطه‌سازی؛ COMFAR صفحه ۳' },
   { name: 'ساختمان‌های غیرصنعتی و ابنیه', amount: 2676921, source: 'CAPEX.xlsx؛ شیت ساختمان‌ها؛ COMFAR صفحه ۳' },
   { name: 'ماشین‌آلات و تجهیزات کارخانه', amount: 427304778, source: 'CAPEX.xlsx؛ شیت ماشین‌آلات؛ COMFAR صفحه ۳' },
   { name: 'تأسیسات زیربنایی و واحدهای جنبی', amount: 16992000, source: 'CAPEX.xlsx؛ شیت تأسیسات زیربنایی' },
