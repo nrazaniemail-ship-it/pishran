@@ -84,7 +84,7 @@ export function computeEnergy(inputs: Inputs): EngineOutput {
     { kind: 'bars', title: bi('ارزش فعلی خالص هر اقدام', 'NPV per measure'), fmt: 'money', items: byNpv.map(m => ({ label: m.name, value: m.npv, status: m.npv > 0 ? 'good' : 'bad' })) },
     { kind: 'scatter', title: bi('بازگشت سرمایه در برابر ارزش فعلی (اندازه = صرفه‌جویی انرژی)', 'Payback vs NPV (size = energy saved)'), xLabel: bi('بازگشت (سال)', 'Payback (yr)'), yLabel: bi('NPV', 'NPV'), xFmt: 'num', yFmt: 'money',
       points: measures.filter(m => Number.isFinite(m.payback)).map(m => ({ label: m.name, x: m.payback, y: m.npv, size: m.savingGj, status: m.npv > 0 ? 'good' as const : 'bad' as const })) },
-  ].filter(x => x.kind !== 'scatter' || ('points' in x && x.points.length > 0)) as Visual[]
+  ].filter(x => x.kind !== 'scatter' || ('points' in x && Array.isArray(x.points) && x.points.length > 0)) as Visual[]
   const insights: Insight[] = []
   const topC = [...carriers].sort((a, b) => b.gj - a.gj)[0]
   insights.push({ level: 'info', text: bi(`بزرگ‌ترین حامل «${topC.name}» با ${(topC.share * 100).toFixed(0)}٪ کل انرژی است.`, `Largest carrier is "${topC.name}" at ${(topC.share * 100).toFixed(0)}% of total energy.`) })
