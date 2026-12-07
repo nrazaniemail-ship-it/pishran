@@ -109,7 +109,7 @@ export function computeCapital(inputs: Inputs): EngineOutput {
     { kind: 'bars', title: bi('SPI هر پروژه', 'SPI by project'), fmt: 'ratio', digits: 2, target: { value: 1, label: bi('هدف', 'Target') }, max: Math.max(1.3, ...projects.map(p => p.spi)),
       items: projects.map(p => ({ label: p.name, value: p.spi, status: statusHigh(p.spi, 1, 0.9) })) },
     { kind: 'waterfall', title: bi('از بودجه کل تا برآورد نهایی', 'From BAC to forecast cost'), fmt: 'money', digits: 0,
-      items: [{ label: 'BAC', value: t.bac, type: 'total' }, { label: 'VAC' + (t.vac < 0 ? ' (−)' : ' (+)'), value: -(t.eac - t.bac), type: 'delta' }, { label: 'EAC', value: t.eac, type: 'total' }] },
+      items: [{ label: bi('BAC', 'BAC'), value: t.bac, type: 'total' }, { label: bi('VAC', 'VAC') + (t.vac < 0 ? ' (−)' : ' (+)'), value: -(t.eac - t.bac), type: 'delta' }, { label: bi('EAC', 'EAC'), value: t.eac, type: 'total' }] },
     { kind: 'bars', title: bi('NPV هر پروژه', 'NPV by project'), fmt: 'money', digits: 0, items: projects.map(p => ({ label: p.name, value: p.npv, status: p.npv > 0 ? 'good' : 'bad' })) },
     { kind: 'bars', title: bi('شاخص سودآوری (PI) هر پروژه', 'Profitability index (PI) by project'), fmt: 'ratio', digits: 2, target: { value: 1, label: bi('حد پذیرش', 'Hurdle') },
       items: ranking.map(x => ({ label: x.name, value: x.pi, status: statusHigh(x.pi, 1.2, 1) })) },
@@ -130,18 +130,18 @@ export function computeCapital(inputs: Inputs): EngineOutput {
     kpis, headline: 'cpi', score, status: statusFromScore(score), visuals, insights,
     tables: [
       { title: bi('ارزش کسب‌شده به تفکیک پروژه', 'Earned value by project'), columns: [
-        { key: 'n', label: bi('پروژه', 'Project'), fmt: 'text' }, { key: 'bac', label: 'BAC', fmt: 'money', digits: 0 }, { key: 'pc', label: bi('پیشرفت', 'Complete'), fmt: 'pct', digits: 1 },
-        { key: 'cpi', label: 'CPI', fmt: 'ratio' }, { key: 'spi', label: 'SPI', fmt: 'ratio' }, { key: 'eac', label: 'EAC', fmt: 'money', digits: 0 },
-        { key: 'etc', label: 'ETC', fmt: 'money', digits: 0 }, { key: 'vac', label: 'VAC', fmt: 'money', digits: 0 }, { key: 'tcpi', label: 'TCPI', fmt: 'ratio' }],
+        { key: 'n', label: bi('پروژه', 'Project'), fmt: 'text' }, { key: 'bac', label: bi('BAC', 'BAC'), fmt: 'money', digits: 0 }, { key: 'pc', label: bi('پیشرفت', 'Complete'), fmt: 'pct', digits: 1 },
+        { key: 'cpi', label: bi('CPI', 'CPI'), fmt: 'ratio' }, { key: 'spi', label: bi('SPI', 'SPI'), fmt: 'ratio' }, { key: 'eac', label: bi('EAC', 'EAC'), fmt: 'money', digits: 0 },
+        { key: 'etc', label: bi('ETC', 'ETC'), fmt: 'money', digits: 0 }, { key: 'vac', label: bi('VAC', 'VAC'), fmt: 'money', digits: 0 }, { key: 'tcpi', label: bi('TCPI', 'TCPI'), fmt: 'ratio' }],
         rows: [...projects.map(p => ({ n: p.name, bac: p.bac, pc: p.percentComplete, cpi: { text: p.cpi.toFixed(2), status: statusHigh(p.cpi, 1, 0.9) }, spi: { text: p.spi.toFixed(2), status: statusHigh(p.spi, 1, 0.9) }, eac: p.eac, etc: p.etc, vac: { text: p.vac.toFixed(0), status: (p.vac >= 0 ? 'good' : 'bad') as Status }, tcpi: p.tcpi })),
           { n: 'Σ', bac: t.bac, pc: t.ev / t.bac * 100, cpi: t.cpi, spi: t.spi, eac: t.eac, etc: t.etc, vac: t.vac, tcpi: t.tcpi }],
         note: bi('مبالغ به میلیارد ریال. CPI = EV ÷ AC، SPI = EV ÷ PV، EAC = BAC ÷ CPI.', 'Amounts in B IRR. CPI = EV ÷ AC, SPI = EV ÷ PV, EAC = BAC ÷ CPI.') },
       { title: bi('ارزیابی مالی پروژه‌ها', 'Project financial appraisal'), columns: [
-        { key: 'n', label: bi('پروژه', 'Project'), fmt: 'text' }, { key: 'cx', label: bi('سرمایه‌گذاری', 'Capex'), fmt: 'money', digits: 0 }, { key: 'npv', label: 'NPV', fmt: 'money', digits: 0 },
-        { key: 'irr', label: 'IRR', fmt: 'pct' }, { key: 'pi', label: 'PI', fmt: 'ratio' }, { key: 'pb', label: bi('بازگشت (سال)', 'Payback (yr)'), fmt: 'num', digits: 1 }],
+        { key: 'n', label: bi('پروژه', 'Project'), fmt: 'text' }, { key: 'cx', label: bi('سرمایه‌گذاری', 'Capex'), fmt: 'money', digits: 0 }, { key: 'npv', label: bi('NPV', 'NPV'), fmt: 'money', digits: 0 },
+        { key: 'irr', label: bi('IRR', 'IRR'), fmt: 'pct' }, { key: 'pi', label: bi('PI', 'PI'), fmt: 'ratio' }, { key: 'pb', label: bi('بازگشت (سال)', 'Payback (yr)'), fmt: 'num', digits: 1 }],
         rows: [...projects.map(p => ({ n: p.name, cx: p.capex, npv: p.npv, irr: p.irr * 100, pi: p.pi, pb: p.payback })), { n: 'Σ', cx: fin.capex, npv: fin.npv, irr: irrPct, pi: fin.pi, pb: fin.payback }] },
       { title: bi('رتبه‌بندی سرمایه‌ای بر پایه PI', 'Capital ranking by PI'), columns: [
-        { key: 'rk', label: bi('رتبه', 'Rank'), fmt: 'int' }, { key: 'n', label: bi('پروژه', 'Project'), fmt: 'text' }, { key: 'pi', label: 'PI', fmt: 'ratio' }, { key: 'npv', label: 'NPV', fmt: 'money', digits: 0 },
+        { key: 'rk', label: bi('رتبه', 'Rank'), fmt: 'int' }, { key: 'n', label: bi('پروژه', 'Project'), fmt: 'text' }, { key: 'pi', label: bi('PI', 'PI'), fmt: 'ratio' }, { key: 'npv', label: bi('NPV', 'NPV'), fmt: 'money', digits: 0 },
         { key: 'cx', label: bi('سرمایه‌گذاری', 'Capex'), fmt: 'money', digits: 0 }, { key: 'st', label: bi('وضعیت', 'Decision'), fmt: 'text' }],
         rows: ranking.map(x => ({ rk: x.rank, n: x.name, pi: x.pi, npv: x.npv, cx: x.capex, st: { text: both(reasonLabel[x.reason]), status: (x.reason === 'funded' ? 'good' : x.reason === 'budget' ? 'warn' : 'bad') as Status } })),
         note: bi(`سقف بودجه ${budget.toFixed(0)} میلیارد ریال؛ انتخاب حریصانه بر پایه PI نزولی.`, `Budget ${budget.toFixed(0)} B IRR; greedy selection by descending PI.`) },
