@@ -631,8 +631,9 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    const savedForms=mergeProjectModelFinancialFormDrafts(v.financialForms)
    const defaultForms=defaults.financialForms
    const hasWorkingCapital=savedForms.workingCapital.some(component=>component.periodBalances.some(period=>period.amount!==null&&Number.isFinite(period.amount)))
-   const financialForms=legacyBlankComfarPlate||(isIntegratedSteel&&savedForms.loans.length<3)?defaultForms:imported?{
+   const financialForms=legacyBlankComfarPlate?defaultForms:imported?{
     ...defaultForms,...savedForms,
+    loans:isIntegratedSteel&&savedForms.loans.length<3?defaultForms.loans:savedForms.loans,
     workingCapital:hasWorkingCapital?savedForms.workingCapital:defaultForms.workingCapital,
     tax:project.id==='comfar-hr-coil-200k'
       ?(savedForms.tax.documentedAmounts?.length?savedForms.tax:defaultForms.tax)
@@ -896,7 +897,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
   m.capex.length>0,...m.capex.map(row=>!!String(row.name??'').trim()&&row.quantity>0&&row.unitPrice>0),
   m.opex.length>0,...m.opex.map(row=>!!String(row.name??'').trim()&&row.quantity>0&&row.unitPrice>0),
   m.finance.equity>=0&&m.finance.debt>=0&&m.finance.equity+m.finance.debt===100,
-  m.finance.tax>=0&&m.finance.tax<=100,m.finance.depreciationYears>0,
+  m.finance.tax>=0&&m.finance.tax<=100,(m.finance.depreciationYears>0||depreciationScheduleAvailable),
   (m.finance.equity===0||m.finance.equityCost>0),(m.finance.debt===0||m.finance.debtCost>0),
  ]
  const informationCompletion=informationChecks.length
