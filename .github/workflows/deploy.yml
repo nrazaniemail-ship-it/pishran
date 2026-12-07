@@ -1,5 +1,7 @@
 name: Deploy Pishran PWA to GitHub Pages
 
+# Source-input updates are validated by frontend-validation.yml on the same push.
+
 on:
   push:
     branches: [main]
