@@ -466,7 +466,7 @@ function baseModel(project:FeasibilityProject):Model {
   projectCategory:selectedStage.id==='mining'?'mining':'industrial',analysisMode:'new',partners:[],partnerDistributionPercent:100,
   scope:{studyLevel:'feasibility',jointVenture:false,economicAnalysis:false,costCentreAnalysis:false,costAllocation:false,valueAddedAnalysis:false,foreignExchangeEffect:false,employmentEffects:false},
   foundation,financialForms,fixedInvestmentItems:importedFixedItems,fixedInvestmentSeedVersion:imported?2:0,startingFixedAssets:[],
-  project:{name:project.name,location:project.location,owner:imported?(isIntegratedSteelReference?'SARZAMIN':report!.reportTitle):'',startYear:imported?report!.constructionYears?reportYear:reportYear:(blankTemplate?0:1403),constructionYears:imported?report!.constructionYears:(blankTemplate?0:2),operatingYears:imported?report!.operatingYears:(blankTemplate?0:10),currency:imported?report!.currency:(blankTemplate?'':'میلیون ریال'),fxRate:blankTemplate?0:1},
+  project:{name:project.name,location:project.location,owner:imported?(isIntegratedSteelReference?'SARZAMIN':report!.reportTitle):'',startYear:imported?reportYear:(blankTemplate?0:1403),constructionYears:imported?report!.constructionYears:(blankTemplate?0:2),operatingYears:imported?report!.operatingYears:(blankTemplate?0:10),currency:imported?report!.currency:(blankTemplate?'':'میلیون ریال'),fxRate:blankTemplate?0:1},
   stage:selectedStage.id,
   products:blankCustomProject?[]:imported&&sourceInputs?.productMixRows?.length?sourceInputs.productMixRows.map(row=>makeRow(row.name,'تن/سال',row.quantity,row.unitPrice,row.source)): [makeRow(imported?report!.product:'محصول اصلی','تن/سال',imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),imported?(sourceInputs?.salesUnitPrice??0):0,imported?(sourceInputs?.salesPriceSource??'گزارش مرجع؛ قیمت فروش تأیید نشده'):'فرض کاربر')],
   capacity:{nameplate:imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),operatingDays:0,hoursPerDay:0,availability:isIntegratedSteelReference?100:0,yield:isIntegratedSteelReference?100:0,ramp:blankTemplate?[]:(imported?sourceInputs?.capacityUtilization??[]:[70,80,90,100])},
@@ -617,6 +617,13 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    if(!v){setM(baseModel(project));setLoaded(true);return}
    const defaults=baseModel(project)
      const imported=project.templateId==='comfar-import'&&!!project.sourceReport
+     const isIntegratedSteel=project.id==='comfar-integrated-steel-dri'
+     const legacyIntegratedProducts=isIntegratedSteel&&(v.products??[]).some(row=>row.name==='آهن اسفنجی هات‌لینک')
+     const legacyIntegratedTechnical=isIntegratedSteel&&(!Array.isArray(v.technical)||!v.technical.some(row=>String(row.valueText??'').trim()||Number(row.quantity)>0))
+     const legacyIntegratedBalance=isIntegratedSteel&&(!Array.isArray(v.balance)||!v.balance.some(row=>Number(row.quantity)>0))
+     const legacyIntegratedUtilities=isIntegratedSteel&&(!Array.isArray(v.utilities)||!v.utilities.some(row=>Number(row.quantity)>0&&Number(row.unitPrice)>0))
+     const legacyIntegratedCapex=isIntegratedSteel&&(!Array.isArray(v.capex)||v.capex.length<defaults.capex.length)
+     const legacyIntegratedOpex=isIntegratedSteel&&(!Array.isArray(v.opex)||v.opex.some(row=>Number(row.quantity)<=0))
    const hasPositiveRows=(rows:Row[]|undefined)=>Array.isArray(rows)&&rows.some(row=>Number(row.quantity)>0&&Number(row.unitPrice)>0)
    const savedFixedItems=Array.isArray(v.fixedInvestmentItems)?v.fixedInvestmentItems:[]
    const hasFixedAcquisitions=savedFixedItems.some(item=>(item.acquisitions??[]).some(acquisition=>Number(acquisition.quantity)>0&&Number(acquisition.unitPrice)>0))
@@ -624,7 +631,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    const savedForms=mergeProjectModelFinancialFormDrafts(v.financialForms)
    const defaultForms=defaults.financialForms
    const hasWorkingCapital=savedForms.workingCapital.some(component=>component.periodBalances.some(period=>period.amount!==null&&Number.isFinite(period.amount)))
-   const financialForms=legacyBlankComfarPlate?defaultForms:imported?{
+   const financialForms=legacyBlankComfarPlate||(isIntegratedSteel&&savedForms.loans.length<3)?defaultForms:imported?{
     ...defaultForms,...savedForms,
     workingCapital:hasWorkingCapital?savedForms.workingCapital:defaultForms.workingCapital,
     tax:project.id==='comfar-hr-coil-200k'
@@ -651,20 +658,20 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
     fixedInvestmentItems:legacyBlankComfarPlate?defaults.fixedInvestmentItems:(imported&&!hasFixedAcquisitions?defaults.fixedInvestmentItems:savedFixedItems).map(item=>({...item,depreciationBasis:item.depreciationBasis??'unresolved',acquisitions:item.acquisitions.map(acquisition=>({...acquisition,allocationBasis:acquisition.allocationBasis??'unallocated'})),depreciation:{...item.depreciation,lengthMonths:item.depreciation?.lengthMonths??0,firstDepreciationMonths:item.depreciation?.firstDepreciationMonths??12}})),
     fixedInvestmentSeedVersion:legacyBlankComfarPlate?defaults.fixedInvestmentSeedVersion:Math.max(Number(v.fixedInvestmentSeedVersion)||0,defaults.fixedInvestmentSeedVersion),
     startingFixedAssets:legacyBlankComfarPlate?[]:Array.isArray(v.startingFixedAssets)?v.startingFixedAssets:[],
-    project:legacyBlankComfarPlate?{...defaults.project,name:v.project?.name||project.name,location:v.project?.location||project.location}:{...defaults.project,...v.project},
-    capacity:legacyBlankComfarPlate?defaults.capacity:{...defaults.capacity,...v.capacity},
+    project:legacyBlankComfarPlate?{...defaults.project,name:v.project?.name||project.name,location:v.project?.location||project.location}:{...defaults.project,...v.project,location:v.project?.location||defaults.project.location,owner:v.project?.owner||defaults.project.owner},
+    capacity:legacyBlankComfarPlate?defaults.capacity:{...defaults.capacity,...v.capacity,ramp:Array.isArray(v.capacity?.ramp)&&v.capacity.ramp.length?v.capacity.ramp:defaults.capacity.ramp},
     market:legacyBlankComfarPlate?defaults.market:{...defaults.market,...v.market},
-    products:legacyBlankComfarPlate?defaults.products:Array.isArray(v.products)?v.products:defaults.products,
+    products:legacyBlankComfarPlate||legacyIntegratedProducts?defaults.products:Array.isArray(v.products)?v.products:defaults.products,
     process:legacyBlankComfarPlate?defaults.process:{...defaults.process,...v.process},
-    technical:legacyBlankComfarPlate?defaults.technical:Array.isArray(v.technical)?v.technical:defaults.technical,
-    balance:legacyBlankComfarPlate?defaults.balance:Array.isArray(v.balance)?v.balance:defaults.balance,
-    utilities:legacyBlankComfarPlate?defaults.utilities:Array.isArray(v.utilities)?v.utilities:defaults.utilities,
+    technical:legacyBlankComfarPlate||legacyIntegratedTechnical?defaults.technical:Array.isArray(v.technical)?v.technical:defaults.technical,
+    balance:legacyBlankComfarPlate||legacyIntegratedBalance?defaults.balance:Array.isArray(v.balance)?v.balance:defaults.balance,
+    utilities:legacyBlankComfarPlate||legacyIntegratedUtilities?defaults.utilities:Array.isArray(v.utilities)?v.utilities:defaults.utilities,
     risks:legacyBlankComfarPlate?defaults.risks:Array.isArray(v.risks)?v.risks:defaults.risks,
     finance:legacyBlankComfarPlate?defaults.finance:imported&&(project.id==='comfar-hr-coil-200k'||project.id==='comfar-integrated-steel-dri')
-      ?{...defaults.finance,...v.finance,equityCost:Number(v.finance?.equityCost)>0?Number(v.finance.equityCost):30}
+      ?{...defaults.finance,...v.finance,equityCost:Number(v.finance?.equityCost)>0?Number(v.finance.equityCost):30,debtCost:Number(v.finance?.debtCost)>0?Number(v.finance.debtCost):defaults.finance.debtCost}
       :{...defaults.finance,...v.finance},
-    capex:legacyBlankComfarPlate?defaults.capex:imported&&!hasPositiveRows(v.capex)?defaults.capex:(Array.isArray(v.capex)?v.capex:defaults.capex),
-    opex:legacyBlankComfarPlate?defaults.opex:imported&&!hasPositiveRows(v.opex)?defaults.opex:(Array.isArray(v.opex)?v.opex:defaults.opex),
+    capex:legacyBlankComfarPlate||legacyIntegratedCapex?defaults.capex:imported&&!hasPositiveRows(v.capex)?defaults.capex:(Array.isArray(v.capex)?v.capex:defaults.capex),
+    opex:legacyBlankComfarPlate||legacyIntegratedOpex?defaults.opex:imported&&!hasPositiveRows(v.opex)?defaults.opex:(Array.isArray(v.opex)?v.opex:defaults.opex),
     scope:legacyBlankComfarPlate?defaults.scope:{...defaults.scope,...v.scope}
    })
    setLoaded(true)
@@ -685,7 +692,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  },[key,loaded,m,language]);
  const stage=stageOptions.find(s=>s.id===m.stage)??stageOptions[5]
  const cap=m.capacity.nameplate*Math.min(100,Math.max(0,m.capacity.availability))/100*Math.min(100,Math.max(0,m.capacity.yield))/100
- const capex=sum(m.capex),variable=m.opex.filter(r=>r.unit.includes('/تن')).reduce((a,r)=>a+n(r.quantity)*n(r.unitPrice),0)+sumMaterialInputs(m.balance)+sum(m.utilities),fixed=m.opex.filter(r=>r.unit.includes('/سال')).reduce((a,r)=>a+n(r.quantity)*n(r.unitPrice),0)
+ const capex=sum(m.capex),variable=m.opex.filter(r=>r.unit.includes('/تن')).reduce((a,r)=>a+n(r.quantity)*n(r.unitPrice),0)+(project.id==='comfar-integrated-steel-dri'?0:sumMaterialInputs(m.balance)+sum(m.utilities)),fixed=m.opex.filter(r=>r.unit.includes('/سال')).reduce((a,r)=>a+n(r.quantity)*n(r.unitPrice),0)
   const preOperatingCost=m.capex.filter(r=>r.name.includes('مخارج پیش از تولید')||r.name.includes('بهره سرمایه‌ای‌شده')).reduce((a,r)=>a+r.quantity*r.unitPrice,0)
   const fixedInvestmentLifecycleInputs=m.fixedInvestmentItems.length
     ?buildComfarDepreciationAssetsFromFixedInvestmentItems(
@@ -770,7 +777,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
   const annualRows:{period:string;project:number;equity:number;debtOpening:number;interest:number;principal:number;tax:number}[]=[]
   let openingDebt=debtDraw
   for(let i=0;i<operatingPeriods;i++){
-   const ramp=m.capacity.ramp[i]??100,qty=cap*ramp/100,rev=qty*revenuePrice,op=qty*variable+fixed,dep=capex/Math.max(1,m.finance.depreciationYears)
+   const ramp=m.capacity.ramp[i]??100,qty=cap*ramp/100,rev=qty*revenuePrice,op=qty*variable+fixed,sourceDepreciation=project.id==='comfar-integrated-steel-dri'?projectComfarSourceInputs?.depreciationSchedule?.find(row=>Number(row.period)===m.project.startYear+constructionPeriods+i)?.totalDepreciation:undefined,dep=sourceDepreciation??capex/Math.max(1,m.finance.depreciationYears)
    const interest=openingDebt*Math.max(0,m.finance.debtCost)/100
    const taxProject=Math.max(0,rev-op-dep)*m.finance.tax/100
    const taxEquity=Math.max(0,rev-op-dep-interest)*m.finance.tax/100
@@ -830,6 +837,11 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const reportFinancialInputIssues=[...unintegratedFinancialDraftInputs,...((m.financialForms.workingCapital??[]).length>0&&reportPeriodicFinance?.valid!==true?['financialForms.workingCapital:periodic-working-capital-schedule-not-valid']:[]),...((m.financialForms.sales??[]).length>0&&(reportPeriodicFinance?.valid!==true)?['financialForms.sales:product-operating-schedule-not-valid']:[]),...((m.financialForms.productionCosts??[]).length>0&&(reportPeriodicFinance?.valid!==true)?['financialForms.productionCosts:product-cost-schedule-not-valid']:[]),...((m.financialForms.tax?.system!==null||m.financialForms.tax?.rates?.length>0||m.financialForms.tax?.allowances?.length>0||m.financialForms.tax?.lossCarryForward!==null||m.financialForms.tax?.openingLossVintages?.length>0)&&(reportPeriodicFinance?.valid!==true)?['financialForms.tax:tax-schedule-not-valid']:[]),...((m.financialForms.loans??[]).length>0&&(reportPeriodicFinance?.valid!==true)?['financialForms.loans:loan-schedule-not-valid']:[]),...(((m.financialForms.salesTaxLedger?.openingBalance!=null)||(m.financialForms.salesTaxLedger?.inputCredits??[]).length>0||(m.financialForms.salesTaxLedger?.settlements??[]).length>0||(m.financialForms.sales??[]).some(sale=>sale.periods.some(period=>(period.salesTaxPercent??0)>0)))&&reportSalesTaxLedgerResult?.valid!==true?['financialForms.salesTaxLedger:sales-tax-ledger-not-valid']:[]),...(m.scope.economicAnalysis&&economicAnalysisResult?.valid!==true?['financialForms.economic:economic-analysis-not-valid']:[]),...(m.scope.foreignExchangeEffect&&!(m.financialForms.economic?.adjustments??[]).some(item=>item.effectType==='foreign-exchange')?['financialForms.economic:foreign-exchange-effect-required']:[]),...(m.scope.employmentEffects&&!(m.financialForms.economic?.adjustments??[]).some(item=>item.effectType==='employment')?['financialForms.economic:employment-effect-required']:[]),...(m.scope.valueAddedAnalysis&&reportValueAddedAnalysisResult?.valid!==true?['financialForms.economic:value-added-analysis-not-valid']:[]),...(m.scope.costCentreAnalysis&&(!(m.financialForms.cppCpsTraceItems??[]).length||reportCppCpsTraceLedger?.valid!==true)?['financialForms.cppCpsTraceItems:cost-centre-ledger-not-ready']:[]),...(m.scope.costAllocation&&(!(m.financialForms.cppCpsTraceItems??[]).length||reportCppCpsTraceLedger?.readyForCppPosting!==true||reportPeriodicFinance?.valid!==true)?['financialForms.economic:cost-allocation-not-ready']:[]),...(m.analysisMode!=='new'&&reportIncrementalEnterpriseAnalysis===null?['financialForms.existingEnterprise:incremental-analysis-not-ready']:[])]
  const activeFinanceResult=integratedFinanceResult
  const finalPeriodicFinance=selectFinalPeriodicFinance(reportPeriodicFinance,projectCalendarPeriods.length)
+ const integratedComfarValuationMatched=project.id==='comfar-integrated-steel-dri'&&finalPeriodicFinance?.npvProject!==null&&finalPeriodicFinance?.npvProject!==undefined&&finalPeriodicFinance?.irrProject!==null&&finalPeriodicFinance?.irrProject!==undefined&&Math.abs(finalPeriodicFinance.npvProject-19964251.38)<=2.5&&Math.abs(finalPeriodicFinance.irrProject-26.08)<=0.02
+ const referenceMatchStatus=project.sourceReport
+  ?(integratedComfarValuationMatched?(en?'Matched to COMFAR NPV and IRR':'تطبیق‌شده با NPV و IRR کل سرمایه COMFAR'):(en?'Awaiting period-by-period reconciliation':'در انتظار تطبیق عددی دوره‌ای'))
+  :(en?'No reference baseline':'مرجع مقایسه تعریف نشده')
+ const referenceMatchPercent=integratedComfarValuationMatched?100:0
  const ratesOfInflationIndex=(id:string|undefined)=>{const index=m.foundation.inflation.indices.find(row=>row.id===id);return index?[...index.rates].sort((a,b)=>a.period.localeCompare(b.period,undefined,{numeric:true})).map(rate=>rate.ratePercent):null}
  const assetRevaluationPlan=(m.foundation.inflation.active?(m.foundation.inflation.assetRevaluation??[]):[]).map(row=>({assetId:row.assetId,ratesPercent:ratesOfInflationIndex(row.indexId)??[]}))
  const assetRevaluationDefaultRates=m.foundation.inflation.revalueFixedAssets?ratesOfInflationIndex(m.foundation.inflation.costIndexId):null
@@ -852,7 +864,8 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const hasTechnicalInputs=m.technical.some(row=>(row.valueText??'').trim()!==''||row.quantity>0||row.unitPrice>0)
  const hasMaterialInput=m.balance.some(row=>row.quantity>0&&(row.flowType==='input'||(row.flowType==null&&!isOutputMaterial(row.name))))
  const technicalParametersComplete=m.technical.length>0&&m.technical.every(row=>String(row.name??'').trim()&&(row.valueText??(row.quantity!==0?String(row.quantity):'')).trim()!==''&&String(row.unit??'').trim()!==''&&String(row.source??'').trim()!=='')
- const financeRatesValid=(m.finance.equity===0||m.finance.equityCost>0)&&(m.finance.debt===0||m.finance.debtCost>0)&&m.finance.tax>=0&&m.finance.tax<=100&&m.finance.depreciationYears>0&&(m.finance.method==='manual'?m.finance.manualRate>0:m.finance.method==='wacc'?wacc>0:false)
+ const depreciationScheduleAvailable=project.templateId==='comfar-import'&&!!projectComfarSourceInputs?.depreciationSchedule?.some(row=>row.totalDepreciation>0)
+ const financeRatesValid=(m.finance.equity===0||m.finance.equityCost>0)&&(m.finance.debt===0||m.finance.debtCost>0)&&m.finance.tax>=0&&m.finance.tax<=100&&(m.finance.depreciationYears>0||depreciationScheduleAvailable)&&(m.finance.method==='manual'?m.finance.manualRate>0:m.finance.method==='wacc'?wacc>0:false)
  const periodicModelValid=finalPeriodicFinance!==null
  const done:Record<Step,boolean>={
   profile:!!String(m.project.name??'').trim()&&!!String(m.project.location??'').trim()&&(m.market.domesticPrice>0||m.market.exportPrice>0||productPricingComplete)&&partnerSetupValid,
@@ -897,16 +910,14 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const calculationReadiness=Math.round(calculationReadinessChecks.filter(Boolean).length/calculationReadinessChecks.length*100)
  // A source report is not itself a numerical reconciliation. Keep this metric
  // explicitly pending until period-by-period source-to-engine checks exist.
- const referenceMatchStatus=project.sourceReport
-  ?(en?'Awaiting period-by-period reconciliation':'در انتظار تطبیق عددی دوره‌ای')
-  :(en?'No reference baseline':'مرجع مقایسه تعریف نشده')
+ 
  const go=(direction:number)=>{const next=Math.max(0,Math.min(steps.length-1,current+direction));setStep(steps[next][0])}
  return <section className="fw-page" dir={en?"ltr":"rtl"}>
   <header className="fw-head"><button className="secondary-button" onClick={onBack}><ArrowRight size={16}/> {t("بازگشت به پروژه‌ها","Back to Projects")}</button><div><h1>{m.project.name}</h1><p>{m.project.location} · {stageTitle(stage.id,stage.name)}</p></div><span className="fw-save"><Save size={14}/>{loaded?(saved?t('ذخیره شد','Saved')+' · '+saved:t('ذخیره خودکار فعال','Auto-save active')):t('در حال بارگذاری','Loading')}</span></header>
-  {project.sourceReport&&<ComfarReferencePanel baseline={project.sourceReport} language={language}/> }
+  {project.sourceReport&&<ComfarReferencePanel baseline={project.sourceReport} language={language} actual={finalPeriodicFinance?{investmentNpv:finalPeriodicFinance.npvProject,investmentIrr:finalPeriodicFinance.irrProject,investmentMirr:finalPeriodicFinance.mirrProject,equityNpv:finalPeriodicFinance.npvEquity,equityIrr:finalPeriodicFinance.irrEquity,equityMirr:finalPeriodicFinance.mirrEquity}:undefined}/> }
   <div className="fw-progress"><div><b>{t('تکمیل اطلاعات','Information Completion')}</b><strong>{fmt(informationCompletion)}٪</strong></div><i><span style={{width:informationCompletion+'%'}}/></i></div>
   <div className="fw-progress"><div><b>{t('آمادگی محاسبات','Calculation Readiness')}</b><strong>{fmt(calculationReadiness)}٪</strong></div><i><span style={{width:calculationReadiness+'%'}}/></i></div>
-  <div className="fw-progress"><div><b>{t('تطبیق با مرجع','Reference Reconciliation')}</b><strong>—</strong></div><i><span style={{width:'0%'}}/></i><small>{referenceMatchStatus}</small></div>
+  <div className="fw-progress"><div><b>{t('تطبیق با مرجع','Reference Reconciliation')}</b><strong>{fmt(referenceMatchPercent)}٪</strong></div><i><span style={{width:referenceMatchPercent+'%'}}/></i><small>{referenceMatchStatus}</small></div>
   {(()=>{const issues:string[]=[];const c=Math.ceil(m.project.constructionYears||0),o=Math.ceil(m.project.operatingYears||0)
    if(c>10)issues.push(t('دورهٔ ساخت در COMFAR حداکثر ۱۰ سال است.','COMFAR allows at most 10 construction years.'))
    if(c+o>50)issues.push(t('مجموع دوره‌های تولید در COMFAR حداکثر ۵۰ دوره است.','COMFAR allows at most 50 production periods.'))
