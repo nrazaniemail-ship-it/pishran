@@ -95,7 +95,7 @@ export function LineViz(p: P<'line'>) {
   const colors = ['mst-line-a', 'mst-line-b', 'mst-line-c', 'mst-line-d']
   const step = Math.max(1, Math.ceil(n / 8))
   return <Card title={p.title} subtitle={p.subtitle} lang={lang} wide>
-    <svg className="mst-line" viewBox={`0 0 ${W} ${H}`} dir="ltr" role="img" aria-label={pick(p.title, lang)}>
+    <svg className="mst-line" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={pick(p.title, lang)}>
       {ticks.map((tk, i) => <g key={i}><line x1={L} x2={W - Rr} y1={Y(tk)} y2={Y(tk)} className="mst-grid" /><text x={L - 6} y={Y(tk) + 3} textAnchor="end" className="mst-axis">{num(tk, p.fmt, lang, p.digits ?? 0)}</text></g>)}
       {p.x.map((lab, i) => i % step === 0 && <text key={i} x={X(i)} y={H - 10} textAnchor="middle" className="mst-axis">{lab}</text>)}
       {p.series.map((s, si) => {
@@ -119,7 +119,7 @@ export function DonutViz(p: P<'donut'>) {
   const palette = ['#2d6cdf', '#17a589', '#e0a526', '#e2574c', '#8e5bd4', '#4aa3c7', '#8a97a8', '#c0698b']
   return <Card title={p.title} lang={lang}>
     <div className="mst-donut">
-      <svg viewBox="0 0 140 140" dir="ltr" role="img" aria-label={pick(p.title, lang)}>
+      <svg viewBox="0 0 140 140" role="img" aria-label={pick(p.title, lang)}>
         <circle cx="70" cy="70" r={R} fill="none" className="mst-donut-bg" strokeWidth="20" />
         {p.items.map((it, i) => { const len = (Math.max(0, it.value) / total) * C; const el = <circle key={i} cx="70" cy="70" r={R} fill="none" stroke={palette[i % palette.length]} strokeWidth="20" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-acc} transform="rotate(-90 70 70)" />; acc += len; return el })}
         {p.centre && <><text x="70" y="68" textAnchor="middle" className="mst-donut-v">{p.centre.value}</text><text x="70" y="84" textAnchor="middle" className="mst-donut-l">{pick(p.centre.label, lang)}</text></>}
@@ -193,7 +193,7 @@ export function RadarViz(p: P<'radar'>) {
   const ring = (k: number) => p.axes.map((_, i) => pt(i, k).join(',')).join(' ')
   const colors = ['mst-line-a', 'mst-line-b']
   return <Card title={p.title} lang={lang}>
-    <svg className="mst-radar" viewBox={`0 0 ${S} ${S}`} dir="ltr" role="img" aria-label={pick(p.title, lang)}>
+    <svg className="mst-radar" viewBox={`0 0 ${S} ${S}`} role="img" aria-label={pick(p.title, lang)}>
       {[0.25, 0.5, 0.75, 1].map(k => <polygon key={k} points={ring(k)} className="mst-grid" fill="none" />)}
       {p.axes.map((_, i) => { const [x, y] = pt(i, 1); return <line key={i} x1={c} y1={c} x2={x} y2={y} className="mst-grid" /> })}
       {p.series.map((s, si) => <polygon key={si} points={s.values.map((val, i) => pt(i, Math.min(1, Math.max(0, val / 100))).join(',')).join(' ')} className={`${colors[si % 2]} mst-radar-area`} strokeWidth="2" />)}
@@ -213,7 +213,7 @@ export function ScatterViz(p: P<'scatter'>) {
   const Y = (y: number) => T + ((y1 - y) / (y1 - y0)) * (H - T - B)
   const smax = Math.max(1e-9, ...p.points.map(q => q.size))
   return <Card title={p.title} lang={lang} wide>
-    <svg className="mst-scatter" viewBox={`0 0 ${W} ${H}`} dir="ltr" role="img" aria-label={pick(p.title, lang)}>
+    <svg className="mst-scatter" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={pick(p.title, lang)}>
       {[0, 0.5, 1].map(k => <g key={k}><line x1={L} x2={W - Rr} y1={Y(y0 + (y1 - y0) * k)} y2={Y(y0 + (y1 - y0) * k)} className="mst-grid" /><text x={L - 6} y={Y(y0 + (y1 - y0) * k) + 3} textAnchor="end" className="mst-axis">{num(y0 + (y1 - y0) * k, p.yFmt, lang, 0)}</text>
         <text x={X(x0 + (x1 - x0) * k)} y={H - 20} textAnchor="middle" className="mst-axis">{num(x0 + (x1 - x0) * k, p.xFmt, lang, 0)}</text></g>)}
       <text x={W / 2} y={H - 4} textAnchor="middle" className="mst-axis-title">{pick(p.xLabel, lang)}</text>
