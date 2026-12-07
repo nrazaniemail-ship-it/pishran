@@ -255,10 +255,16 @@ const retiredProjectTemplateHash = 'cc307164'
 export async function purgeRemovedCaseProjects(): Promise<FeasibilityProject[]> {
   // Match retired labels before listProjects normalizes every legacy record to the sole raw template.
   const projects = (await localStore.get<FeasibilityProject[]>(PROJECTS_KEY)) ?? []
+  // Never classify the current COMFAR reference projects as retired legacy cases.
+  // Some current steel-stage labels share legacy hashes, so hash-only cleanup must
+  // be scoped away from the explicitly supported reference project IDs.
+  const currentReferenceIds = new Set(COMFAR_REFERENCE_PROJECTS.map(project => project.id))
   const isRemovedCase = (project: FeasibilityProject) =>
-    retiredProjectNameHashes.has(hashLegacyProjectKey(project.name))
-    || retiredProjectStageHashes.has(hashLegacyProjectKey(project.steelStage ?? ''))
-    || hashLegacyProjectKey(project.templateId ?? '') === retiredProjectTemplateHash
+    !currentReferenceIds.has(project.id) && (
+      retiredProjectNameHashes.has(hashLegacyProjectKey(project.name))
+      || retiredProjectStageHashes.has(hashLegacyProjectKey(project.steelStage ?? ''))
+      || hashLegacyProjectKey(project.templateId ?? '') === retiredProjectTemplateHash
+    )
   const retiredProjects = projects.filter(isRemovedCase)
   const remaining = projects.filter(project => !isRemovedCase(project)).map(project => ({ ...project, templateId: project.templateId === 'comfar-import' ? 'comfar-import' as const : 'raw' as const }))
   if (remaining.length !== projects.length || projects.some(project => project.templateId !== 'raw')) await localStore.set(PROJECTS_KEY, remaining)
