@@ -3,7 +3,7 @@ import RemarksPanel from './RemarksPanel'
 import IndirectEffectsWindow from './IndirectEffectsWindow'
 import { buildEmploymentEffects, createBlankEmploymentEffects, type EmploymentBlock } from './employmentEffects'
 import { transferFinancialItemsToEconomic } from './economicItemTransfer'
-import { valuateEconomicItem, standardConversionFactor, consumptionRateOfInterest, foreignCurrencyConversionFactor, type EconomicItemValuationDraft, type EconomicNumeraire } from './economicItemValuation'
+import { valuateEconomicItem, standardConversionFactor, consumptionRateOfInterest, foreignCurrencyConversionFactor, createBlankEconomicItemValuation, type EconomicItemValuationDraft, type EconomicNumeraire } from './economicItemValuation'
 import { useState } from 'react'
 import {
  createBlankFixedAssetFormDraft, createBlankProductionCostFormDraft,
