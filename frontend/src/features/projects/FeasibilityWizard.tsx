@@ -659,7 +659,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
     fixedInvestmentItems:legacyBlankComfarPlate?defaults.fixedInvestmentItems:(imported&&!hasFixedAcquisitions?defaults.fixedInvestmentItems:savedFixedItems).map(item=>({...item,depreciationBasis:item.depreciationBasis??'unresolved',acquisitions:item.acquisitions.map(acquisition=>({...acquisition,allocationBasis:acquisition.allocationBasis??'unallocated'})),depreciation:{...item.depreciation,lengthMonths:item.depreciation?.lengthMonths??0,firstDepreciationMonths:item.depreciation?.firstDepreciationMonths??12}})),
     fixedInvestmentSeedVersion:legacyBlankComfarPlate?defaults.fixedInvestmentSeedVersion:Math.max(Number(v.fixedInvestmentSeedVersion)||0,defaults.fixedInvestmentSeedVersion),
     startingFixedAssets:legacyBlankComfarPlate?[]:Array.isArray(v.startingFixedAssets)?v.startingFixedAssets:[],
-    project:legacyBlankComfarPlate?{...defaults.project,name:v.project?.name||project.name,location:v.project?.location||project.location}:{...defaults.project,...v.project,location:v.project?.location||defaults.project.location,owner:v.project?.owner||defaults.project.owner},
+    project:legacyBlankComfarPlate?{...defaults.project,name:v.project?.name||project.name,location:v.project?.location||project.location}:{...defaults.project,...v.project,location:v.project?.location||defaults.project.location,owner:isIntegratedSteel&&v.project?.owner===project.sourceReport?.reportTitle?defaults.project.owner:(v.project?.owner||defaults.project.owner)},
     capacity:legacyBlankComfarPlate?defaults.capacity:{...defaults.capacity,...v.capacity,ramp:Array.isArray(v.capacity?.ramp)&&v.capacity.ramp.length?v.capacity.ramp:defaults.capacity.ramp},
     market:legacyBlankComfarPlate?defaults.market:{...defaults.market,...v.market},
     products:legacyBlankComfarPlate||legacyIntegratedProducts?defaults.products:Array.isArray(v.products)?v.products:defaults.products,
@@ -909,8 +909,6 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
   fixedAssetTimingIssues.length===0,preOperatingTimingIssues.length===0,
  ]
  const calculationReadiness=Math.round(calculationReadinessChecks.filter(Boolean).length/calculationReadinessChecks.length*100)
- // A source report is not itself a numerical reconciliation. Keep this metric
- // explicitly pending until period-by-period source-to-engine checks exist.
  
  const go=(direction:number)=>{const next=Math.max(0,Math.min(steps.length-1,current+direction));setStep(steps[next][0])}
  return <section className="fw-page" dir={en?"ltr":"rtl"}>
