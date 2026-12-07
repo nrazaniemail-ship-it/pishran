@@ -357,7 +357,7 @@ function baseModel(project:FeasibilityProject):Model {
     id:project.id+'-comfar-facility-'+index,
     name:rows[0].facilityName??(rows[0].loanType==='short-term'?'تسهیلات کوتاه‌مدت سرمایه در گردش مطابق برنامه گزارش':'تسهیلات بلندمدت مطابق برنامه گزارش'),
     currencyCode,
-    marketOrigin:rows[0].loanType==='short-term'?'local':'foreign',
+    marketOrigin:'local',
     annualRatePercent:rows[0].annualRatePercent??null,
     openingBalance:0,
     openingExchangeRateToLocal:null,
