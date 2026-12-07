@@ -350,15 +350,15 @@ function baseModel(project:FeasibilityProject):Model {
   if(sourceLoanSchedule.length){
    const sourceLoanGroups=new Map<string,typeof sourceLoanSchedule>()
    sourceLoanSchedule.forEach(row=>{
-    const group=row.loanType??'long-term'
+    const group=row.facilityName??row.loanType??'long-term'
     sourceLoanGroups.set(group,[...(sourceLoanGroups.get(group)??[]),row])
    })
-   financialForms.loans=[...sourceLoanGroups.entries()].map(([loanType,rows])=>({
-    id:project.id+'-comfar-'+loanType,
-    name:loanType==='short-term'?'تسهیلات کوتاه‌مدت سرمایه در گردش مطابق برنامه گزارش':'تسهیلات بلندمدت مطابق برنامه گزارش',
+   financialForms.loans=[...sourceLoanGroups.entries()].map(([facilityKey,rows],index)=>({
+    id:project.id+'-comfar-facility-'+index,
+    name:rows[0].facilityName??(rows[0].loanType==='short-term'?'تسهیلات کوتاه‌مدت سرمایه در گردش مطابق برنامه گزارش':'تسهیلات بلندمدت مطابق برنامه گزارش'),
     currencyCode,
     marketOrigin:'local',
-    annualRatePercent:null,
+    annualRatePercent:rows[0].annualRatePercent??null,
     openingBalance:0,
     openingExchangeRateToLocal:null,
     gracePeriods:null,
