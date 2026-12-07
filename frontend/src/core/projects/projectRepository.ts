@@ -180,7 +180,10 @@ export async function seedComfarReferenceProjects(): Promise<FeasibilityProject[
       sourceReport: reference.sourceReport
     }
   })
-  const additions: FeasibilityProject[] = seeded ? [] : COMFAR_REFERENCE_PROJECTS
+  // Reconcile reference projects on every startup. The seed marker only records that
+  // the initial import happened; it must not prevent recovery if records were cleared,
+  // partially restored, or lost while the marker remained in storage.
+  const additions: FeasibilityProject[] = COMFAR_REFERENCE_PROJECTS
     .filter(project => !existingIds.has(project.id))
     .map(project => ({ ...project, status: 'draft', createdAt: now, updatedAt: now }))
   const next = [...additions, ...restored]
