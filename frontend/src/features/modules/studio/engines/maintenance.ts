@@ -98,7 +98,7 @@ export function computeMaintenance(inputs: Inputs): EngineOutput {
     { kind: 'line', title: bi('قابلیت اطمینان در برابر زمان (مدل نمایی)', 'Reliability vs mission time (exponential model)'), x: grid.map(g => f(g, 0)), fmt: 'pct', digits: 0,
       series: [{ name: bi('ناوگان', 'Fleet'), values: grid.map(g => reliability(g, t.mtbf) * 100) }, ...worst.map(a => ({ name: bi(a.name, a.name), values: grid.map(g => reliability(g, a.mtbf) * 100), dashed: true }))],
       subtitle: bi('محور افقی: ساعت', 'Horizontal axis: hours') },
-    { kind: 'donut', title: bi('کار برنامه‌ریزی‌شده در برابر اضطراری (ساعت)', 'Planned vs reactive work (hours)'), items: [{ label: 'نت پیشگیرانه / Planned', value: t.pm }, { label: bi('تعمیرات اصلاحی / Reactive', 'تعمیرات اصلاحی / Reactive'), value: t.cm }], fmt: 'pct', centre: { value: f(t.plannedRatio, 0) + '%', label: bi('برنامه‌ریزی‌شده', 'Planned') } },
+    { kind: 'donut', title: bi('کار برنامه‌ریزی‌شده در برابر اضطراری (ساعت)', 'Planned vs reactive work (hours)'), items: [{ label: 'نت پیشگیرانه / Planned', value: t.pm }, { label: 'تعمیرات اصلاحی / Reactive', value: t.cm }], fmt: 'pct', centre: { value: f(t.plannedRatio, 0) + '%', label: bi('برنامه‌ریزی‌شده', 'Planned') } },
   ]
   const insights: Insight[] = []
   if (worst[0]) insights.push({ level: 'warn', text: bi(`«${worst[0].name}» بیشترین هزینه توقف را دارد (${Math.round(worst[0].downCost).toLocaleString('en-US')}) و ${f((worst[0].downCost / t.downCost) * 100, 0)}٪ کل هزینه توقف است.`, `"${worst[0].name}" is the top bad actor with ${Math.round(worst[0].downCost).toLocaleString('en-US')} downtime cost (${f((worst[0].downCost / t.downCost) * 100, 0)}% of total).`) })
