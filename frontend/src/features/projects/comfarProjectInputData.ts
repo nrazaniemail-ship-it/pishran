@@ -55,6 +55,27 @@ export type ComfarSourceInputData = {
   operatingCostRows: { name: string; amount: number }[]
   workingCapital: ComfarSourceWorkingCapitalPeriod[]
   missingSourceDetails: string[]
+  /** Reconciliation of source workbook dates and COMFAR's period-count calendar. */
+  calendarReconciliation?: {
+    comfarStartYear: number
+    comfarEndYear: number
+    cashFlowWorkbookStartYear: number
+    cashFlowWorkbookEndYear: number
+    cashFlowWorkbookYearOffsetToComfar: number
+    sourceReference: string
+  }
+  /** Capital and working-capital funding bridge; operating surpluses are not financing drawdowns. */
+  fundingReconciliation?: {
+    totalInvestment: number
+    constructionUses: number
+    equity: number
+    longTermLoans: number
+    shortTermWorkingCapitalLoan: number
+    totalWorkingCapital: number
+    residualWorkingCapital: number
+    firstOperatingYearCashSurplus: number
+    sourceExplanation: string
+  }
 }
 
 /**
@@ -442,6 +463,32 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     missingSourceDetails: ['مقادیر و مشخصات کلاف گرم ورودی و ضریب تبدیل به کلاف سرد', 'مصرف ویژه اسید، روغن نورد، آب و برق', 'عمر مفید و روش استهلاک تفکیکی دارایی‌ها', 'نرخ قراردادی و جزئیات وثایق و کارمزد تسهیلات'],
   },
   'comfar-integrated-steel-dri': {
+    // COMFAR is the controlling calendar: construction periods 1–4 and operating periods 5–19,
+    // with the valuation date at 12/1401. Cash flow.xlsx labels its corresponding 19 periods
+    // 1403–1421; map those external labels back by two years rather than shifting COMFAR.
+    calendarReconciliation: {
+      comfarStartYear: 1401,
+      comfarEndYear: 1419,
+      cashFlowWorkbookStartYear: 1403,
+      cashFlowWorkbookEndYear: 1421,
+      cashFlowWorkbookYearOffsetToComfar: -2,
+      sourceReference: 'COMFAR III Expert، صفحه‌های ۱ تا ۲ و تاریخ ارزش‌گذاری 12/01؛ Cash flow.xlsx، شیت جریان نقدی کل، سرستون سال‌های 1403 تا 1421',
+    },
+    // The EUR 18,632,333.14 is the portion of total working capital not covered by the
+    // EUR 49,523,442.75 short-term facility. It is not a construction funding shortfall:
+    // construction uses are exactly funded by equity plus long-term debt. The remaining
+    // working-capital build is covered by operating cash surpluses in the COMFAR cash plan.
+    fundingReconciliation: {
+      totalInvestment: 639138100.89,
+      constructionUses: 570982325,
+      equity: 139982325,
+      longTermLoans: 431000000,
+      shortTermWorkingCapitalLoan: 49523442.75,
+      totalWorkingCapital: 68155775.89,
+      residualWorkingCapital: 18632333.14,
+      firstOperatingYearCashSurplus: 26379475.106586,
+      sourceExplanation: 'مانده سرمایه در گردش پس از تسهیلات کوتاه‌مدت از مازاد جریان نقدی عملیاتی دوره‌های بهره‌برداری تأمین می‌شود؛ در سال نخست بهره‌برداری مازاد نقدی 26,379,475.11 یورو است و از مبلغ باقیمانده بیشتر است.',
+    },
     terminalSalvageValue: 224704008.39,
     fixedInvestment: [
       { name: 'محوطه‌سازی و بهبود زمین', assetClass: 'site', periods: [{ period: '1401', amount: 368482.50 }, { period: '1402', amount: 466744.50 }, { period: '1403', amount: 1007185.50 }, { period: '1404', amount: 614137.50 }] },
