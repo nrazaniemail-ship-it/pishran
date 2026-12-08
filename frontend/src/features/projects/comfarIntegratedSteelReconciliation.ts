@@ -79,7 +79,7 @@ export function reconcileIntegratedSteelComfar(
       [cash, actual?.closingCash],
       [workingCapital, actual?.closingWorkingCapital],
       [principal, actual?.principal],
-      [interest, actual?.interestExpense],
+      [interest, actual ? actual.interestExpense + actual.capitalizedInterest : undefined],
     ]
     if (index >= 4) {
       const [revenue, variableCost, fixedCostInclDep, financeCost, tax, netProfit] = OPERATING_P_AND_L[index - 4]
