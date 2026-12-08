@@ -53,6 +53,17 @@ assert.equal(foundationModule.applyUserApprovedComfarCashFlowTiming(
 assert.equal(foundationModule.applyUserApprovedComfarCashFlowTiming(
   'another-project', { planning: { cashFlowTiming: 'unspecified' } }).planning.cashFlowTiming,
   'unspecified', 'The approved convention must not be applied to unrelated projects')
+const alignedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('comfar-integrated-steel-dri', {
+  planning: { periodFrequency: 'annual', projectStartDate: '2022-03-21', projectEndDate: '2041-03-20',
+    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360 },
+}, 19)
+const alignedPeriods = foundationModule.buildProjectCalendarPeriods(
+  alignedFoundation.planning.projectStartDate, alignedFoundation.planning.projectEndDate, 'annual', 3)
+assert.equal(alignedPeriods.length, 19, 'The saved Jalali date span must align to the 19 whole COMFAR fiscal periods')
+assert.equal(alignedFoundation.planning.projectStartDate, '2022-03-01')
+assert.equal(alignedFoundation.planning.projectEndDate, '2041-02-28')
+assert.equal(alignedFoundation.planning.dayCountBasis, 360,
+  'Calendar alignment must preserve the separately saved day-count basis')
 // Reconciliation imports the financial engine. The test compiler uses data: URLs,
 // which cannot resolve relative ESM imports, so inject the already compiled engine
 // function into this isolated test module instead of changing production imports.
