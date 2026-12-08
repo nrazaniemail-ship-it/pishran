@@ -84,6 +84,10 @@ export type ComfarPeriodReconciliation = {
   periodsMatched: number
   complete: boolean
   status: string
+  currentAssetsReference: number[]
+  currentLiabilitiesReference: number[]
+  grossCurrentAccountDetailAvailable: false
+  grossCurrentAccountComparison: 'not-comparable-no-gross-breakdown'
 }
 
 const tolerance = (reference: number) => Math.max(0.02, Math.abs(reference) * 1e-8)
@@ -112,7 +116,6 @@ export function reconcileIntegratedSteelComfar(
     const statement = statementsUsable ? statements[index]?.balanceSheet : undefined
     checks.push(
       [bs[0], statement?.totalAssets],
-      [bs[1], statement ? statement.cash + statement.netWorkingCapital : undefined],
       [bs[2], statement ? statement.netFixedAssets + statement.deferredPreOperatingAssets : undefined],
       [bs[3] + bs[4], statement?.totalLiabilities],
       [bs[5], statement?.paidInCapital],
@@ -146,9 +149,15 @@ export function reconcileIntegratedSteelComfar(
   const percent = total ? Math.round(matched / total * 100) : 0
   const complete = usable && missing === 0 && matched === total
   const status = complete
-    ? 'تطبیق کامل ۱۹ دوره؛ تمام کنترل‌های دارای مرجع در تلورانس هستند'
+    ? 'تطبیق کنترل‌های قابل‌محاسبه در ۱۹ دوره؛ جمع ناخالص دارایی جاری و بدهی جاری صرفاً مرجع است و به‌علت نبود تفکیک ناخالص قابل تطبیق با موتور نیست'
     : !usable
       ? 'خروجی معتبر ۱۹ دوره‌ای موتور برای تطبیق در دسترس نیست'
       : `تطبیق جزئی: ${matched} از ${total} کنترل؛ ${periodsMatched} دوره از ۱۹ دوره کاملاً منطبق`
-  return { percent, matched, total, missing, periodCount: 19, periodsMatched, complete, status }
+  return {
+    percent, matched, total, missing, periodCount: 19, periodsMatched, complete, status,
+    currentAssetsReference: BALANCE_SHEET.map(row => row[1]),
+    currentLiabilitiesReference: BALANCE_SHEET.map(row => row[3]),
+    grossCurrentAccountDetailAvailable: false,
+    grossCurrentAccountComparison: 'not-comparable-no-gross-breakdown',
+  }
 }
