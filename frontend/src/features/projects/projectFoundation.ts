@@ -178,17 +178,22 @@ export function alignIntegratedSteelComfarCalendar(projectId: string, foundation
   if (projectId !== 'comfar-integrated-steel-dri' || planning.periodFrequency !== 'annual' ||
       planning.fiscalYearStartMonth !== 3 || !Number.isInteger(expectedPeriodCount) || expectedPeriodCount < 1) return foundation
   const currentPeriods = buildProjectCalendarPeriods(planning.projectStartDate, planning.projectEndDate, 'annual', 3)
-  if (currentPeriods.length === expectedPeriodCount) return foundation
-  const start = utcDateOnly(planning.projectStartDate)
-  const end = utcDateOnly(planning.projectEndDate)
-  if (!start || !end || end < start) return foundation
-  const alignedStart = isoDateOnly(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)))
-  const alignedEnd = isoDateOnly(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)))
-  const alignedPeriods = buildProjectCalendarPeriods(alignedStart, alignedEnd, 'annual', 3)
-  if (alignedPeriods.length !== expectedPeriodCount) return foundation
+  let alignedStart = planning.projectStartDate
+  let alignedEnd = planning.projectEndDate
+  let alignedPeriods = currentPeriods
+  if (currentPeriods.length !== expectedPeriodCount) {
+    const start = utcDateOnly(planning.projectStartDate)
+    const end = utcDateOnly(planning.projectEndDate)
+    if (!start || !end || end < start) return foundation
+    alignedStart = isoDateOnly(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)))
+    alignedEnd = isoDateOnly(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)))
+    alignedPeriods = buildProjectCalendarPeriods(alignedStart, alignedEnd, 'annual', 3)
+    if (alignedPeriods.length !== expectedPeriodCount) return foundation
+  }
   const valuationDate = planning.cashFlowTiming === 'period-end' && planning.valuationDate === '2023-02-20'
     ? alignedPeriods[0]?.endDate ?? planning.valuationDate
     : planning.valuationDate
+  if (alignedStart === planning.projectStartDate && alignedEnd === planning.projectEndDate && valuationDate === planning.valuationDate) return foundation
   return { ...foundation, planning: { ...planning, projectStartDate: alignedStart, projectEndDate: alignedEnd, valuationDate } }
 }
 
