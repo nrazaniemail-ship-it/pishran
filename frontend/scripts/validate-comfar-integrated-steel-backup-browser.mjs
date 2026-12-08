@@ -37,6 +37,17 @@ try {
     return marker?.textContent?.startsWith('periodic|valid|rows=19|periods=19|')
   }, null, { timeout: 45000 })
 
+  await page.waitForFunction(async ({ storeUrl }) => {
+    const { localStore } = await import(storeUrl)
+    const saved = await localStore.get('feasibility:project:comfar-integrated-steel-dri:v1')
+    return saved?.financialForms?.workingCapital?.length === 2 &&
+      saved.financialForms.workingCapital.every(component =>
+        component.periodBalances?.length === 19 &&
+        component.periodBalances[0]?.period === '1' &&
+        component.periodBalances[3]?.period === '4' &&
+        component.periodBalances[4]?.period === '5' &&
+        component.periodBalances[18]?.period === '19')
+  }, { storeUrl: localStoreUrl }, { timeout: 30000 })
   const status = await page.getByTestId('integrated-steel-periodic-source').textContent()
   const inputDiagnostic = JSON.parse((await page.getByTestId('integrated-steel-engine-input-diagnostic').textContent()) ?? '{}')
   const output = JSON.parse((await page.getByTestId('integrated-steel-periodic-output-diagnostic').textContent()) ?? '{}')
