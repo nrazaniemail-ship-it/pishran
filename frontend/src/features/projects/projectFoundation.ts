@@ -186,7 +186,10 @@ export function alignIntegratedSteelComfarCalendar(projectId: string, foundation
   const alignedEnd = isoDateOnly(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)))
   const alignedPeriods = buildProjectCalendarPeriods(alignedStart, alignedEnd, 'annual', 3)
   if (alignedPeriods.length !== expectedPeriodCount) return foundation
-  return { ...foundation, planning: { ...planning, projectStartDate: alignedStart, projectEndDate: alignedEnd } }
+  const valuationDate = planning.cashFlowTiming === 'period-end' && planning.valuationDate === '2023-02-20'
+    ? alignedPeriods[0]?.endDate ?? planning.valuationDate
+    : planning.valuationDate
+  return { ...foundation, planning: { ...planning, projectStartDate: alignedStart, projectEndDate: alignedEnd, valuationDate } }
 }
 
 export function mergeProjectFoundation(saved?: Partial<ProjectFoundation> | null): ProjectFoundation {
