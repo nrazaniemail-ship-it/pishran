@@ -260,7 +260,9 @@ function baseModel(project:FeasibilityProject):Model {
   foundation.planning.balanceDateDay=20
   foundation.planning.dayCountBasis=isHrCoilReference||isIntegratedSteelReference?365:360
   if(isHrCoilReference||isIntegratedSteelReference) foundation.planning.cashFlowTiming='period-end'
-  foundation.planning.valuationDate=jalaliMonthToIso(report.valuationDate,isHrCoilReference)
+  foundation.planning.valuationDate=isIntegratedSteelReference
+    ?(buildProjectCalendarPeriods(foundation.planning.projectStartDate,foundation.planning.projectEndDate,'annual',3)[0]?.endDate??jalaliMonthToIso(report.valuationDate))
+    :jalaliMonthToIso(report.valuationDate,isHrCoilReference)
   foundation.planning.discountConvention='period-count'
   foundation.currencies.localCurrencyCode=currencyCode
   foundation.currencies.localCurrencyName=report.currency
