@@ -10,10 +10,35 @@ const compile = async relativePath => {
   }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
-const [sourceModule, engine, foundationModule] = await Promise.all([
+const compileLoanIntegration = async () => {
+  const sourceText = await readFile(new URL('../src/features/projects/projectLoanDraftIntegration.ts', import.meta.url), 'utf8')
+  const source = sourceText
+    .replace(
+      "import { calculatePeriodicLoanSchedule, type PeriodicLoanInput, type PeriodicLoanRow, type PeriodicProjectLoan } from '../steel/periodicFinancialEngine'",
+      "const calculatePeriodicLoanSchedule = () => { throw new Error('Manual COMFAR facility test must not recalculate documented schedules') }",
+    )
+    .replace(
+      "import { buildRelativeInflationExchangeRates } from './periodicAdjustmentsIntegration'",
+      "const buildRelativeInflationExchangeRates = () => { throw new Error('Local EUR manual facilities must not request FX inflation paths') }",
+    )
+    .replace(
+      "import { resolveLoanFacilityCurrency, translatePeriodicForeignCurrencyLoan, type PeriodicForeignCurrencyDebtResult } from '../steel/foreignCurrencyTranslation'",
+      "const resolveLoanFacilityCurrency = () => { throw new Error('Manual local-currency facilities must not resolve foreign currency') }; const translatePeriodicForeignCurrencyLoan = () => { throw new Error('Manual local-currency facilities must not translate foreign currency') }",
+    )
+  assert.ok(!source.includes("from '../steel/periodicFinancialEngine'"), 'loan integration engine import must be injected for the isolated data-URL test')
+  assert.ok(!source.includes("from './periodicAdjustmentsIntegration'"), 'loan integration adjustment import must be injected for the isolated data-URL test')
+  assert.ok(!source.includes("from '../steel/foreignCurrencyTranslation'"), 'loan integration FX import must be injected for the isolated data-URL test')
+  const output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
+}
+const [sourceModule, engine, foundationModule, workingCapitalModule, loanIntegrationModule] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
   compile('../src/features/projects/projectFoundation.ts'),
+  compile('../src/features/projects/workingCapitalDraftIntegration.ts'),
+  compileLoanIntegration(),
 ])
 const sourceProject = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.equal(sourceProject.productionSalesSchedule.length, 15, 'COMFAR steel-slab sales must cover all 15 operating periods')
@@ -60,6 +85,52 @@ const alignedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('c
 const alignedPeriods = foundationModule.buildProjectCalendarPeriods(
   alignedFoundation.planning.projectStartDate, alignedFoundation.planning.projectEndDate, 'annual', 3)
 assert.equal(alignedPeriods.length, 19, 'The saved Jalali date span must align to the 19 whole COMFAR fiscal periods')
+
+const savedWorkingCapital = [
+  { id: 'comfar-integrated-steel-dri-wc-inventory', name: 'موجودی کالا', category: 'inventory',
+    periodBalances: sourceProject.workingCapital.map(row => ({ period: String(row.period), amount: row.inventory })) },
+  { id: 'comfar-integrated-steel-dri-wc-cash', name: 'موجودی نقد', category: 'cash',
+    periodBalances: sourceProject.workingCapital.map(row => ({ period: String(row.period), amount: row.cash })) },
+]
+const defaultWorkingCapital = [
+  { id: 'comfar-integrated-steel-dri-wc-inventory', name: 'موجودی کالا', category: 'inventory',
+    periodBalances: Array.from({ length: 19 }, (_, index) => ({
+      period: String(index + 1),
+      amount: sourceProject.workingCapital.find(row => Number(row.period) === 1401 + index)?.inventory ?? 0,
+    })) },
+  { id: 'comfar-integrated-steel-dri-wc-cash', name: 'موجودی نقد', category: 'cash',
+    periodBalances: Array.from({ length: 19 }, (_, index) => ({
+      period: String(index + 1),
+      amount: sourceProject.workingCapital.find(row => Number(row.period) === 1401 + index)?.cash ?? 0,
+    })) },
+]
+const alignedWorkingCapital = workingCapitalModule.alignIntegratedSteelComfarWorkingCapitalDrafts(
+  'comfar-integrated-steel-dri', savedWorkingCapital, defaultWorkingCapital, 1401, 19)
+const workingCapitalSchedule = workingCapitalModule.buildWorkingCapitalScheduleFromDrafts(
+  { workingCapital: alignedWorkingCapital }, alignedPeriods, 0, false)
+assert.equal(workingCapitalSchedule.valid, true,
+  'The saved 1405..1419 COMFAR working-capital year labels must migrate to the 19-period engine calendar')
+assert.equal(workingCapitalSchedule.closingWorkingCapital.length, 19)
+assert.deepEqual(workingCapitalSchedule.closingWorkingCapital.slice(0, 4), [0, 0, 0, 0],
+  'Only source-backed zero construction-period balances may be restored from report-derived defaults')
+assert.ok(Math.abs(workingCapitalSchedule.closingWorkingCapital[4] -
+  (sourceProject.workingCapital[0].inventory + sourceProject.workingCapital[0].cash)) < 0.01,
+  'The first operating-period inventory and cash balances must remain unchanged after period-key migration')
+assert.deepEqual(
+  workingCapitalModule.alignIntegratedSteelComfarWorkingCapitalDrafts(
+    'another-project', savedWorkingCapital, defaultWorkingCapital, 1401, 19),
+  savedWorkingCapital,
+  'The integrated-steel legacy period migration must not alter other projects')
+
+const customWorkingCapital = [{ ...savedWorkingCapital[0], id: 'custom-inventory' }]
+const alignedCustomWorkingCapital = workingCapitalModule.alignIntegratedSteelComfarWorkingCapitalDrafts(
+  'comfar-integrated-steel-dri', customWorkingCapital, defaultWorkingCapital, 1401, 19)
+assert.equal(alignedCustomWorkingCapital[0].periodBalances.length, 15,
+  'A custom component without the exact report-derived component ID must not inherit default balances')
+const customWorkingCapitalSchedule = workingCapitalModule.buildWorkingCapitalScheduleFromDrafts(
+  { workingCapital: alignedCustomWorkingCapital }, alignedPeriods, 0, false)
+assert.equal(customWorkingCapitalSchedule.valid, false,
+  'A custom component with missing construction periods must remain blocked instead of receiving assumed zeros')
 assert.equal(alignedFoundation.planning.projectStartDate, '2022-03-01')
 assert.equal(alignedFoundation.planning.projectEndDate, '2041-02-28')
 assert.equal(alignedFoundation.planning.dayCountBasis, 360,
@@ -251,6 +322,52 @@ const loans = [...financingByType.entries()].map(([type, entries]) => {
     rows,
   }
 })
+
+// Exercise the same explicit-manual-facility integration used by the wizard.
+// The COMFAR reference schedule is adapted to the saved loan-form contract shape;
+// it is not replaced by a single blended or fallback advanced-finance loan.
+const manualLoanDrafts = loans.map(loan => {
+  const activeRows = loan.rows.filter(row =>
+    row.drawdown > 0 || row.principal > 0 || row.interestExpense > 0 ||
+    row.capitalizedInterest > 0 || row.closingBalance > 0)
+  assert.ok(activeRows.length > 0, loan.id + ' must contain documented facility activity')
+  const firstPeriod = activeRows[0].period
+  const lastPeriod = activeRows.at(-1).period
+  const rows = loan.rows.filter(row => row.period >= firstPeriod && row.period <= lastPeriod)
+  return {
+    id: loan.id,
+    name: loan.id,
+    marketOrigin: 'local',
+    currencyCode: 'EUR',
+    annualRatePercent: 0,
+    manualPeriodSchedule: rows.map(row => ({
+      period: String(row.period), drawdown: row.drawdown, principal: row.principal,
+      interestExpense: row.interestExpense, capitalizedInterest: row.capitalizedInterest,
+      closingBalance: row.closingBalance,
+    })),
+  }
+})
+const manualLoanIntegration = loanIntegrationModule.buildProjectLoanDraftIntegration(
+  manualLoanDrafts, alignedPeriods, 360, 'annual', { currencies: { foreignCurrencies: [] } })
+assert.equal(manualLoanIntegration.valid, true,
+  'Three explicit COMFAR manual loan facilities must pass the same loan-form integration as the wizard: ' + JSON.stringify(manualLoanIntegration.issues))
+assert.equal(manualLoanIntegration.loans.length, 3,
+  'Hamburg, Tejarat and short-term working-capital facilities must remain three separate integrated loans')
+assert.equal(Object.keys(manualLoanIntegration.loanScheduleOverrides).length, 3,
+  'Every manual facility must provide its own 19-period schedule override')
+for (const loan of manualLoanDrafts) {
+  const integratedRows = manualLoanIntegration.loanScheduleOverrides[loan.id]
+  assert.equal(integratedRows.length, 19, loan.id + ' must expand to the full 19-period engine calendar')
+  for (let index = 0; index < 19; index++) {
+    const sourceRow = loan.manualPeriodSchedule.find(row => Number(row.period) === index + 1)
+    assert.ok(Math.abs(integratedRows[index].drawdown - (sourceRow?.drawdown ?? 0)) <= 0.01,
+      loan.id + ' drawdown must survive manual-schedule integration in period ' + (index + 1))
+    assert.ok(Math.abs(integratedRows[index].principal - (sourceRow?.principal ?? 0)) <= 0.01,
+      loan.id + ' principal must survive manual-schedule integration in period ' + (index + 1))
+    assert.ok(Math.abs(integratedRows[index].interestExpense - (sourceRow?.interestExpense ?? 0)) <= 0.01,
+      loan.id + ' interest must survive manual-schedule integration in period ' + (index + 1))
+  }
+}
 
 const constructionInterest = source.preproduction.map(item => Number(item.capitalizedInterest))
 assert.deepEqual(constructionInterest, [9760000, 22920000, 36080000, 41740000],

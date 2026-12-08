@@ -22,6 +22,57 @@ export type WorkingCapitalDraftSchedule = {
 }
 
 /**
+ * Migrate the integrated-steel COMFAR backup's Jalali fiscal-year labels
+ * (for example 1405..1419) to the engine's 1-based project-period keys.
+ *
+ * The source COMFAR schedule starts in the first operating year. For a saved
+ * source component, missing construction-period rows are restored only from
+ * the matching report-derived default component; no new balances are inferred.
+ * Unknown/custom components remain incomplete and are rejected by the normal
+ * working-capital validator rather than being filled with assumed zeros.
+ */
+export function alignIntegratedSteelComfarWorkingCapitalDrafts(
+  projectId: string,
+  saved: WorkingCapitalComponentFormDraft[],
+  defaults: WorkingCapitalComponentFormDraft[],
+  projectStartYear: number,
+  periodCount: number,
+): WorkingCapitalComponentFormDraft[] {
+  if (projectId !== 'comfar-integrated-steel-dri' ||
+      !Number.isInteger(projectStartYear) || projectStartYear < 1 ||
+      !Number.isInteger(periodCount) || periodCount < 1) return saved
+
+  return saved.map(component => {
+    const balances = component.periodBalances ?? []
+    if (!balances.length || !balances.every(balance => {
+      if (!/^\d{4}$/.test(balance.period)) return false
+      const year = Number(balance.period)
+      return Number.isInteger(year) && year >= projectStartYear && year < projectStartYear + periodCount
+    })) return component
+
+    const mapped = balances.map(balance => ({
+      ...balance,
+      period: String(Number(balance.period) - projectStartYear + 1),
+    }))
+    const mappedKeys = mapped.map(balance => balance.period)
+    if (new Set(mappedKeys).size !== mappedKeys.length) return component
+
+    const idMatches = defaults.filter(item => item.id === component.id)
+    const defaultComponent = idMatches.length === 1 ? idMatches[0] : undefined
+    if (!defaultComponent) return { ...component, periodBalances: mapped }
+
+    const savedByPeriod = new Map(mapped.map(balance => [balance.period, balance]))
+    const defaultByPeriod = new Map(defaultComponent.periodBalances.map(balance => [balance.period, balance]))
+    const merged = Array.from({ length: periodCount }, (_, index) => {
+      const key = String(index + 1)
+      return savedByPeriod.get(key) ?? defaultByPeriod.get(key)
+    }).filter((balance): balance is NonNullable<typeof balance> => balance !== undefined)
+
+    return { ...component, periodBalances: merged }
+  })
+}
+
+/**
  * Convert explicit working-capital form balances into the periodic finance
  * engine's closing-balance convention. Missing values are errors, never zero.
  * Asset categories are positive; payables and other current liabilities reduce
