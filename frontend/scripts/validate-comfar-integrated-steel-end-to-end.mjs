@@ -55,7 +55,7 @@ assert.equal(foundationModule.applyUserApprovedComfarCashFlowTiming(
   'unspecified', 'The approved convention must not be applied to unrelated projects')
 const alignedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('comfar-integrated-steel-dri', {
   planning: { periodFrequency: 'annual', projectStartDate: '2022-03-21', projectEndDate: '2041-03-20',
-    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360 },
+    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360, valuationDate: '2023-02-20' },
 }, 19)
 const alignedPeriods = foundationModule.buildProjectCalendarPeriods(
   alignedFoundation.planning.projectStartDate, alignedFoundation.planning.projectEndDate, 'annual', 3)
@@ -64,6 +64,8 @@ assert.equal(alignedFoundation.planning.projectStartDate, '2022-03-01')
 assert.equal(alignedFoundation.planning.projectEndDate, '2041-02-28')
 assert.equal(alignedFoundation.planning.dayCountBasis, 360,
   'Calendar alignment must preserve the separately saved day-count basis')
+assert.equal(alignedFoundation.planning.valuationDate, '2023-02-28',
+  'The legacy 12/01 valuation date must resolve to the end of the first COMFAR period under the approved period-end convention')
 // Reconciliation imports the financial engine. The test compiler uses data: URLs,
 // which cannot resolve relative ESM imports, so inject the already compiled engine
 // function into this isolated test module instead of changing production imports.
@@ -328,11 +330,13 @@ const backupSettingsResult = engine.calculateIntegratedPeriodicFinance({
   ...financeInput,
   periods: backupPeriods,
   dayCountBasis: 360,
-  valuationDate: '2023-02-20',
+  valuationDate: alignedFoundation.planning.valuationDate,
 })
 assert.equal(backupSettingsResult.valid, true,
   'The saved-backup 19-period calendar, 360-day basis and 2023-02-20 valuation date must produce a valid engine result: ' + JSON.stringify(backupSettingsResult.warnings))
 assert.equal(backupSettingsResult.rows.length, 19, 'Saved-backup settings must return all 19 periods')
+assert.ok(Math.abs(backupSettingsResult.npvProject - 19964251.38) <= 2.1,
+  'Migrated saved-backup settings must reproduce COMFAR NPV at the first period end')
 for (let index = 0; index < 19; index++) {
   assert.ok(Math.abs(backupSettingsResult.rows[index].projectFreeCashFlow - result.rows[index].projectFreeCashFlow) <= 0.01,
     'Calendar and valuation-date normalization must not alter underlying project cash flows in period ' + (index + 1))
@@ -680,7 +684,7 @@ console.log(JSON.stringify({
   irrVariancePercentagePoints: result.irrProject - referenceIrr,
   backupSettings: {
     dayCountBasis: 360,
-    valuationDate: '2023-02-20',
+    valuationDate: alignedFoundation.planning.valuationDate,
     periods: backupSettingsResult.rows.length,
     npv: backupSettingsResult.npvProject,
     npvAtComfarPeriodEnd: backupPeriodEndNpv,
