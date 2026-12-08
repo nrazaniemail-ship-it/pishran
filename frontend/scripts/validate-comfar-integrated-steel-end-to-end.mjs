@@ -333,6 +333,15 @@ const backupSettingsResult = engine.calculateIntegratedPeriodicFinance({
 assert.equal(backupSettingsResult.valid, true,
   'The saved-backup 19-period calendar, 360-day basis and 2023-02-20 valuation date must produce a valid engine result: ' + JSON.stringify(backupSettingsResult.warnings))
 assert.equal(backupSettingsResult.rows.length, 19, 'Saved-backup settings must return all 19 periods')
+for (let index = 0; index < 19; index++) {
+  assert.ok(Math.abs(backupSettingsResult.rows[index].projectFreeCashFlow - result.rows[index].projectFreeCashFlow) <= 0.01,
+    'Calendar and valuation-date normalization must not alter underlying project cash flows in period ' + (index + 1))
+}
+const backupPeriodEndNpv = engine.calculatePeriodicNpv(
+  backupSettingsResult.rows.map(row => row.projectFreeCashFlow), backupPeriods, 25, 360,
+  'period-end', '2023-02-28', 'period-count', 1)
+assert.ok(Math.abs(backupPeriodEndNpv - 19964251.38) <= 2.1,
+  'Valuing the saved-backup calendar at the end of COMFAR period 12/01 must reproduce the source NPV')
 const backupStatements = engine.buildPeriodicThreeFinancialStatements(backupSettingsResult)
 assert.equal(backupStatements.length, 19, 'Saved-backup settings must produce 19 linked financial statements')
 assert.ok(backupStatements.every(row => row.balanceSheet.reconciled),
@@ -674,6 +683,7 @@ console.log(JSON.stringify({
     valuationDate: '2023-02-20',
     periods: backupSettingsResult.rows.length,
     npv: backupSettingsResult.npvProject,
+    npvAtComfarPeriodEnd: backupPeriodEndNpv,
     irrPercent: backupSettingsResult.irrProject,
     reconciledStatements: backupStatements.filter(row => row.balanceSheet.reconciled).length,
     zeroDividendPeriods: backupZeroDividend.dividends.length,
