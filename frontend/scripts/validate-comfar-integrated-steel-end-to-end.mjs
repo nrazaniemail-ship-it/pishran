@@ -16,6 +16,27 @@ const [sourceModule, engine] = await Promise.all([
 ])
 const source = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.ok(source, 'Integrated DRI/steel COMFAR source project must exist')
+const funding = source.fundingReconciliation
+assert.ok(funding, 'COMFAR capital and working-capital funding bridge must be present')
+assert.equal(funding.equity + funding.longTermLoans, funding.constructionUses,
+  'Construction uses must reconcile exactly to equity plus long-term loan drawdowns')
+assert.ok(Math.abs(funding.totalInvestment - funding.constructionUses - funding.totalWorkingCapital) < 0.01,
+  'Total investment must reconcile to construction uses plus full-capacity working capital')
+assert.ok(Math.abs(funding.totalWorkingCapital - funding.shortTermWorkingCapitalLoan - funding.residualWorkingCapital) < 0.01,
+  'The residual working-capital amount must reconcile after the short-term facility')
+assert.ok(funding.firstOperatingYearCashSurplus >= funding.residualWorkingCapital,
+  'The first operating-year COMFAR cash surplus must be sufficient to cover the residual working-capital amount')
+const calendar = source.calendarReconciliation
+assert.ok(calendar, 'COMFAR-to-Cash-flow workbook calendar mapping must be explicit')
+assert.equal(calendar.comfarEndYear - calendar.comfarStartYear + 1, 19,
+  'COMFAR controlling calendar must retain 19 periods')
+assert.equal(calendar.cashFlowWorkbookEndYear - calendar.cashFlowWorkbookStartYear + 1, 19,
+  'Cash flow workbook calendar must retain 19 periods')
+assert.equal(calendar.cashFlowWorkbookYearOffsetToComfar,
+  calendar.comfarStartYear - calendar.cashFlowWorkbookStartYear,
+  'Cash flow workbook year labels must map to COMFAR by a documented two-year offset')
+assert.equal(calendar.cashFlowWorkbookYearOffsetToComfar, -2,
+  'The workbook calendar must be shifted back two years to the COMFAR controlling calendar')
 assert.equal(source.capexDetailRows.reduce((sum, row) => sum + row.amount, 0), 453858298,
   'Detailed CAPEX workbook rows must reconcile exactly to COMFAR fixed investment')
 assert.equal(source.materialBalanceRows.filter(row => row.flowType === 'input')
