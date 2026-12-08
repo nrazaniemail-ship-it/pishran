@@ -316,8 +316,8 @@ for (let index = 0; index < 19; index++) {
   assert.ok(payout.dividendPaid >= -0.01, 'Dividend payment cannot be negative in period ' + (index + 1))
   assert.ok(payout.dividendPaid <= Math.max(0, payout.incomeStatement.netIncome) * 0.8 + 0.01,
     '80% payout cannot exceed 80% of positive current-period net income in period ' + (index + 1))
-  assert.ok(payout.dividendPaid <= Math.max(0, base.cashFlowStatement.closingCash) + cumulative80Dividends + 0.01,
-    'Dividend payment must be constrained by available cash in period ' + (index + 1))
+  assert.ok(payout.dividendPaid <= Math.max(0, base.cashFlowStatement.closingCash - (cumulative80Dividends - payout.dividendPaid)) + 0.01,
+    'Dividend payment must be constrained by available cash after prior dividends in period ' + (index + 1))
   cumulativeZeroDividends += zero.dividendPaid
   cumulative80Dividends += payout.dividendPaid
   assert.ok(Math.abs(zero.cashFlowStatement.closingCash - base.cashFlowStatement.closingCash) <= 0.01,
