@@ -346,6 +346,41 @@ assert.ok(backupZeroDividend.statements.every(row => row.balanceSheet.reconciled
   'Zero-dividend policy must keep all 19 saved-backup balance sheets reconciled')
 assert.ok(backupPayout80.statements.every(row => row.balanceSheet.reconciled),
   '80%-payout policy must keep all 19 saved-backup balance sheets reconciled')
+let backupCumulativeDividend = 0
+for (let index = 0; index < 19; index++) {
+  const base = backupStatements[index]
+  const zero = backupZeroDividend.statements[index]
+  const payout = backupPayout80.statements[index]
+  const zeroRow = backupZeroDividend.dividends[index]
+  const payoutRow = backupPayout80.dividends[index]
+  assert.equal(zeroRow.totalDividend, 0, 'Saved-backup zero-dividend policy must pay nothing in period ' + (index + 1))
+  assert.ok(Math.abs(zero.cashFlowStatement.closingCash - base.cashFlowStatement.closingCash) <= 0.01,
+    'Saved-backup zero-dividend policy must preserve cash in period ' + (index + 1))
+  const requested = Math.max(0, base.incomeStatement.netIncome) * 0.8
+  assert.ok(payoutRow.totalDividend <= requested + 0.01,
+    'Saved-backup 80%-payout policy cannot exceed 80% of positive net income in period ' + (index + 1))
+  assert.ok(payoutRow.cashConstrainedShortfall >= -0.01,
+    'Saved-backup dividend cash constraint cannot be negative in period ' + (index + 1))
+  assert.ok(payoutRow.totalDividend <= Math.max(0, base.cashFlowStatement.closingCash - backupCumulativeDividend) + 0.01,
+    'Saved-backup dividend must be constrained by available cash in period ' + (index + 1))
+  backupCumulativeDividend += payoutRow.totalDividend
+  assert.ok(Math.abs(payout.cashFlowStatement.closingCash -
+    (base.cashFlowStatement.closingCash - backupCumulativeDividend)) <= 0.01,
+    'Saved-backup cumulative dividends must reduce cash in period ' + (index + 1))
+  assert.ok(Math.abs(payout.balanceSheet.retainedEarnings -
+    (base.balanceSheet.retainedEarnings - backupCumulativeDividend)) <= 0.01,
+    'Saved-backup cumulative dividends must reduce retained earnings in period ' + (index + 1))
+  assert.ok(Math.abs(payout.movementChecks.cashRollForward) <= 0.02,
+    'Saved-backup dividend-adjusted cash roll-forward must reconcile in period ' + (index + 1))
+  assert.equal(payout.balanceSheet.reconciled, true,
+    'Saved-backup dividend-adjusted balance sheet must reconcile in period ' + (index + 1))
+  if (index > 0) {
+    assert.ok(Math.abs(payout.openingBalances.cash - backupPayout80.statements[index - 1].cashFlowStatement.closingCash) <= 0.01,
+      'Saved-backup distributed cash must roll into the next period in period ' + (index + 1))
+    assert.ok(Math.abs(payout.openingBalances.retainedEarnings - backupPayout80.statements[index - 1].balanceSheet.retainedEarnings) <= 0.01,
+      'Saved-backup retained earnings must roll into the next period in period ' + (index + 1))
+  }
+}
 assert.equal(result.valid, true, 'Imported project schedules must produce a valid integrated financial result: ' + JSON.stringify(result.warnings))
 assert.equal(result.rows.length, 19, 'Financial engine must return all 19 project periods')
 assert.equal(result.totalEquityContribution, 139982325,
@@ -643,6 +678,13 @@ console.log(JSON.stringify({
     reconciledStatements: backupStatements.filter(row => row.balanceSheet.reconciled).length,
     zeroDividendPeriods: backupZeroDividend.dividends.length,
     payout80Periods: backupPayout80.dividends.length,
+    requested80PercentTotal: backupPayout80.dividends.reduce((sum, row) => sum + row.distributable, 0),
+    actualDividendPaidTotal: backupPayout80.dividends.reduce((sum, row) => sum + row.totalDividend, 0),
+    cashConstrainedShortfallTotal: backupPayout80.dividends.reduce((sum, row) => sum + row.cashConstrainedShortfall, 0),
+    zeroDividendEndingCash: backupZeroDividend.statements[18].cashFlowStatement.closingCash,
+    payout80EndingCash: backupPayout80.statements[18].cashFlowStatement.closingCash,
+    zeroDividendEndingRetainedEarnings: backupZeroDividend.statements[18].balanceSheet.retainedEarnings,
+    payout80EndingRetainedEarnings: backupPayout80.statements[18].balanceSheet.retainedEarnings,
   },
   reconciledStatements: statements.filter(row => row.balanceSheet.reconciled).length,
   maximumBalanceDifference: Math.max(...statements.map(row => Math.abs(row.balanceSheet.balanceDifference))),
