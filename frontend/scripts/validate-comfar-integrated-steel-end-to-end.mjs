@@ -11,7 +11,7 @@ const compile = async relativePath => {
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
 const compileLoanIntegration = async () => {
-  const source = await readFile(new URL('../src/features/projects/projectLoanDraftIntegration.ts', import.meta.url), 'utf8')
+  const source = (await readFile(new URL('../src/features/projects/projectLoanDraftIntegration.ts', import.meta.url), 'utf8'))
     .replace(
       "import { calculatePeriodicLoanSchedule, type PeriodicLoanInput, type PeriodicLoanRow, type PeriodicProjectLoan } from '../steel/periodicFinancialEngine'",
       "const calculatePeriodicLoanSchedule = () => { throw new Error('Manual COMFAR facility test must not recalculate documented schedules') }",
