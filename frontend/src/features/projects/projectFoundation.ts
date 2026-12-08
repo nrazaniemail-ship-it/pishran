@@ -172,6 +172,23 @@ export function applyUserApprovedComfarCashFlowTiming(projectId: string, foundat
   return { ...foundation, planning: { ...foundation.planning, cashFlowTiming: 'period-end' } }
 }
 
+/** Align the legacy integrated-steel Jalali date span to the 19 whole Gregorian fiscal periods used by its COMFAR reference schedules. */
+export function alignIntegratedSteelComfarCalendar(projectId: string, foundation: ProjectFoundation, expectedPeriodCount: number): ProjectFoundation {
+  const planning = foundation.planning
+  if (projectId !== 'comfar-integrated-steel-dri' || planning.periodFrequency !== 'annual' ||
+      planning.fiscalYearStartMonth !== 3 || !Number.isInteger(expectedPeriodCount) || expectedPeriodCount < 1) return foundation
+  const currentPeriods = buildProjectCalendarPeriods(planning.projectStartDate, planning.projectEndDate, 'annual', 3)
+  if (currentPeriods.length === expectedPeriodCount) return foundation
+  const start = utcDateOnly(planning.projectStartDate)
+  const end = utcDateOnly(planning.projectEndDate)
+  if (!start || !end || end < start) return foundation
+  const alignedStart = isoDateOnly(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)))
+  const alignedEnd = isoDateOnly(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)))
+  const alignedPeriods = buildProjectCalendarPeriods(alignedStart, alignedEnd, 'annual', 3)
+  if (alignedPeriods.length !== expectedPeriodCount) return foundation
+  return { ...foundation, planning: { ...planning, projectStartDate: alignedStart, projectEndDate: alignedEnd } }
+}
+
 export function mergeProjectFoundation(saved?: Partial<ProjectFoundation> | null): ProjectFoundation {
   const defaults = createBlankProjectFoundation()
   if (!saved) return defaults
