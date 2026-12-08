@@ -621,6 +621,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    if(!alive)return
    if(!v){setM(baseModel(project));setLoaded(true);return}
    const defaults=baseModel(project)
+   const expectedProjectPeriods=Math.ceil(Number(v.project?.constructionYears??defaults.project.constructionYears)||0)+Math.ceil(Number(v.project?.operatingYears??defaults.project.operatingYears)||0)
      const imported=project.templateId==='comfar-import'&&!!project.sourceReport
      const isIntegratedSteel=project.id==='comfar-integrated-steel-dri'
      const legacyIntegratedProducts=isIntegratedSteel&&(v.products??[]).some(row=>row.name==='آهن اسفنجی هات‌لینک')
@@ -652,7 +653,6 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
      discountRateSourceVerified:savedForms.economic.discountRateSourceVerified||defaultForms.economic.discountRateSourceVerified}
    }:savedForms
    const mergedFoundation=mergeProjectFoundation(v.foundation)
-   const expectedProjectPeriods=Math.ceil(Number(v.project?.constructionYears??defaults.project.constructionYears)||0)+Math.ceil(Number(v.project?.operatingYears??defaults.project.operatingYears)||0)
    const resolvedFoundation=alignIntegratedSteelComfarCalendar(project.id,
      applyUserApprovedComfarCashFlowTiming(project.id,
        legacyBlankComfarPlate?defaults.foundation:imported&&project.id==='comfar-hr-coil-200k'
