@@ -852,6 +852,10 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
       ?(en
         ?`A 19-period COMFAR calendar is required; the current calendar contains ${projectCalendarPeriods.length} periods.`
         :`برای تطبیق COMFAR تقویم ۱۹ دوره‌ای لازم است؛ تقویم فعلی ${projectCalendarPeriods.length} دوره دارد.`)
+      :m.foundation.planning.cashFlowTiming==='unspecified'
+        ?(en
+          ?'The 19-period calendar is ready, but cash-flow timing is still unspecified; select the COMFAR timing convention before the periodic engine can run.'
+          :'تقویم ۱۹ دوره‌ای آماده است، اما زمان‌بندی جریان نقدی تعیین نشده؛ پیش از اجرای موتور دوره‌ای، قرارداد زمانی جریان نقدی مطابق COMFAR را انتخاب کنید.')
       :reportPeriodicFinance===null
         ?(unintegratedFinancialDraftInputs.length>0
           ?(en
