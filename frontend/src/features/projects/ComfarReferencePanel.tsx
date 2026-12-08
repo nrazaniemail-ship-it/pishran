@@ -1,4 +1,5 @@
 import type { ComfarReferenceBaseline } from '../../core/projects/projectRepository'
+import type { ComfarPeriodReconciliation } from './comfarIntegratedSteelReconciliation'
 
 type ActualFinance = {
   investmentNpv: number | null
@@ -8,9 +9,9 @@ type ActualFinance = {
   equityIrr: number | null
   equityMirr: number | null
 }
-type Props = { baseline: ComfarReferenceBaseline; language?: 'fa' | 'en'; actual?: ActualFinance }
+type Props = { baseline: ComfarReferenceBaseline; language?: 'fa' | 'en'; actual?: ActualFinance; periodicReconciliation?: ComfarPeriodReconciliation }
 
-export default function ComfarReferencePanel({ baseline, language = 'fa', actual }: Props) {
+export default function ComfarReferencePanel({ baseline, language = 'fa', actual, periodicReconciliation }: Props) {
   const en = language === 'en'
   const integratedSteel = baseline.reportTitle.includes('مجتمع فولادسازی')
   const number = (value: number) => new Intl.NumberFormat(en ? 'en-US' : 'fa-IR', { maximumFractionDigits: 2 }).format(value)
@@ -82,6 +83,16 @@ export default function ComfarReferencePanel({ baseline, language = 'fa', actual
       <span>{t('تاریخ ارزش‌گذاری', 'Valuation date')}: <b>{baseline.valuationDate}</b></span>
     </div>
     <div className="comfar-reference-groups">
+      {periodicReconciliation&&<div className="comfar-reference-group comfar-reference-comparison">
+        <h3>{t('تطبیق دوره‌ای با مرجع COMFAR','Period-by-period COMFAR reconciliation')}</h3>
+        <dl>
+          <div><dt>{t('درصد کنترل‌های منطبق','Matched control percentage')}</dt><dd>{number(periodicReconciliation.percent)}٪</dd></div>
+          <div><dt>{t('کنترل‌های منطبق','Matched checks')}</dt><dd>{number(periodicReconciliation.matched)} / {number(periodicReconciliation.total)}</dd></div>
+          <div><dt>{t('دوره‌های کاملاً منطبق','Fully matched periods')}</dt><dd>{number(periodicReconciliation.periodsMatched)} / {number(periodicReconciliation.periodCount)}</dd></div>
+          <div><dt>{t('داده‌های محاسباتی مفقود','Missing engine values')}</dt><dd>{number(periodicReconciliation.missing)}</dd></div>
+        </dl>
+        <p>{periodicReconciliation.status}</p>
+      </div>}
       {comparisonAvailable&&<div className="comfar-reference-group comfar-reference-comparison">
         <h3>{t('مقایسه خروجی پیشران با COMFAR', 'Pishran vs COMFAR reconciliation')}</h3>
         <dl>{compareRows.map(row=><div key={row.label}>
@@ -90,9 +101,7 @@ export default function ComfarReferencePanel({ baseline, language = 'fa', actual
           <dd>{row.actual===null?t('محاسبه نشده','Not calculated'):number(row.actual)+' '+row.unit} <span>({t('پیشران','Pishran')})</span></dd>
           <dd>{delta(row.actual,row.reference)} {row.unit}</dd>
         </div>)}</dl>
-        <p>{comparisonClose
-          ?t('NPV و IRR کل سرمایه در محدوده تلورانس آزمون مستقل COMFAR تطبیق دارند (NPV حداکثر ۲٫۵ یورو و IRR حداکثر ۰٫۰۲ واحد درصد اختلاف).','Total-investment NPV and IRR match the independent COMFAR audit tolerances (up to EUR 2.5 NPV and 0.02 percentage points IRR).')
-          :t('تطبیق NPV و IRR کل سرمایه هنوز در محدوده آزمون مستقل تأیید نشده است.','Total-investment NPV and IRR have not yet passed the independent reconciliation tolerance.')}</p>
+        <p>{t('این مقایسه فقط شاخص‌های خلاصه NPV و IRR را نشان می‌دهد و جایگزین تطبیق دوره‌ای صورت‌های مالی نیست. وضعیت تطبیق دوره‌ای در بخش کنترل‌های ۱۹ دوره‌ای گزارش شده است.','This comparison covers headline NPV and IRR only; it is not a substitute for period-by-period statement reconciliation. See the 19-period control status below.')}</p>
       </div>}
       {groups.map(group => <div className="comfar-reference-group" key={group.title}>
         <h3>{group.title}</h3>
