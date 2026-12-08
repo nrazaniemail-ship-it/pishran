@@ -2183,6 +2183,107 @@ export function buildPeriodicDividendSchedule(
 }
 
 
+/**
+ * Post dividends through the linked statements, not as a detached schedule.
+ * Cash and retained earnings are reduced in the payment period and the lower
+ * closing balances roll into every subsequent period. Dividend capacity is
+ * limited by both the period's distributable profit and cash remaining after
+ * earlier dividend payments. Gross current-asset/current-liability splits are
+ * intentionally not inferred from net working capital.
+ */
+export type PeriodicDividendApplication = {
+  statements: PeriodicFinancialStatement[]
+  dividends: PeriodicDividendRow[]
+}
+export function applyPeriodicDividendPolicyToStatements(
+  sourceStatements: PeriodicFinancialStatement[],
+  policy: PeriodicDividendPolicy,
+  tolerance = 0.01,
+): PeriodicDividendApplication | null {
+  if (!Array.isArray(sourceStatements) || !sourceStatements.length ||
+      !Number.isFinite(tolerance) || tolerance < 0 ||
+      !Number.isFinite(policy.retainedPercent) || policy.retainedPercent < 0 || policy.retainedPercent > 100 ||
+      !Number.isFinite(policy.preferredRatePercent ?? 0) ||
+      (policy.preferredRatePercent ?? 0) < 0 || (policy.preferredRatePercent ?? 0) > 100 ||
+      !Number.isFinite(policy.repatriationPercent ?? 0) ||
+      (policy.repatriationPercent ?? 0) < 0 || (policy.repatriationPercent ?? 0) > 100 ||
+      (policy.preferredAbsoluteByPeriod && (policy.preferredAbsoluteByPeriod.length !== sourceStatements.length ||
+        policy.preferredAbsoluteByPeriod.some(value => !validFinite(value) || value < 0)))) return null
+
+  let cumulativeDividend = 0
+  const dividends: PeriodicDividendRow[] = []
+  const statements = sourceStatements.map((source, index) => {
+    const netIncome = source.incomeStatement.netIncome
+    const distributable = netIncome > 0 ? netIncome * (100 - policy.retainedPercent) / 100 : 0
+    const cashAvailable = Math.max(0, source.cashFlowStatement.closingCash - cumulativeDividend)
+    const totalDividend = Math.min(distributable, cashAvailable)
+    const preferredRequested = Math.max(0, source.balanceSheet.paidInCapital) *
+      (policy.preferredRatePercent ?? 0) / 100 + (policy.preferredAbsoluteByPeriod?.[index] ?? 0)
+    const preferredPaid = Math.min(totalDividend, preferredRequested)
+    const exportedDividend = totalDividend * (policy.repatriationPercent ?? 0) / 100
+    const priorDividend = cumulativeDividend
+    cumulativeDividend += totalDividend
+    const openingBalances = {
+      ...source.openingBalances,
+      cash: source.openingBalances.cash - priorDividend,
+      retainedEarnings: source.openingBalances.retainedEarnings - priorDividend,
+    }
+    const closingCash = source.cashFlowStatement.closingCash - cumulativeDividend
+    const retainedEarnings = source.balanceSheet.retainedEarnings - cumulativeDividend
+    const financingCashFlow = source.cashFlowStatement.financingCashFlow - totalDividend
+    const netChangeInCash = source.cashFlowStatement.netChangeInCash - totalDividend
+    const totalAssets = source.balanceSheet.totalAssets - cumulativeDividend
+    const totalEquity = source.balanceSheet.totalEquity - cumulativeDividend
+    const totalLiabilitiesAndEquity = source.balanceSheet.totalLiabilitiesAndEquity - cumulativeDividend
+    const movementChecks = {
+      ...source.movementChecks,
+      cash: closingCash - openingBalances.cash - netChangeInCash,
+      cashRollForward: source.movementChecks.cashRollForward,
+      retainedEarnings: retainedEarnings - openingBalances.retainedEarnings -
+        netIncome + totalDividend,
+    }
+    const balanceDifference = totalAssets - totalLiabilitiesAndEquity
+    const statement: PeriodicFinancialStatement = {
+      ...source,
+      openingBalances,
+      cashFlowStatement: {
+        ...source.cashFlowStatement,
+        financingCashFlow,
+        netChangeInCash,
+        closingCash,
+      },
+      balanceSheet: {
+        ...source.balanceSheet,
+        cash: closingCash,
+        totalAssets,
+        retainedEarnings,
+        totalEquity,
+        totalLiabilitiesAndEquity,
+        balanceDifference,
+        reconciled: Math.abs(balanceDifference) <= tolerance &&
+          Object.values(movementChecks).every(value => Math.abs(value) <= tolerance),
+      },
+      movementChecks,
+    }
+    dividends.push({
+      period: source.period,
+      netIncome,
+      retained: netIncome > 0 ? netIncome - distributable : netIncome,
+      distributable,
+      preferredRequested,
+      preferredPaid,
+      ordinaryDividend: totalDividend - preferredPaid,
+      totalDividend,
+      exportedDividend,
+      localDividend: totalDividend - exportedDividend,
+      cashConstrainedShortfall: distributable - totalDividend,
+    })
+    return statement
+  })
+  return { statements, dividends }
+}
+
+
 function scaleByFactor(values: number[] | undefined, periodFactors: number[], yearFactors: number[] | undefined, yearIndexByPeriod: number[], periodCount: number): number[] | undefined {
   if (!values) return values
   if (values.length === periodCount) return values.map((value, index) => value * periodFactors[index])

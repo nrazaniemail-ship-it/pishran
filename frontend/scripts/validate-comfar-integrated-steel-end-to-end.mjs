@@ -14,6 +14,21 @@ const [sourceModule, engine] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
 ])
+// Reconciliation imports the financial engine. The test compiler uses data: URLs,
+// which cannot resolve relative ESM imports, so inject the already compiled engine
+// function into this isolated test module instead of changing production imports.
+globalThis.__pishranBuildPeriodicThreeFinancialStatements = engine.buildPeriodicThreeFinancialStatements
+const reconciliationSource = await readFile(
+  new URL('../src/features/projects/comfarIntegratedSteelReconciliation.ts', import.meta.url), 'utf8')
+const reconciliationOutput = ts.transpileModule(
+  reconciliationSource.replace(
+    "import { buildPeriodicThreeFinancialStatements, type PeriodicProjectFinanceResult } from '../steel/periodicFinancialEngine'",
+    "const buildPeriodicThreeFinancialStatements = (...args) => globalThis.__pishranBuildPeriodicThreeFinancialStatements(...args)",
+  ),
+  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
+).outputText
+const reconciliation = await import('data:text/javascript;base64,' +
+  Buffer.from(reconciliationOutput).toString('base64'))
 const source = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.ok(source, 'Integrated DRI/steel COMFAR source project must exist')
 const funding = source.fundingReconciliation
@@ -319,6 +334,67 @@ for (let index = 0; index < statements.length; index++) {
   assert.ok(Math.abs(statement.movementChecks.cashRollForward) <= 0.01,
     'Cash flow roll-forward must reconcile for ' + years[index])
 }
+
+
+// Dividend scenarios are posted into the linked cash-flow and balance-sheet
+// statements for all 19 periods. The 80% payout policy retains 20% of positive
+// net income; cash constraints may reduce actual payments but never create cash.
+const zeroDividend = engine.applyPeriodicDividendPolicyToStatements(statements, { retainedPercent: 100 })
+const payout80 = engine.applyPeriodicDividendPolicyToStatements(statements, { retainedPercent: 20 })
+assert.ok(zeroDividend && payout80, 'Both dividend-policy scenarios must be constructible')
+assert.equal(zeroDividend.statements.length, 19, 'Zero-dividend scenario must cover 19 periods')
+assert.equal(payout80.statements.length, 19, '80%-payout scenario must cover 19 periods')
+assert.equal(zeroDividend.dividends.length, 19, 'Zero-dividend schedule must cover 19 periods')
+assert.equal(payout80.dividends.length, 19, '80%-payout schedule must cover 19 periods')
+for (let index = 0; index < 19; index++) {
+  const base = statements[index]
+  const zero = zeroDividend.statements[index]
+  const payout = payout80.statements[index]
+  const zeroRow = zeroDividend.dividends[index]
+  const payoutRow = payout80.dividends[index]
+  assert.equal(zeroRow.totalDividend, 0, 'Zero-dividend policy must pay nothing in period ' + (index + 1))
+  assert.ok(Math.abs(zero.balanceSheet.cash - base.balanceSheet.cash) <= 0.01,
+    'Zero-dividend policy must preserve cash in period ' + (index + 1))
+  const wanted = Math.max(0, base.incomeStatement.netIncome) * 0.8
+  assert.ok(payoutRow.totalDividend <= wanted + 0.01,
+    '80%-payout distribution cannot exceed 80% of positive net income in period ' + (index + 1))
+  const priorPaid = index ? payout80.dividends.slice(0, index).reduce((sum, row) => sum + row.totalDividend, 0) : 0
+  assert.ok(payoutRow.totalDividend <= Math.max(0, base.cashFlowStatement.closingCash - priorPaid) + 0.01,
+    'Dividend payment must be cash-constrained after prior distributions in period ' + (index + 1))
+  assert.ok(Math.abs(payout.cashFlowStatement.financingCashFlow -
+    (base.cashFlowStatement.financingCashFlow - payoutRow.totalDividend)) <= 0.01,
+    'Dividend must be posted to financing cash flow in period ' + (index + 1))
+  assert.ok(Math.abs(payout.cashFlowStatement.closingCash -
+    (base.cashFlowStatement.closingCash - priorPaid - payoutRow.totalDividend)) <= 0.01,
+    'Dividend must reduce closing cash cumulatively in period ' + (index + 1))
+  assert.ok(Math.abs(payout.balanceSheet.retainedEarnings -
+    (base.balanceSheet.retainedEarnings - priorPaid - payoutRow.totalDividend)) <= 0.01,
+    'Dividend must reduce retained earnings cumulatively in period ' + (index + 1))
+  assert.ok(Math.abs(payout.balanceSheet.totalAssets -
+    payout.balanceSheet.totalLiabilitiesAndEquity) <= 0.02,
+    'Dividend-adjusted balance sheet must balance in period ' + (index + 1))
+  assert.equal(payout.balanceSheet.reconciled, true,
+    'Dividend-adjusted movement checks and balance sheet must reconcile in period ' + (index + 1))
+  assert.ok(Math.abs(payout.movementChecks.cashRollForward) <= 0.02,
+    'Dividend-adjusted cash roll-forward must reconcile in period ' + (index + 1))
+  if (index > 0) {
+    assert.ok(Math.abs(payout.openingBalances.cash -
+      payout80.statements[index - 1].cashFlowStatement.closingCash) <= 0.01,
+      'Prior-period distributed cash must roll into the next period in period ' + (index + 1))
+    assert.ok(Math.abs(payout.openingBalances.retainedEarnings -
+      payout80.statements[index - 1].balanceSheet.retainedEarnings) <= 0.01,
+      'Prior-period retained earnings must roll into the next period in period ' + (index + 1))
+  }
+}
+const grossBalanceDisclosure = reconciliation.reconcileIntegratedSteelComfar(result)
+assert.equal(grossBalanceDisclosure.currentAssetsReference.length, 19,
+  'COMFAR aggregate current-assets reference must be retained for all 19 periods')
+assert.equal(grossBalanceDisclosure.currentLiabilitiesReference.length, 19,
+  'COMFAR aggregate current-liabilities reference must be retained for all 19 periods')
+assert.equal(grossBalanceDisclosure.grossCurrentAccountDetailAvailable, false,
+  'Missing gross current-account sub-ledger detail must remain explicit')
+assert.equal(grossBalanceDisclosure.grossCurrentAccountComparison, 'not-comparable-no-gross-breakdown',
+  'Gross current assets must not be falsely reconciled to cash plus net working capital')
 
 // COMFAR's total-capital-invested cash-flow schedule uses the documented corporate tax
 // actually paid in the financial plan. When a source tax override is supplied, project
