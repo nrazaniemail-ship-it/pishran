@@ -84,6 +84,10 @@ export type ComfarPeriodReconciliation = {
   periodsMatched: number
   complete: boolean
   status: string
+  currentAssetsReferenceByPeriod: number[]
+  currentLiabilitiesReferenceByPeriod: number[]
+  grossCurrentAccountDetailAvailable: false
+  grossCurrentAccountLimitation: string
 }
 
 const tolerance = (reference: number) => Math.max(0.02, Math.abs(reference) * 1e-8)
@@ -112,7 +116,6 @@ export function reconcileIntegratedSteelComfar(
     const statement = statementsUsable ? statements[index]?.balanceSheet : undefined
     checks.push(
       [bs[0], statement?.totalAssets],
-      [bs[1], statement ? statement.cash + statement.netWorkingCapital : undefined],
       [bs[2], statement ? statement.netFixedAssets + statement.deferredPreOperatingAssets : undefined],
       [bs[3] + bs[4], statement?.totalLiabilities],
       [bs[5], statement?.paidInCapital],
@@ -150,5 +153,14 @@ export function reconcileIntegratedSteelComfar(
     : !usable
       ? 'خروجی معتبر ۱۹ دوره‌ای موتور برای تطبیق در دسترس نیست'
       : `تطبیق جزئی: ${matched} از ${total} کنترل؛ ${periodsMatched} دوره از ۱۹ دوره کاملاً منطبق`
-  return { percent, matched, total, missing, periodCount: 19, periodsMatched, complete, status }
+  return {
+    percent, matched, total, missing, periodCount: 19, periodsMatched, complete, status,
+    // These are the gross current-account totals reported by COMFAR. The engine
+    // models net working capital and cash; it does not expose a source-supported
+    // gross subledger, so no cash + NWC proxy is compared with gross current assets.
+    currentAssetsReferenceByPeriod: BALANCE_SHEET.map(row => row[1]),
+    currentLiabilitiesReferenceByPeriod: BALANCE_SHEET.map(row => row[3]),
+    grossCurrentAccountDetailAvailable: false,
+    grossCurrentAccountLimitation: 'COMFAR aggregate current assets/current liabilities are retained as source references; gross subaccount detail is not available in the source and is not inferred from cash plus net working capital.',
+  }
 }

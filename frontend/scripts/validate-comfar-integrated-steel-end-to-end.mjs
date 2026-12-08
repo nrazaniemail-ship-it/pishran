@@ -10,9 +10,10 @@ const compile = async relativePath => {
   }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
-const [sourceModule, engine] = await Promise.all([
+const [sourceModule, engine, reconciliation] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
+  compile('../src/features/projects/comfarIntegratedSteelReconciliation.ts'),
 ])
 const source = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.ok(source, 'Integrated DRI/steel COMFAR source project must exist')
@@ -301,6 +302,59 @@ const fourYearInventoryBuild = [1405,1406,1407,1408].reduce((sum,year)=>sum+resu
 const fourYearCogs = [1405,1406,1407,1408].reduce((sum,year)=>sum+result.rows[years.indexOf(year)].costOfGoodsSold,0)
 assert.ok(Math.abs(fourYearProductionCost-fourYearInventoryBuild-fourYearCogs)<=0.02,'Four-year cumulative OPEX bridge must reconcile')
 const statements = engine.buildPeriodicThreeFinancialStatements(result)
+const zeroDividendStatements = engine.buildPeriodicThreeFinancialStatements(result, {}, 0.02, { retainedPercent: 100 })
+const payout80Statements = engine.buildPeriodicThreeFinancialStatements(result, {}, 0.02, { retainedPercent: 20 })
+assert.equal(zeroDividendStatements.length, 19, 'Zero-dividend policy must rebuild all 19 periods')
+assert.equal(payout80Statements.length, 19, '80% payout policy must rebuild all 19 periods')
+let cumulativeZeroDividends = 0
+let cumulative80Dividends = 0
+for (let index = 0; index < 19; index++) {
+  const base = statements[index]
+  const zero = zeroDividendStatements[index]
+  const payout = payout80Statements[index]
+  assert.equal(zero.dividendPaid, 0, 'Zero-dividend policy must not distribute cash in period ' + (index + 1))
+  assert.ok(payout.dividendPaid >= -0.01, 'Dividend payment cannot be negative in period ' + (index + 1))
+  assert.ok(payout.dividendPaid <= Math.max(0, payout.incomeStatement.netIncome) * 0.8 + 0.01,
+    '80% payout cannot exceed 80% of positive current-period net income in period ' + (index + 1))
+  assert.ok(payout.dividendPaid <= Math.max(0, base.cashFlowStatement.closingCash - (cumulative80Dividends - payout.dividendPaid)) + 0.01,
+    'Dividend payment must be constrained by available cash after prior dividends in period ' + (index + 1))
+  cumulativeZeroDividends += zero.dividendPaid
+  cumulative80Dividends += payout.dividendPaid
+  assert.ok(Math.abs(zero.cashFlowStatement.closingCash - base.cashFlowStatement.closingCash) <= 0.01,
+    'Zero-dividend cash must equal base cash in period ' + (index + 1))
+  assert.ok(Math.abs(payout.cashFlowStatement.closingCash - (base.cashFlowStatement.closingCash - cumulative80Dividends)) <= 0.02,
+    'Cumulative dividends must reduce closing cash in period ' + (index + 1))
+  assert.ok(Math.abs(payout.balanceSheet.retainedEarnings -
+    (base.balanceSheet.retainedEarnings - cumulative80Dividends)) <= 0.02,
+    'Cumulative dividends must reduce retained earnings in period ' + (index + 1))
+  assert.ok(Math.abs(payout.cashFlowStatement.financingCashFlow -
+    (base.cashFlowStatement.financingCashFlow - payout.dividendPaid)) <= 0.01,
+    'Dividend must be posted to financing cash flow in period ' + (index + 1))
+  assert.ok(Math.abs(payout.movementChecks.cashRollForward) <= 0.02,
+    'Dividend-adjusted cash roll-forward must reconcile in period ' + (index + 1))
+  assert.ok(Math.abs(payout.movementChecks.retainedEarnings) <= 0.02,
+    'Dividend-adjusted retained-earnings roll-forward must reconcile in period ' + (index + 1))
+  assert.equal(payout.balanceSheet.reconciled, true,
+    'Dividend-adjusted balance sheet must balance in period ' + (index + 1) +
+    '; difference=' + payout.balanceSheet.balanceDifference)
+}
+assert.equal(cumulativeZeroDividends, 0, 'Cumulative zero-dividend policy must remain zero')
+assert.ok(cumulative80Dividends > 0, '80% payout policy must distribute positive cash over the 19-period model')
+const aggregateReconciliation = reconciliation.reconcileIntegratedSteelComfar(result)
+assert.equal(aggregateReconciliation.currentAssetsReferenceByPeriod.length, 19,
+  'COMFAR gross current-assets aggregate reference must cover all 19 periods')
+assert.equal(aggregateReconciliation.currentLiabilitiesReferenceByPeriod.length, 19,
+  'COMFAR gross current-liabilities aggregate reference must cover all 19 periods')
+assert.equal(aggregateReconciliation.grossCurrentAccountDetailAvailable, false,
+  'The model must explicitly preserve the absence of source-supported gross current-account detail')
+assert.equal(aggregateReconciliation.currentAssetsReferenceByPeriod[4], 75981736.75,
+  'Period 5 gross current assets must match the COMFAR PDF aggregate')
+assert.equal(aggregateReconciliation.currentLiabilitiesReferenceByPeriod[4], 49523442.75,
+  'Period 5 gross current liabilities must match the COMFAR PDF aggregate')
+assert.equal(aggregateReconciliation.currentAssetsReferenceByPeriod[18], 2375921767.26,
+  'Period 19 gross current assets must match the COMFAR PDF aggregate')
+assert.equal(aggregateReconciliation.currentLiabilitiesReferenceByPeriod[18], 0,
+  'Period 19 gross current liabilities must match the COMFAR PDF aggregate')
 assert.equal(statements.length, 19, 'Income statement, cash flow and balance sheet must be built for every period')
 for (let index = 0; index < statements.length; index++) {
   const statement = statements[index]

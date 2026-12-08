@@ -1872,6 +1872,7 @@ export type PeriodicFinancialStatement = {
     cashInterestExpense: number; financingFeeExpense: number; commitmentFeeExpense: number
     profitBeforeTax: number; foreignExchangeGainLoss: number; taxableDeductions: number; taxCredits: number; taxBeforeCredits: number; tax: number; netIncome: number
   }
+  dividendPaid: number
   cashFlowStatement: {
     operatingCashFlow: number; investingCashFlow: number; financingCashFlow: number
     automaticEquityContribution: number; automaticOverdraftDrawdown: number; automaticOverdraftRepayment: number
@@ -1974,8 +1975,10 @@ export function buildPeriodicThreeFinancialStatements(
   result: PeriodicProjectFinanceResult,
   opening: PeriodicStatementOpeningBalances = {},
   tolerance = 0.01,
+  dividendPolicy?: { retainedPercent: number; preferredRatePercent?: number; repatriationPercent?: number; preferredAbsoluteByPeriod?: number[] },
 ): PeriodicFinancialStatement[] {
-  if (!result.valid || !Number.isFinite(tolerance) || tolerance < 0) return []
+  if (!result.valid || !Number.isFinite(tolerance) || tolerance < 0 ||
+      (dividendPolicy && (!Number.isFinite(dividendPolicy.retainedPercent) || dividendPolicy.retainedPercent < 0 || dividendPolicy.retainedPercent > 100))) return []
   const balances: Required<PeriodicStatementOpeningBalances> = {
     cash: opening.cash ?? result.openingCash ?? 0, debt: opening.debt ?? 0, netFixedAssets: opening.netFixedAssets ?? 0,
     netWorkingCapital: opening.netWorkingCapital ?? 0, rawMaterialsInventory: opening.rawMaterialsInventory ?? 0,
@@ -2021,6 +2024,7 @@ export function buildPeriodicThreeFinancialStatements(
   let paidInCapital = balances.paidInCapital, retainedEarnings = balances.retainedEarnings, grants = balances.grants
   let automaticFundingCashBalance = 0
   let automaticOverdraftBalance = 0
+  let cumulativeDividends = 0
   const statements: PeriodicFinancialStatement[] = []
   for (let index = 0; index < result.rows.length; index++) {
     const row = result.rows[index]
@@ -2067,8 +2071,14 @@ export function buildPeriodicThreeFinancialStatements(
       row.assetSaleProceeds + row.salvageValue
     const automaticFinancingCashFlow = automaticFunding.automaticEquity +
       automaticFunding.automaticOverdraftDrawdown - automaticFunding.automaticOverdraftRepayment
-    const financingCashFlow = row.debtDrawdown + row.equityContribution +
+    const financingCashFlowBeforeDividend = row.debtDrawdown + row.equityContribution +
       row.equityWorkingCapitalContribution - row.principal + automaticFinancingCashFlow
+    const preDividendNetChangeInCash = operatingCashFlow + investingCashFlow + financingCashFlowBeforeDividend
+    const preDividendClosingCash = cash + preDividendNetChangeInCash
+    const distributableProfit = Math.max(0, netIncome) * (100 - (dividendPolicy?.retainedPercent ?? 100)) / 100
+    const dividendPaid = dividendPolicy ? Math.min(distributableProfit, Math.max(0, preDividendClosingCash)) : 0
+    cumulativeDividends += dividendPaid
+    const financingCashFlow = financingCashFlowBeforeDividend - dividendPaid
     const netChangeInCash = operatingCashFlow + investingCashFlow + financingCashFlow
     const closingCash = cash + netChangeInCash
     const closingWorkingCapital = row.closingWorkingCapital
@@ -2081,7 +2091,7 @@ export function buildPeriodicThreeFinancialStatements(
     const closingPreOperatingAssets = deferredPreOperatingAssets + cashPreOperatingCost + row.capitalizedInterest + row.capitalizedFinancingFees
     const closingPaidInCapital = paidInCapital + row.equityContribution +
       row.equityWorkingCapitalContribution + automaticFunding.automaticEquity
-    const closingRetainedEarnings = retainedEarnings + netIncome
+    const closingRetainedEarnings = retainedEarnings + netIncome - dividendPaid
     const closingGrants = grants
     // Gross inventory accounts are split out of net working capital; the residual keeps totals unchanged.
     const totalAssets = closingCash + closingRawMaterialsInventory + closingWorkInProgressInventory + closingFinishedGoodsInventory + closingOtherNetWorkingCapital + closingNetFixedAssets + closingPreOperatingAssets
@@ -2091,7 +2101,7 @@ export function buildPeriodicThreeFinancialStatements(
     const balanceDifference = totalAssets - totalLiabilitiesAndEquity
     const movementChecks = {
       cash: closingCash - cash - netChangeInCash,
-      cashRollForward: closingCash - (row.closingCash + automaticFundingCashBalance),
+      cashRollForward: closingCash - (row.closingCash + automaticFundingCashBalance - cumulativeDividends),
       debt: closingDebt - debt - (row.debtDrawdown + row.capitalizedInterest +
         row.capitalizedFinancingFees - row.principal + foreignExchangeLoss + automaticFunding.automaticOverdraftDrawdown -
         automaticFunding.automaticOverdraftRepayment),
@@ -2102,11 +2112,11 @@ export function buildPeriodicThreeFinancialStatements(
       deferredPreOperatingAssets: closingPreOperatingAssets - deferredPreOperatingAssets - cashPreOperatingCost - row.capitalizedInterest - row.capitalizedFinancingFees,
       paidInCapital: closingPaidInCapital - paidInCapital - row.equityContribution -
         row.equityWorkingCapitalContribution - automaticFunding.automaticEquity,
-      retainedEarnings: closingRetainedEarnings - retainedEarnings - netIncome,
+      retainedEarnings: closingRetainedEarnings - retainedEarnings - netIncome + dividendPaid,
       grants: closingGrants - grants,
     }
     statements.push({
-      period: row.period, startDate: row.startDate, endDate: row.endDate, openingBalances,
+      period: row.period, startDate: row.startDate, endDate: row.endDate, openingBalances, dividendPaid,
       incomeStatement: { revenue: row.revenue, otherIncome: row.otherIncome, shortTermDepositInterest: row.shortTermDepositInterest, cashOperatingCosts, productionCost: row.productionCost, inventoryChange: row.inventoryChange, costOfGoodsSold: row.costOfGoodsSold, abnormalWasteExpense: row.abnormalWasteExpense, ebitda, depreciation: row.depreciation,
         assetDisposalGainLoss, ebit, interest: row.interestExpense,
         cashInterestExpense: row.cashInterestExpense, financingFeeExpense: row.financingFeeExpense,
