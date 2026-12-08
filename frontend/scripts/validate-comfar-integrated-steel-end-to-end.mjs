@@ -10,12 +10,34 @@ const compile = async relativePath => {
   }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
+const compileLoanIntegration = async () => {
+  const source = await readFile(new URL('../src/features/projects/projectLoanDraftIntegration.ts', import.meta.url), 'utf8')
+    .replace(
+      "import { calculatePeriodicLoanSchedule, type PeriodicLoanInput, type PeriodicLoanRow, type PeriodicProjectLoan } from '../steel/periodicFinancialEngine'",
+      "const calculatePeriodicLoanSchedule = () => { throw new Error('Manual COMFAR facility test must not recalculate documented schedules') }",
+    )
+    .replace(
+      "import { buildRelativeInflationExchangeRates } from './periodicAdjustmentsIntegration'",
+      "const buildRelativeInflationExchangeRates = () => { throw new Error('Local EUR manual facilities must not request FX inflation paths') }",
+    )
+    .replace(
+      "import { resolveLoanFacilityCurrency, translatePeriodicForeignCurrencyLoan, type PeriodicForeignCurrencyDebtResult } from '../steel/foreignCurrencyTranslation'",
+      "const resolveLoanFacilityCurrency = () => { throw new Error('Manual local-currency facilities must not resolve foreign currency') }; const translatePeriodicForeignCurrencyLoan = () => { throw new Error('Manual local-currency facilities must not translate foreign currency') }",
+    )
+  assert.ok(!source.includes("from '../steel/periodicFinancialEngine'"), 'loan integration engine import must be injected for the isolated data-URL test')
+  assert.ok(!source.includes("from './periodicAdjustmentsIntegration'"), 'loan integration adjustment import must be injected for the isolated data-URL test')
+  assert.ok(!source.includes("from '../steel/foreignCurrencyTranslation'"), 'loan integration FX import must be injected for the isolated data-URL test')
+  const output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
+}
 const [sourceModule, engine, foundationModule, workingCapitalModule, loanIntegrationModule] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
   compile('../src/features/projects/projectFoundation.ts'),
   compile('../src/features/projects/workingCapitalDraftIntegration.ts'),
-  compile('../src/features/projects/projectLoanDraftIntegration.ts'),
+  compileLoanIntegration(),
 ])
 const sourceProject = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.equal(sourceProject.productionSalesSchedule.length, 15, 'COMFAR steel-slab sales must cover all 15 operating periods')
