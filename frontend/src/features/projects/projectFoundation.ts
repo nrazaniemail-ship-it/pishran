@@ -164,6 +164,39 @@ export function createBlankProjectFoundation(): ProjectFoundation {
   }
 }
 
+/** Apply the explicitly approved period-end convention to the integrated steel DRI project only.
+ * Existing explicit period-end or mid-period choices are never overwritten.
+ */
+export function applyUserApprovedComfarCashFlowTiming(projectId: string, foundation: ProjectFoundation): ProjectFoundation {
+  if (projectId !== 'comfar-integrated-steel-dri' || foundation.planning.cashFlowTiming !== 'unspecified') return foundation
+  return { ...foundation, planning: { ...foundation.planning, cashFlowTiming: 'period-end' } }
+}
+
+/** Align the legacy integrated-steel Jalali date span to the 19 whole Gregorian fiscal periods used by its COMFAR reference schedules. */
+export function alignIntegratedSteelComfarCalendar(projectId: string, foundation: ProjectFoundation, expectedPeriodCount: number): ProjectFoundation {
+  const planning = foundation.planning
+  if (projectId !== 'comfar-integrated-steel-dri' || planning.periodFrequency !== 'annual' ||
+      planning.fiscalYearStartMonth !== 3 || !Number.isInteger(expectedPeriodCount) || expectedPeriodCount < 1) return foundation
+  const currentPeriods = buildProjectCalendarPeriods(planning.projectStartDate, planning.projectEndDate, 'annual', 3)
+  let alignedStart = planning.projectStartDate
+  let alignedEnd = planning.projectEndDate
+  let alignedPeriods = currentPeriods
+  if (currentPeriods.length !== expectedPeriodCount) {
+    const start = utcDateOnly(planning.projectStartDate)
+    const end = utcDateOnly(planning.projectEndDate)
+    if (!start || !end || end < start) return foundation
+    alignedStart = isoDateOnly(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)))
+    alignedEnd = isoDateOnly(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)))
+    alignedPeriods = buildProjectCalendarPeriods(alignedStart, alignedEnd, 'annual', 3)
+    if (alignedPeriods.length !== expectedPeriodCount) return foundation
+  }
+  const valuationDate = planning.cashFlowTiming === 'period-end' && planning.valuationDate === '2023-02-20'
+    ? alignedPeriods[0]?.endDate ?? planning.valuationDate
+    : planning.valuationDate
+  if (alignedStart === planning.projectStartDate && alignedEnd === planning.projectEndDate && valuationDate === planning.valuationDate) return foundation
+  return { ...foundation, planning: { ...planning, projectStartDate: alignedStart, projectEndDate: alignedEnd, valuationDate } }
+}
+
 export function mergeProjectFoundation(saved?: Partial<ProjectFoundation> | null): ProjectFoundation {
   const defaults = createBlankProjectFoundation()
   if (!saved) return defaults

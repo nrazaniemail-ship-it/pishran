@@ -723,6 +723,43 @@ export function buildComfarProjectEngineSchedules(
   }
 }
 
+/** Restore report-derived integrated-steel sales, production-cost and tax schedules when a legacy backup stored empty parallel form arrays.
+ * Non-empty user-entered schedules and explicit non-COMFAR tax policies are preserved.
+ */
+type ComfarImportedFinancialForms = {
+  sales: unknown[]
+  productionCosts: unknown[]
+  tax: {
+    system: string | null
+    rates: unknown[]
+    documentedAmounts?: unknown[]
+    allowances: unknown[]
+    lossCarryForward: boolean | null
+    lossCarryForwardYears: number | null
+    openingLossVintages: unknown[]
+  }
+}
+export function mergeComfarImportedFinancialForms<T extends ComfarImportedFinancialForms>(
+  projectId: string,
+  saved: T,
+  defaults: T,
+): T {
+  if (projectId !== 'comfar-integrated-steel-dri') return { ...defaults, ...saved }
+  const sales = saved.sales.length ? saved.sales : defaults.sales
+  const productionCosts = saved.productionCosts.length ? saved.productionCosts : defaults.productionCosts
+  const defaultDocumentedAmounts = defaults.tax.documentedAmounts ?? []
+  const savedDocumentedAmounts = saved.tax.documentedAmounts ?? []
+  const restoreDocumentedTax = defaultDocumentedAmounts.length > 0 &&
+    savedDocumentedAmounts.length === 0 &&
+    (saved.tax.system === 'corporate' || saved.tax.system === null) &&
+    saved.tax.lossCarryForward === null && saved.tax.lossCarryForwardYears === null &&
+    saved.tax.allowances.length === 0 && saved.tax.openingLossVintages.length === 0
+  const tax = restoreDocumentedTax
+    ? { ...saved.tax, system: 'corporate', rates: [], documentedAmounts: defaultDocumentedAmounts }
+    : saved.tax
+  return { ...defaults, ...saved, sales, productionCosts, tax } as T
+}
+
 /** Preserve the 18-period HRCR200 calendar while applying COMFAR's terminal salvage to the final operating period for valuation at 12/1404. */
 export function buildComfarOtherIncomeByPeriod(projectId:string,startYear:number,periodCount:number,rows:Array<{period:string;amount:number}>):number[]{
   const values=Array.from({length:periodCount},(_,index)=>rows.filter(row=>Number(row.period)===startYear+index).reduce((sum,row)=>sum+row.amount,0))

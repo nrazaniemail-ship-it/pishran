@@ -4,7 +4,7 @@ import { ArrowRight, ArrowLeft, ArrowUp, ArrowDown, Plus, Trash2, Save, CheckCir
 import { localStore } from '../../core/storage/localStore'
 import type { FeasibilityProject } from '../../core/projects/projectRepository'
 import ComfarReferencePanel from './ComfarReferencePanel'
-import { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules, buildComfarOtherIncomeByPeriod } from './comfarProjectInputData'
+import { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules, buildComfarOtherIncomeByPeriod, mergeComfarImportedFinancialForms } from './comfarProjectInputData'
 import { calculateNpv as npv, calculateIrr as irr, calculateMirr as mirr, buildComfarDepreciationAssetsFromFixedInvestmentItems, reconcileFixedInvestmentRegister, type IntegratedFinanceResult, type ComfarDepreciationAssetInput, type ComfarAssetSaleInput } from '../steel/financialModel'
 import AdvancedFinancePanel from './AdvancedFinancePanel'
 import type { OneWaySensitivityAnalysis, SensitivityCell } from '../steel/financialModel'
@@ -27,7 +27,7 @@ import ProjectModelHelpCoveragePanel from './ProjectModelHelpCoveragePanel'
 import { createBlankProjectModelFinancialFormDrafts, mergeProjectModelFinancialFormDrafts, listUnintegratedFinancialDraftInputs, describeUnintegratedFinancialDraftInput, type ProjectModelFinancialFormDrafts } from './projectModelFormDrafts'
 import FixedInvestmentPanel from './FixedInvestmentPanel'
 import { buildHorizonTransferMap, countConstructionPeriods, migratePeriodicFormData } from './planningHorizonTransfer'
-import { buildProjectCalendarPeriods, createBlankProjectFoundation, mergeProjectFoundation, type ProjectCalendarPeriod, type ProjectFoundation, type FixedInvestmentItem, type StartingFixedAssetBalance, type StartingFinancialBalanceSummary } from './projectFoundation'
+import { buildProjectCalendarPeriods, createBlankProjectFoundation, mergeProjectFoundation, applyUserApprovedComfarCashFlowTiming, alignIntegratedSteelComfarCalendar, type ProjectCalendarPeriod, type ProjectFoundation, type FixedInvestmentItem, type StartingFixedAssetBalance, type StartingFinancialBalanceSummary } from './projectFoundation'
 
 type Row = { id:string; name:string; quantity:number; unit:string; unitPrice:number; source:string; valueText?:string; flowType?:'input'|'output' }
 const blankStartingBalanceSummary:StartingFinancialBalanceSummary={cash:0,netWorkingCapital:0,debt:0,paidInCapital:0,retainedEarnings:0,grants:0,currentAccounts:undefined}
@@ -260,7 +260,9 @@ function baseModel(project:FeasibilityProject):Model {
   foundation.planning.balanceDateDay=20
   foundation.planning.dayCountBasis=isHrCoilReference||isIntegratedSteelReference?365:360
   if(isHrCoilReference||isIntegratedSteelReference) foundation.planning.cashFlowTiming='period-end'
-  foundation.planning.valuationDate=jalaliMonthToIso(report.valuationDate,isHrCoilReference)
+  foundation.planning.valuationDate=isIntegratedSteelReference
+    ?(buildProjectCalendarPeriods(foundation.planning.projectStartDate,foundation.planning.projectEndDate,'annual',3)[0]?.endDate??jalaliMonthToIso(report.valuationDate))
+    :jalaliMonthToIso(report.valuationDate,isHrCoilReference)
   foundation.planning.discountConvention='period-count'
   foundation.currencies.localCurrencyCode=currencyCode
   foundation.currencies.localCurrencyName=report.currency
@@ -632,13 +634,15 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    const legacyBlankComfarPlate=project.id==='comfar-hr-plate-250k'&&Number(v.project?.startYear)===0&&!hasFixedAcquisitions&&(!Array.isArray(v.products)||v.products.length===0)&&!hasPositiveRows(v.capex)&&!hasPositiveRows(v.opex)
    const savedForms=mergeProjectModelFinancialFormDrafts(v.financialForms)
    const defaultForms=defaults.financialForms
+   const importedFinancialForms=mergeComfarImportedFinancialForms(project.id,savedForms,defaultForms)
    const hasWorkingCapital=savedForms.workingCapital.some(component=>component.periodBalances.some(period=>period.amount!==null&&Number.isFinite(period.amount)))
    const financialForms=legacyBlankComfarPlate?defaultForms:imported?{
-    ...defaultForms,...savedForms,
+    ...importedFinancialForms,
     loans:isIntegratedSteel&&savedForms.loans.length<3?defaultForms.loans:savedForms.loans,
     workingCapital:hasWorkingCapital?savedForms.workingCapital:defaultForms.workingCapital,
     tax:project.id==='comfar-hr-coil-200k'
       ?(savedForms.tax.documentedAmounts?.length?savedForms.tax:defaultForms.tax)
+      :isIntegratedSteel?importedFinancialForms.tax
       :(savedForms.tax.rates.length||savedForms.tax.documentedAmounts?.length?savedForms.tax:defaultForms.tax),
     economic:{...defaultForms.economic,...savedForms.economic,
      discountRatePercent:savedForms.economic.discountRatePercent??defaultForms.economic.discountRatePercent,
@@ -646,9 +650,13 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
      discountRateSourceVerified:savedForms.economic.discountRateSourceVerified||defaultForms.economic.discountRateSourceVerified}
    }:savedForms
    const mergedFoundation=mergeProjectFoundation(v.foundation)
-   const resolvedFoundation=legacyBlankComfarPlate?defaults.foundation:imported&&project.id==='comfar-hr-coil-200k'
-     ?{...mergedFoundation,planning:{...mergedFoundation.planning,projectEndDate:defaults.foundation.planning.projectEndDate,dayCountBasis:defaults.foundation.planning.dayCountBasis,valuationDate:defaults.foundation.planning.valuationDate},taxation:{...mergedFoundation.taxation,rates:[]}}
-     :imported&&!v.foundation?.currencies?.localCurrencyCode?defaults.foundation:mergedFoundation
+   const expectedProjectPeriods=Math.ceil(Number(v.project?.constructionYears??defaults.project.constructionYears)||0)+Math.ceil(Number(v.project?.operatingYears??defaults.project.operatingYears)||0)
+   const resolvedFoundation=alignIntegratedSteelComfarCalendar(project.id,
+     applyUserApprovedComfarCashFlowTiming(project.id,
+       legacyBlankComfarPlate?defaults.foundation:imported&&project.id==='comfar-hr-coil-200k'
+         ?{...mergedFoundation,planning:{...mergedFoundation.planning,projectEndDate:defaults.foundation.planning.projectEndDate,dayCountBasis:defaults.foundation.planning.dayCountBasis,valuationDate:defaults.foundation.planning.valuationDate},taxation:{...mergedFoundation.taxation,rates:[]}}
+         :imported&&!v.foundation?.currencies?.localCurrencyCode?defaults.foundation:mergedFoundation),
+     expectedProjectPeriods)
    setM({
     ...defaults,...v,
     partners:legacyBlankComfarPlate?defaults.partners:Array.isArray(v.partners)?v.partners:defaults.partners,
@@ -844,9 +852,33 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
   ?reconcileIntegratedSteelComfar(finalPeriodicFinance)
   :null
  const referenceMatchStatus=referenceReconciliation
-  ?(en
-    ?`${referenceReconciliation.status} · ${referenceReconciliation.matched}/${referenceReconciliation.total} checks`
-    :referenceReconciliation.status)
+  ?(finalPeriodicFinance
+    ?(en
+      ?`${referenceReconciliation.status} · ${referenceReconciliation.matched}/${referenceReconciliation.total} checks`
+      :referenceReconciliation.status)
+    :projectCalendarPeriods.length!==19
+      ?(en
+        ?`A 19-period COMFAR calendar is required; the current calendar contains ${projectCalendarPeriods.length} periods.`
+        :`برای تطبیق COMFAR تقویم ۱۹ دوره‌ای لازم است؛ تقویم فعلی ${projectCalendarPeriods.length} دوره دارد.`)
+      :m.foundation.planning.cashFlowTiming==='unspecified'
+        ?(en
+          ?'The 19-period calendar is ready, but cash-flow timing is still unspecified; select the COMFAR timing convention before the periodic engine can run.'
+          :'تقویم ۱۹ دوره‌ای آماده است، اما زمان‌بندی جریان نقدی تعیین نشده؛ پیش از اجرای موتور دوره‌ای، قرارداد زمانی جریان نقدی مطابق COMFAR را انتخاب کنید.')
+      :reportPeriodicFinance===null
+        ?(unintegratedFinancialDraftInputs.length>0
+          ?(en
+            ?`The periodic engine has not emitted a result because ${unintegratedFinancialDraftInputs.length} financial input(s) are not integrated or verified.`
+            :`موتور دوره‌ای هنوز خروجی نداده است؛ ${unintegratedFinancialDraftInputs.length} ورودی مالی هنوز متصل یا تأیید نشده است.`)
+          :(en
+            ?'The 19-period calendar is ready, but the financial engine has not emitted a result yet.'
+            :'تقویم ۱۹ دوره‌ای آماده است، اما موتور مالی هنوز خروجی تولید نکرده است.'))
+        :!reportPeriodicFinance.valid
+          ?(en
+            ?`The financial engine rejected its result: ${(reportPeriodicFinance.warnings??[]).slice(0,2).join('; ')||'review financial input validation'}`
+            :`موتور مالی خروجی را به‌دلیل اعتبارسنجی ورودی‌ها نپذیرفت: ${(reportPeriodicFinance.warnings??[]).slice(0,2).join('؛ ')||'کنترل ورودی‌های مالی لازم است'}`)
+          :(en
+            ?`The engine returned ${reportPeriodicFinance.rows?.length??0} periods; a valid 19-period result is required.`
+            :`موتور ${reportPeriodicFinance.rows?.length??0} دوره برگردانده است؛ خروجی معتبر ۱۹ دوره‌ای لازم است.`))
   :project.sourceReport
     ?(en?'Periodic reference dataset is not configured for this project':'داده مرجع دوره‌ای برای این پروژه پیکربندی نشده است')
     :(en?'No reference baseline':'مرجع مقایسه تعریف نشده')
