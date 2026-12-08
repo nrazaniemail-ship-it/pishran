@@ -732,14 +732,12 @@ type ComfarImportedFinancialForms = {
   tax: {
     system: string | null
     rates: unknown[]
-    documentedAmounts: unknown[]
+    documentedAmounts?: unknown[]
     allowances: unknown[]
     lossCarryForward: boolean | null
     lossCarryForwardYears: number | null
     openingLossVintages: unknown[]
-    [key: string]: unknown
   }
-  [key: string]: unknown
 }
 export function mergeComfarImportedFinancialForms<T extends ComfarImportedFinancialForms>(
   projectId: string,
@@ -749,13 +747,15 @@ export function mergeComfarImportedFinancialForms<T extends ComfarImportedFinanc
   if (projectId !== 'comfar-integrated-steel-dri') return { ...defaults, ...saved }
   const sales = saved.sales.length ? saved.sales : defaults.sales
   const productionCosts = saved.productionCosts.length ? saved.productionCosts : defaults.productionCosts
-  const restoreDocumentedTax = defaults.tax.documentedAmounts.length > 0 &&
-    saved.tax.documentedAmounts.length === 0 &&
+  const defaultDocumentedAmounts = defaults.tax.documentedAmounts ?? []
+  const savedDocumentedAmounts = saved.tax.documentedAmounts ?? []
+  const restoreDocumentedTax = defaultDocumentedAmounts.length > 0 &&
+    savedDocumentedAmounts.length === 0 &&
     (saved.tax.system === 'corporate' || saved.tax.system === null) &&
     saved.tax.lossCarryForward === null && saved.tax.lossCarryForwardYears === null &&
     saved.tax.allowances.length === 0 && saved.tax.openingLossVintages.length === 0
   const tax = restoreDocumentedTax
-    ? { ...saved.tax, system: 'corporate', rates: [], documentedAmounts: defaults.tax.documentedAmounts }
+    ? { ...saved.tax, system: 'corporate', rates: [], documentedAmounts: defaultDocumentedAmounts }
     : saved.tax
   return { ...defaults, ...saved, sales, productionCosts, tax } as T
 }
