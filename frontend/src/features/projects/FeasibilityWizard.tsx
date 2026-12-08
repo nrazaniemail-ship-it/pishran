@@ -10,6 +10,7 @@ import AdvancedFinancePanel from './AdvancedFinancePanel'
 import type { OneWaySensitivityAnalysis, SensitivityCell } from '../steel/financialModel'
 import type { PeriodicProjectFinanceResult, PeriodicFinancialScenarioSet, PeriodicSensitivityCell } from '../steel/periodicFinancialEngine'
 import { selectFinalPeriodicFinance } from './periodicFinanceReporting'
+import { reconcileIntegratedSteelComfar } from './comfarIntegratedSteelReconciliation'
 import type { PartnerFinanceResult } from './partnerFinance'
 import { buildProjectEconomicAnalysis } from './projectEconomicAnalysis'
 import { buildIndirectEffects } from './indirectEffects'
@@ -839,11 +840,17 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const reportFinancialInputIssues=[...unintegratedFinancialDraftInputs,...((m.financialForms.workingCapital??[]).length>0&&reportPeriodicFinance?.valid!==true?['financialForms.workingCapital:periodic-working-capital-schedule-not-valid']:[]),...((m.financialForms.sales??[]).length>0&&(reportPeriodicFinance?.valid!==true)?['financialForms.sales:product-operating-schedule-not-valid']:[]),...((m.financialForms.productionCosts??[]).length>0&&(reportPeriodicFinance?.valid!==true)?['financialForms.productionCosts:product-cost-schedule-not-valid']:[]),...((m.financialForms.tax?.system!==null||m.financialForms.tax?.rates?.length>0||m.financialForms.tax?.allowances?.length>0||m.financialForms.tax?.lossCarryForward!==null||m.financialForms.tax?.openingLossVintages?.length>0)&&(reportPeriodicFinance?.valid!==true)?['financialForms.tax:tax-schedule-not-valid']:[]),...((m.financialForms.loans??[]).length>0&&(reportPeriodicFinance?.valid!==true)?['financialForms.loans:loan-schedule-not-valid']:[]),...(((m.financialForms.salesTaxLedger?.openingBalance!=null)||(m.financialForms.salesTaxLedger?.inputCredits??[]).length>0||(m.financialForms.salesTaxLedger?.settlements??[]).length>0||(m.financialForms.sales??[]).some(sale=>sale.periods.some(period=>(period.salesTaxPercent??0)>0)))&&reportSalesTaxLedgerResult?.valid!==true?['financialForms.salesTaxLedger:sales-tax-ledger-not-valid']:[]),...(m.scope.economicAnalysis&&economicAnalysisResult?.valid!==true?['financialForms.economic:economic-analysis-not-valid']:[]),...(m.scope.foreignExchangeEffect&&!(m.financialForms.economic?.adjustments??[]).some(item=>item.effectType==='foreign-exchange')?['financialForms.economic:foreign-exchange-effect-required']:[]),...(m.scope.employmentEffects&&!(m.financialForms.economic?.adjustments??[]).some(item=>item.effectType==='employment')?['financialForms.economic:employment-effect-required']:[]),...(m.scope.valueAddedAnalysis&&reportValueAddedAnalysisResult?.valid!==true?['financialForms.economic:value-added-analysis-not-valid']:[]),...(m.scope.costCentreAnalysis&&(!(m.financialForms.cppCpsTraceItems??[]).length||reportCppCpsTraceLedger?.valid!==true)?['financialForms.cppCpsTraceItems:cost-centre-ledger-not-ready']:[]),...(m.scope.costAllocation&&(!(m.financialForms.cppCpsTraceItems??[]).length||reportCppCpsTraceLedger?.readyForCppPosting!==true||reportPeriodicFinance?.valid!==true)?['financialForms.economic:cost-allocation-not-ready']:[]),...(m.analysisMode!=='new'&&reportIncrementalEnterpriseAnalysis===null?['financialForms.existingEnterprise:incremental-analysis-not-ready']:[])]
  const activeFinanceResult=integratedFinanceResult
  const finalPeriodicFinance=selectFinalPeriodicFinance(reportPeriodicFinance,projectCalendarPeriods.length)
- const integratedComfarValuationMatched=project.id==='comfar-integrated-steel-dri'&&finalPeriodicFinance?.npvProject!==null&&finalPeriodicFinance?.npvProject!==undefined&&finalPeriodicFinance?.irrProject!==null&&finalPeriodicFinance?.irrProject!==undefined&&Math.abs(finalPeriodicFinance.npvProject-19964251.38)<=2.5&&Math.abs(finalPeriodicFinance.irrProject-26.08)<=0.02
- const referenceMatchStatus=project.sourceReport
-  ?(integratedComfarValuationMatched?(en?'Matched to COMFAR NPV and IRR':'تطبیق‌شده با NPV و IRR کل سرمایه COMFAR'):(en?'Awaiting period-by-period reconciliation':'در انتظار تطبیق عددی دوره‌ای'))
-  :(en?'No reference baseline':'مرجع مقایسه تعریف نشده')
- const referenceMatchPercent=integratedComfarValuationMatched?100:0
+ const referenceReconciliation=project.id==='comfar-integrated-steel-dri'
+  ?reconcileIntegratedSteelComfar(finalPeriodicFinance)
+  :null
+ const referenceMatchStatus=referenceReconciliation
+  ?(en
+    ?`${referenceReconciliation.status} · ${referenceReconciliation.matched}/${referenceReconciliation.total} checks`
+    :referenceReconciliation.status)
+  :project.sourceReport
+    ?(en?'Periodic reference dataset is not configured for this project':'داده مرجع دوره‌ای برای این پروژه پیکربندی نشده است')
+    :(en?'No reference baseline':'مرجع مقایسه تعریف نشده')
+ const referenceMatchPercent=referenceReconciliation?.percent??0
  const ratesOfInflationIndex=(id:string|undefined)=>{const index=m.foundation.inflation.indices.find(row=>row.id===id);return index?[...index.rates].sort((a,b)=>a.period.localeCompare(b.period,undefined,{numeric:true})).map(rate=>rate.ratePercent):null}
  const assetRevaluationPlan=(m.foundation.inflation.active?(m.foundation.inflation.assetRevaluation??[]):[]).map(row=>({assetId:row.assetId,ratesPercent:ratesOfInflationIndex(row.indexId)??[]}))
  const assetRevaluationDefaultRates=m.foundation.inflation.revalueFixedAssets?ratesOfInflationIndex(m.foundation.inflation.costIndexId):null
@@ -914,7 +921,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const go=(direction:number)=>{const next=Math.max(0,Math.min(steps.length-1,current+direction));setStep(steps[next][0])}
  return <section className="fw-page" dir={en?"ltr":"rtl"}>
   <header className="fw-head"><button className="secondary-button" onClick={onBack}><ArrowRight size={16}/> {t("بازگشت به پروژه‌ها","Back to Projects")}</button><div><h1>{m.project.name}</h1><p>{m.project.location} · {stageTitle(stage.id,stage.name)}</p></div><span className="fw-save"><Save size={14}/>{loaded?(saved?t('ذخیره شد','Saved')+' · '+saved:t('ذخیره خودکار فعال','Auto-save active')):t('در حال بارگذاری','Loading')}</span></header>
-  {project.sourceReport&&<ComfarReferencePanel baseline={project.sourceReport} language={language} actual={finalPeriodicFinance?{investmentNpv:finalPeriodicFinance.npvProject,investmentIrr:finalPeriodicFinance.irrProject,investmentMirr:finalPeriodicFinance.mirrProject,equityNpv:finalPeriodicFinance.npvEquity,equityIrr:finalPeriodicFinance.irrEquity,equityMirr:finalPeriodicFinance.mirrEquity}:undefined}/> }
+  {project.sourceReport&&<ComfarReferencePanel baseline={project.sourceReport} language={language} actual={finalPeriodicFinance?{investmentNpv:finalPeriodicFinance.npvProject,investmentIrr:finalPeriodicFinance.irrProject,investmentMirr:finalPeriodicFinance.mirrProject,equityNpv:finalPeriodicFinance.npvEquity,equityIrr:finalPeriodicFinance.irrEquity,equityMirr:finalPeriodicFinance.mirrEquity}:undefined} periodicReconciliation={referenceReconciliation??undefined}/> }
   <div className="fw-progress"><div><b>{t('تکمیل اطلاعات','Information Completion')}</b><strong>{fmt(informationCompletion)}٪</strong></div><i><span style={{width:informationCompletion+'%'}}/></i></div>
   <div className="fw-progress"><div><b>{t('آمادگی محاسبات','Calculation Readiness')}</b><strong>{fmt(calculationReadiness)}٪</strong></div><i><span style={{width:calculationReadiness+'%'}}/></i></div>
   <div className="fw-progress"><div><b>{t('تطبیق با مرجع','Reference Reconciliation')}</b><strong>{fmt(referenceMatchPercent)}٪</strong></div><i><span style={{width:referenceMatchPercent+'%'}}/></i><small>{referenceMatchStatus}</small></div>
