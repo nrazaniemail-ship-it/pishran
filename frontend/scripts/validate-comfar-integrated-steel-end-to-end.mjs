@@ -10,11 +10,25 @@ const compile = async relativePath => {
   }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
-const [sourceModule, engine, reconciliation] = await Promise.all([
+const [sourceModule, engine] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
-  compile('../src/features/projects/comfarIntegratedSteelReconciliation.ts'),
 ])
+// Reconciliation imports the financial engine. The test compiler uses data: URLs,
+// which cannot resolve relative ESM imports, so inject the already compiled engine
+// function into this isolated test module instead of changing production imports.
+globalThis.__pishranBuildPeriodicThreeFinancialStatements = engine.buildPeriodicThreeFinancialStatements
+const reconciliationSource = await readFile(
+  new URL('../src/features/projects/comfarIntegratedSteelReconciliation.ts', import.meta.url), 'utf8')
+const reconciliationOutput = ts.transpileModule(
+  reconciliationSource.replace(
+    "import { buildPeriodicThreeFinancialStatements, type PeriodicProjectFinanceResult } from '../steel/periodicFinancialEngine'",
+    "const buildPeriodicThreeFinancialStatements = (...args) => globalThis.__pishranBuildPeriodicThreeFinancialStatements(...args)",
+  ),
+  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
+).outputText
+const reconciliation = await import('data:text/javascript;base64,' +
+  Buffer.from(reconciliationOutput).toString('base64'))
 const source = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.ok(source, 'Integrated DRI/steel COMFAR source project must exist')
 const funding = source.fundingReconciliation
