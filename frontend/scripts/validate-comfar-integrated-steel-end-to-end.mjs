@@ -10,10 +10,23 @@ const compile = async relativePath => {
   }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
-const [sourceModule, engine] = await Promise.all([
+const [sourceModule, engine, foundationModule] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
+  compile('../src/features/projects/projectFoundation.ts'),
 ])
+const migratedFoundation = foundationModule.applyUserApprovedComfarCashFlowTiming(
+  'comfar-integrated-steel-dri', { planning: { cashFlowTiming: 'unspecified', dayCountBasis: 360 } })
+assert.equal(migratedFoundation.planning.cashFlowTiming, 'period-end',
+  'The approved period-end convention must migrate the integrated steel project when its saved timing is unspecified')
+assert.equal(migratedFoundation.planning.dayCountBasis, 360,
+  'The cash-flow timing migration must not silently change the separately saved day-count basis')
+assert.equal(foundationModule.applyUserApprovedComfarCashFlowTiming(
+  'comfar-integrated-steel-dri', { planning: { cashFlowTiming: 'mid-period' } }).planning.cashFlowTiming,
+  'mid-period', 'An explicit mid-period selection must never be overwritten')
+assert.equal(foundationModule.applyUserApprovedComfarCashFlowTiming(
+  'another-project', { planning: { cashFlowTiming: 'unspecified' } }).planning.cashFlowTiming,
+  'unspecified', 'The approved convention must not be applied to unrelated projects')
 // Reconciliation imports the financial engine. The test compiler uses data: URLs,
 // which cannot resolve relative ESM imports, so inject the already compiled engine
 // function into this isolated test module instead of changing production imports.
