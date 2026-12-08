@@ -53,9 +53,6 @@ export default function ComfarReferencePanel({ baseline, language = 'fa', actual
     { label: t('MIRR حقوق صاحبان سهام', 'Equity MIRR'), reference: baseline.equityMirr, actual: actual?.equityMirr ?? null, unit: '%' },
   ]
   const comparisonAvailable = !!actual && compareRows.some(row => row.actual !== null)
-  const comparisonClose = actual?.investmentNpv != null && actual?.investmentIrr != null &&
-    Math.abs(actual.investmentNpv - baseline.investmentNpv) <= 2.5 &&
-    Math.abs(actual.investmentIrr - baseline.investmentIrr) <= 0.02
   const delta = (value: number | null, reference: number) => value === null
     ? t('محاسبه نشده', 'Not calculated')
     : (value - reference > 0 ? '+' : '') + number(value - reference) + (value === null ? '' : '')
