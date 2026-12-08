@@ -10,10 +10,11 @@ const compile = async relativePath => {
   }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
-const [sourceModule, engine, foundationModule] = await Promise.all([
+const [sourceModule, engine, foundationModule, workingCapitalModule] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
   compile('../src/features/projects/projectFoundation.ts'),
+  compile('../src/features/projects/workingCapitalDraftIntegration.ts'),
 ])
 const sourceProject = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.equal(sourceProject.productionSalesSchedule.length, 15, 'COMFAR steel-slab sales must cover all 15 operating periods')
@@ -60,6 +61,42 @@ const alignedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('c
 const alignedPeriods = foundationModule.buildProjectCalendarPeriods(
   alignedFoundation.planning.projectStartDate, alignedFoundation.planning.projectEndDate, 'annual', 3)
 assert.equal(alignedPeriods.length, 19, 'The saved Jalali date span must align to the 19 whole COMFAR fiscal periods')
+
+const savedWorkingCapital = [
+  { id: 'comfar-integrated-steel-dri-wc-inventory', name: 'موجودی کالا', category: 'inventory',
+    periodBalances: sourceProject.workingCapital.map(row => ({ period: String(row.period), amount: row.inventory })) },
+  { id: 'comfar-integrated-steel-dri-wc-cash', name: 'موجودی نقد', category: 'cash',
+    periodBalances: sourceProject.workingCapital.map(row => ({ period: String(row.period), amount: row.cash })) },
+]
+const defaultWorkingCapital = [
+  { id: 'comfar-integrated-steel-dri-wc-inventory', name: 'موجودی کالا', category: 'inventory',
+    periodBalances: Array.from({ length: 19 }, (_, index) => ({
+      period: String(index + 1),
+      amount: sourceProject.workingCapital.find(row => Number(row.period) === 1401 + index)?.inventory ?? 0,
+    })) },
+  { id: 'comfar-integrated-steel-dri-wc-cash', name: 'موجودی نقد', category: 'cash',
+    periodBalances: Array.from({ length: 19 }, (_, index) => ({
+      period: String(index + 1),
+      amount: sourceProject.workingCapital.find(row => Number(row.period) === 1401 + index)?.cash ?? 0,
+    })) },
+]
+const alignedWorkingCapital = workingCapitalModule.alignIntegratedSteelComfarWorkingCapitalDrafts(
+  'comfar-integrated-steel-dri', savedWorkingCapital, defaultWorkingCapital, 1401, 19)
+const workingCapitalSchedule = workingCapitalModule.buildWorkingCapitalScheduleFromDrafts(
+  { workingCapital: alignedWorkingCapital }, alignedPeriods, 0, false)
+assert.equal(workingCapitalSchedule.valid, true,
+  'The saved 1405..1419 COMFAR working-capital year labels must migrate to the 19-period engine calendar')
+assert.equal(workingCapitalSchedule.closingWorkingCapital.length, 19)
+assert.deepEqual(workingCapitalSchedule.closingWorkingCapital.slice(0, 4), [0, 0, 0, 0],
+  'Only source-backed zero construction-period balances may be restored from report-derived defaults')
+assert.ok(Math.abs(workingCapitalSchedule.closingWorkingCapital[4] -
+  (sourceProject.workingCapital[0].inventory + sourceProject.workingCapital[0].cash)) < 0.01,
+  'The first operating-period inventory and cash balances must remain unchanged after period-key migration')
+assert.deepEqual(
+  workingCapitalModule.alignIntegratedSteelComfarWorkingCapitalDrafts(
+    'another-project', savedWorkingCapital, defaultWorkingCapital, 1401, 19),
+  savedWorkingCapital,
+  'The integrated-steel legacy period migration must not alter other projects')
 assert.equal(alignedFoundation.planning.projectStartDate, '2022-03-01')
 assert.equal(alignedFoundation.planning.projectEndDate, '2041-02-28')
 assert.equal(alignedFoundation.planning.dayCountBasis, 360,

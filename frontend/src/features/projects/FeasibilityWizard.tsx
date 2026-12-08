@@ -28,6 +28,7 @@ import { createBlankProjectModelFinancialFormDrafts, mergeProjectModelFinancialF
 import FixedInvestmentPanel from './FixedInvestmentPanel'
 import { buildHorizonTransferMap, countConstructionPeriods, migratePeriodicFormData } from './planningHorizonTransfer'
 import { buildProjectCalendarPeriods, createBlankProjectFoundation, mergeProjectFoundation, applyUserApprovedComfarCashFlowTiming, alignIntegratedSteelComfarCalendar, type ProjectCalendarPeriod, type ProjectFoundation, type FixedInvestmentItem, type StartingFixedAssetBalance, type StartingFinancialBalanceSummary } from './projectFoundation'
+import { alignIntegratedSteelComfarWorkingCapitalDrafts } from './workingCapitalDraftIntegration'
 
 type Row = { id:string; name:string; quantity:number; unit:string; unitPrice:number; source:string; valueText?:string; flowType?:'input'|'output' }
 const blankStartingBalanceSummary:StartingFinancialBalanceSummary={cash:0,netWorkingCapital:0,debt:0,paidInCapital:0,retainedEarnings:0,grants:0,currentAccounts:undefined}
@@ -636,10 +637,11 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    const defaultForms=defaults.financialForms
    const importedFinancialForms=mergeComfarImportedFinancialForms(project.id,savedForms,defaultForms)
    const hasWorkingCapital=savedForms.workingCapital.some(component=>component.periodBalances.some(period=>period.amount!==null&&Number.isFinite(period.amount)))
+   const alignedSavedWorkingCapital=alignIntegratedSteelComfarWorkingCapitalDrafts(project.id,savedForms.workingCapital,defaultForms.workingCapital,Number(v.project?.startYear??defaults.project.startYear),expectedProjectPeriods)
    const financialForms=legacyBlankComfarPlate?defaultForms:imported?{
     ...importedFinancialForms,
     loans:isIntegratedSteel&&savedForms.loans.length<3?defaultForms.loans:savedForms.loans,
-    workingCapital:hasWorkingCapital?savedForms.workingCapital:defaultForms.workingCapital,
+    workingCapital:hasWorkingCapital?alignedSavedWorkingCapital:defaultForms.workingCapital,
     tax:project.id==='comfar-hr-coil-200k'
       ?(savedForms.tax.documentedAmounts?.length?savedForms.tax:defaultForms.tax)
       :isIntegratedSteel?importedFinancialForms.tax
