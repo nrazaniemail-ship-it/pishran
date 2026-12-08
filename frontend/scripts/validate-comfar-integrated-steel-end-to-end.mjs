@@ -333,7 +333,7 @@ const backupSettingsResult = engine.calculateIntegratedPeriodicFinance({
   valuationDate: alignedFoundation.planning.valuationDate,
 })
 assert.equal(backupSettingsResult.valid, true,
-  'The saved-backup 19-period calendar, 360-day basis and 2023-02-20 valuation date must produce a valid engine result: ' + JSON.stringify(backupSettingsResult.warnings))
+  'The migrated saved-backup 19-period calendar, 360-day basis and 2023-02-28 period-end valuation date must produce a valid engine result: ' + JSON.stringify(backupSettingsResult.warnings))
 assert.equal(backupSettingsResult.rows.length, 19, 'Saved-backup settings must return all 19 periods')
 assert.ok(Math.abs(backupSettingsResult.npvProject - 19964251.38) <= 2.1,
   'Migrated saved-backup settings must reproduce COMFAR NPV at the first period end')
