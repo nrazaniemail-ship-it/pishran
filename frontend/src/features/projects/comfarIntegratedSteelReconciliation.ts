@@ -1,4 +1,4 @@
-import type { PeriodicProjectFinanceResult } from '../steel/periodicFinancialEngine'
+import { buildPeriodicThreeFinancialStatements, type PeriodicProjectFinanceResult } from '../steel/periodicFinancialEngine'
 
 /**
  * Audited annual COMFAR reference for the integrated 1.2 Mt steelmaking /
@@ -29,6 +29,31 @@ const BALANCE_CASH_DEBT = [
   [1930171145.9635,68155775.89444399,0,0],
   [2118968568.66254,68155775.89444399,0,0],
   [2307765991.36158,68155775.89444399,0,0],
+] as const
+
+// Annual balance-sheet summary transcribed from ترازنامه_تفصیلی_COMFAR_۱۹دوره.xlsx.
+// Columns: total assets, current assets, net fixed assets, current debt,
+// long-term debt, paid-in capital, closing retained earnings, total equity.
+const BALANCE_SHEET = [
+  [114094839.16,0,114094839.16,0,101000000,13094839.16,0,13094839.16],
+  [271625905.66,0,271625905.66,0,236000000,35625905.66,0,35625905.66],
+  [440799166.1,0,440799166.1,0,371000000,69799166.1,0,69799166.1],
+  [570982325,0,570982325,0,431000000,139982325,0,139982325],
+  [608575340.49,75981736.75,532593603.74,49523442.75,330000000,139982325,89069572.74,229051897.74],
+  [591942764.24,94335679.68,497607084.56,37142582.06,195000000,139982325,219817857.18,359800182.18],
+  [620388364.23,154714346.96,465674017.27,24761721.38,60000000,139982325,395644317.85,535626642.85],
+  [748178695.4,311698972.54,436479722.86,12380860.69,0,139982325,595815509.71,735797834.71],
+  [897349032.09,487597079.81,409751952.27,0,0,139982325,757366707.09,897349032.08],
+  [1060462411.22,676562454.43,383899956.79,0,0,139982325,920480086.22,1060462411.23],
+  [1223746874.17,865470801.12,358276073.05,0,0,139982325,1083764549.17,1223746874.17],
+  [1387173798.16,1054331660.79,332842137.37,0,0,139982325,1247191473.16,1387173798.16],
+  [1550778648.08,1243133211.81,307645436.27,0,0,139982325,1410796323.08,1550778648.09],
+  [1714386423.78,1431933787.58,282452636.2,0,0,139982325,1574404098.78,1714386423.77],
+  [1878001060.14,1620732076.46,257268983.68,0,0,139982325,1738018735.14,1878001060.15],
+  [2041618295.05,1809529499.16,232088795.89,0,0,139982325,1901635970.05,2041618295.04],
+  [2205235529.95,1998326921.86,206908608.09,0,0,139982325,2065253204.95,2205235529.95],
+  [2368852764.85,2187124344.56,181728420.3,0,0,139982325,2228870439.85,2368852764.85],
+  [2532469999.76,2375921767.26,156548232.5,0,0,139982325,2392487674.75,2532469999.75],
 ] as const
 // Operating periods 5-19: sales, variable cost, fixed cost incl. depreciation,
 // financing cost, tax, and net profit, all EUR.
@@ -72,6 +97,8 @@ export function reconcileIntegratedSteelComfar(
   let periodsMatched = 0
   const rows = result?.rows ?? []
   const usable = result?.valid === true && rows.length === 19
+  const statements = usable && result ? buildPeriodicThreeFinancialStatements(result, {}, 0.02) : []
+  const statementsUsable = statements.length === 19
   for (let index = 0; index < 19; index++) {
     const [cash, workingCapital, principal, interest] = BALANCE_CASH_DEBT[index]
     const actual = usable ? rows[index] : undefined
@@ -81,6 +108,17 @@ export function reconcileIntegratedSteelComfar(
       [principal, actual?.principal],
       [interest, actual ? actual.interestExpense + actual.capitalizedInterest : undefined],
     ]
+    const bs = BALANCE_SHEET[index]
+    const statement = statementsUsable ? statements[index]?.balanceSheet : undefined
+    checks.push(
+      [bs[0], statement?.totalAssets],
+      [bs[1], statement ? statement.cash + statement.netWorkingCapital : undefined],
+      [bs[2], statement ? statement.netFixedAssets + statement.deferredPreOperatingAssets : undefined],
+      [bs[3] + bs[4], statement?.totalLiabilities],
+      [bs[5], statement?.paidInCapital],
+      [bs[6], statement?.retainedEarnings],
+      [bs[7], statement?.totalEquity],
+    )
     if (index >= 4) {
       const [revenue, variableCost, fixedCostInclDep, , tax, netProfit] = OPERATING_P_AND_L[index - 4]
       checks.push(
