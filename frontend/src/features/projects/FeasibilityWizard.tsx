@@ -4,7 +4,7 @@ import { ArrowRight, ArrowLeft, ArrowUp, ArrowDown, Plus, Trash2, Save, CheckCir
 import { localStore } from '../../core/storage/localStore'
 import type { FeasibilityProject } from '../../core/projects/projectRepository'
 import ComfarReferencePanel from './ComfarReferencePanel'
-import { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules, buildComfarOtherIncomeByPeriod } from './comfarProjectInputData'
+import { COMFAR_PROJECT_INPUTS, buildComfarProjectEngineSchedules, buildComfarOtherIncomeByPeriod, mergeComfarImportedFinancialForms } from './comfarProjectInputData'
 import { calculateNpv as npv, calculateIrr as irr, calculateMirr as mirr, buildComfarDepreciationAssetsFromFixedInvestmentItems, reconcileFixedInvestmentRegister, type IntegratedFinanceResult, type ComfarDepreciationAssetInput, type ComfarAssetSaleInput } from '../steel/financialModel'
 import AdvancedFinancePanel from './AdvancedFinancePanel'
 import type { OneWaySensitivityAnalysis, SensitivityCell } from '../steel/financialModel'
@@ -632,13 +632,15 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
    const legacyBlankComfarPlate=project.id==='comfar-hr-plate-250k'&&Number(v.project?.startYear)===0&&!hasFixedAcquisitions&&(!Array.isArray(v.products)||v.products.length===0)&&!hasPositiveRows(v.capex)&&!hasPositiveRows(v.opex)
    const savedForms=mergeProjectModelFinancialFormDrafts(v.financialForms)
    const defaultForms=defaults.financialForms
+   const importedFinancialForms=mergeComfarImportedFinancialForms(project.id,savedForms,defaultForms)
    const hasWorkingCapital=savedForms.workingCapital.some(component=>component.periodBalances.some(period=>period.amount!==null&&Number.isFinite(period.amount)))
    const financialForms=legacyBlankComfarPlate?defaultForms:imported?{
-    ...defaultForms,...savedForms,
+    ...importedFinancialForms,
     loans:isIntegratedSteel&&savedForms.loans.length<3?defaultForms.loans:savedForms.loans,
     workingCapital:hasWorkingCapital?savedForms.workingCapital:defaultForms.workingCapital,
     tax:project.id==='comfar-hr-coil-200k'
       ?(savedForms.tax.documentedAmounts?.length?savedForms.tax:defaultForms.tax)
+      :isIntegratedSteel?importedFinancialForms.tax
       :(savedForms.tax.rates.length||savedForms.tax.documentedAmounts?.length?savedForms.tax:defaultForms.tax),
     economic:{...defaultForms.economic,...savedForms.economic,
      discountRatePercent:savedForms.economic.discountRatePercent??defaultForms.economic.discountRatePercent,
