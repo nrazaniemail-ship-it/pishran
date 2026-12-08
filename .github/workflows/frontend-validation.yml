@@ -68,6 +68,7 @@ jobs:
             if curl --fail --silent "$PISHRA_RANKING_BASE_URL" >/dev/null; then
               node scripts/validate-public-ranking-browser.mjs || exit $?
               node scripts/validate-hrcr200-periodic-report-browser.mjs
+              node scripts/validate-comfar-integrated-steel-backup-browser.mjs
               exit $?
             fi
             sleep 1
