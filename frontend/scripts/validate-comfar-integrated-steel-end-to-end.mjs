@@ -15,6 +15,32 @@ const [sourceModule, engine, foundationModule] = await Promise.all([
   compile('../src/features/steel/periodicFinancialEngine.ts'),
   compile('../src/features/projects/projectFoundation.ts'),
 ])
+const sourceProject = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
+assert.equal(sourceProject.productionSalesSchedule.length, 15, 'COMFAR steel-slab sales must cover all 15 operating periods')
+assert.equal(sourceProject.byproductSalesSchedule.length, 15, 'COMFAR Extra DRI sales must cover all 15 operating periods')
+assert.equal(sourceProject.operatingCostSchedule.length, 15, 'COMFAR detailed production costs must cover all 15 operating periods')
+assert.equal(sourceProject.taxAmountSchedule.length, 19, 'Documented COMFAR tax amounts must cover all 19 project periods')
+const savedLegacyForms = { sales: [], productionCosts: [], tax: {
+  system: 'corporate', rates: Array(15).fill({ period: '5', ratePercent: 25 }), documentedAmounts: [],
+  allowances: [], lossCarryForward: null, lossCarryForwardYears: null, openingLossVintages: [],
+} }
+const sourceDefaultForms = { sales: [{ id: 'slab' }, { id: 'extra-dri' }], productionCosts: [{ id: 'raw-materials' }], tax: {
+  system: 'corporate', rates: [], documentedAmounts: Array.from({ length: 19 }, (_, index) => ({ period: String(index + 1), amount: 0, sourceVerified: true, sourceReference: 'COMFAR' })),
+  allowances: [], lossCarryForward: null, lossCarryForwardYears: null, openingLossVintages: [],
+} }
+const restoredForms = sourceModule.mergeComfarImportedFinancialForms('comfar-integrated-steel-dri', savedLegacyForms, sourceDefaultForms)
+assert.deepEqual(restoredForms.sales, sourceDefaultForms.sales, 'Empty legacy sales must restore the report-derived slab and Extra DRI schedules')
+assert.deepEqual(restoredForms.productionCosts, sourceDefaultForms.productionCosts, 'Empty legacy production costs must restore the report-derived COMFAR cost schedule')
+assert.equal(restoredForms.tax.rates.length, 0, 'Final documented COMFAR tax amounts must not be combined with stale 25% rate rows')
+assert.equal(restoredForms.tax.documentedAmounts.length, 19, 'The full documented COMFAR tax schedule must be restored')
+const preservedForms = sourceModule.mergeComfarImportedFinancialForms('comfar-integrated-steel-dri', {
+  ...savedLegacyForms, sales: [{ id: 'user-sales' }], productionCosts: [{ id: 'user-costs' }],
+}, sourceDefaultForms)
+assert.equal(preservedForms.sales[0].id, 'user-sales', 'Non-empty user sales schedules must be preserved')
+assert.equal(preservedForms.productionCosts[0].id, 'user-costs', 'Non-empty user production-cost schedules must be preserved')
+const unrelatedForms = sourceModule.mergeComfarImportedFinancialForms('another-project', savedLegacyForms, sourceDefaultForms)
+assert.equal(unrelatedForms.sales.length, 0, 'Source-schedule restoration must not alter unrelated projects')
+
 const migratedFoundation = foundationModule.applyUserApprovedComfarCashFlowTiming(
   'comfar-integrated-steel-dri', { planning: { cashFlowTiming: 'unspecified', dayCountBasis: 360 } })
 assert.equal(migratedFoundation.planning.cashFlowTiming, 'period-end',
