@@ -45,7 +45,7 @@ export function alignIntegratedSteelComfarWorkingCapitalDrafts(
   return saved.map(component => {
     const balances = component.periodBalances ?? []
     if (!balances.length || !balances.every(balance => {
-      if (!/^\\d{4}$/.test(balance.period)) return false
+      if (!/^\d{4}$/.test(balance.period)) return false
       const year = Number(balance.period)
       return Number.isInteger(year) && year >= projectStartYear && year < projectStartYear + periodCount
     })) return component
