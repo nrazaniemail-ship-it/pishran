@@ -844,9 +844,29 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
   ?reconcileIntegratedSteelComfar(finalPeriodicFinance)
   :null
  const referenceMatchStatus=referenceReconciliation
-  ?(en
-    ?`${referenceReconciliation.status} · ${referenceReconciliation.matched}/${referenceReconciliation.total} checks`
-    :referenceReconciliation.status)
+  ?(finalPeriodicFinance
+    ?(en
+      ?`${referenceReconciliation.status} · ${referenceReconciliation.matched}/${referenceReconciliation.total} checks`
+      :referenceReconciliation.status)
+    :projectCalendarPeriods.length!==19
+      ?(en
+        ?`A 19-period COMFAR calendar is required; the current calendar contains ${projectCalendarPeriods.length} periods.`
+        :`برای تطبیق COMFAR تقویم ۱۹ دوره‌ای لازم است؛ تقویم فعلی ${projectCalendarPeriods.length} دوره دارد.`)
+      :reportPeriodicFinance===null
+        ?(unintegratedFinancialDraftInputs.length>0
+          ?(en
+            ?`The periodic engine has not emitted a result because ${unintegratedFinancialDraftInputs.length} financial input(s) are not integrated or verified.`
+            :`موتور دوره‌ای هنوز خروجی نداده است؛ ${unintegratedFinancialDraftInputs.length} ورودی مالی هنوز متصل یا تأیید نشده است.`)
+          :(en
+            ?'The 19-period calendar is ready, but the financial engine has not emitted a result yet.'
+            :'تقویم ۱۹ دوره‌ای آماده است، اما موتور مالی هنوز خروجی تولید نکرده است.'))
+        :!reportPeriodicFinance.valid
+          ?(en
+            ?`The financial engine rejected its result: ${(reportPeriodicFinance.warnings??[]).slice(0,2).join('; ')||'review financial input validation'}`
+            :`موتور مالی خروجی را به‌دلیل اعتبارسنجی ورودی‌ها نپذیرفت: ${(reportPeriodicFinance.warnings??[]).slice(0,2).join('؛ ')||'کنترل ورودی‌های مالی لازم است'}`)
+          :(en
+            ?`The engine returned ${reportPeriodicFinance.rows?.length??0} periods; a valid 19-period result is required.`
+            :`موتور ${reportPeriodicFinance.rows?.length??0} دوره برگردانده است؛ خروجی معتبر ۱۹ دوره‌ای لازم است.`))
   :project.sourceReport
     ?(en?'Periodic reference dataset is not configured for this project':'داده مرجع دوره‌ای برای این پروژه پیکربندی نشده است')
     :(en?'No reference baseline':'مرجع مقایسه تعریف نشده')
