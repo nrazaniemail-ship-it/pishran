@@ -292,7 +292,7 @@ const finishedGoodsInventoryByPeriod = inventoryChangeByPeriod.reduce((balances,
 // aggregate would count finished goods twice.
 const periods = jalaliAnnualPeriods(1401, 1419, 1)
 assert.equal(periods.length, 19, 'Project calendar must contain 19 annual periods')
-const result = engine.calculateIntegratedPeriodicFinance({
+const financeInput = {
   periods,
   fiscalYearStartMonth: 3,
   constructionPeriodCount: 4,
@@ -319,7 +319,33 @@ const result = engine.calculateIntegratedPeriodicFinance({
   valuationDate: jalaliToIso(1401, 12, jalaliYearEndDay(1401)),
   discountConvention: 'period-count',
   salvageValue: 224704008.39,
+}
+const result = engine.calculateIntegratedPeriodicFinance(financeInput)
+// Re-run the exact saved-backup calendar and day-count settings separately from
+// the COMFAR reference baseline so any divergence remains visible rather than hidden.
+const backupPeriods = foundationModule.buildProjectCalendarPeriods('2022-03-01', '2041-02-28', 'annual', 3)
+const backupSettingsResult = engine.calculateIntegratedPeriodicFinance({
+  ...financeInput,
+  periods: backupPeriods,
+  dayCountBasis: 360,
+  valuationDate: '2023-02-20',
 })
+assert.equal(backupSettingsResult.valid, true,
+  'The saved-backup 19-period calendar, 360-day basis and 2023-02-20 valuation date must produce a valid engine result: ' + JSON.stringify(backupSettingsResult.warnings))
+assert.equal(backupSettingsResult.rows.length, 19, 'Saved-backup settings must return all 19 periods')
+const backupStatements = engine.buildPeriodicThreeFinancialStatements(backupSettingsResult)
+assert.equal(backupStatements.length, 19, 'Saved-backup settings must produce 19 linked financial statements')
+assert.ok(backupStatements.every(row => row.balanceSheet.reconciled),
+  'All 19 saved-backup balance sheets must reconcile')
+const backupZeroDividend = engine.applyPeriodicDividendPolicyToStatements(backupStatements, { retainedPercent: 100 })
+const backupPayout80 = engine.applyPeriodicDividendPolicyToStatements(backupStatements, { retainedPercent: 20 })
+assert.ok(backupZeroDividend && backupPayout80, 'Both dividend policies must run under saved-backup settings')
+assert.equal(backupZeroDividend.statements.length, 19)
+assert.equal(backupPayout80.statements.length, 19)
+assert.ok(backupZeroDividend.statements.every(row => row.balanceSheet.reconciled),
+  'Zero-dividend policy must keep all 19 saved-backup balance sheets reconciled')
+assert.ok(backupPayout80.statements.every(row => row.balanceSheet.reconciled),
+  '80%-payout policy must keep all 19 saved-backup balance sheets reconciled')
 assert.equal(result.valid, true, 'Imported project schedules must produce a valid integrated financial result: ' + JSON.stringify(result.warnings))
 assert.equal(result.rows.length, 19, 'Financial engine must return all 19 project periods')
 assert.equal(result.totalEquityContribution, 139982325,
@@ -608,6 +634,16 @@ console.log(JSON.stringify({
   comfarReferenceIrrPercent: referenceIrr,
   npvVariance: result.npvProject - referenceNpv,
   irrVariancePercentagePoints: result.irrProject - referenceIrr,
+  backupSettings: {
+    dayCountBasis: 360,
+    valuationDate: '2023-02-20',
+    periods: backupSettingsResult.rows.length,
+    npv: backupSettingsResult.npvProject,
+    irrPercent: backupSettingsResult.irrProject,
+    reconciledStatements: backupStatements.filter(row => row.balanceSheet.reconciled).length,
+    zeroDividendPeriods: backupZeroDividend.dividends.length,
+    payout80Periods: backupPayout80.dividends.length,
+  },
   reconciledStatements: statements.filter(row => row.balanceSheet.reconciled).length,
   maximumBalanceDifference: Math.max(...statements.map(row => Math.abs(row.balanceSheet.balanceDifference))),
   taxSchedulePeriods: taxes.length,
