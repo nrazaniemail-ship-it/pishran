@@ -27,7 +27,7 @@ import ProjectModelHelpCoveragePanel from './ProjectModelHelpCoveragePanel'
 import { createBlankProjectModelFinancialFormDrafts, mergeProjectModelFinancialFormDrafts, listUnintegratedFinancialDraftInputs, describeUnintegratedFinancialDraftInput, type ProjectModelFinancialFormDrafts } from './projectModelFormDrafts'
 import FixedInvestmentPanel from './FixedInvestmentPanel'
 import { buildHorizonTransferMap, countConstructionPeriods, migratePeriodicFormData } from './planningHorizonTransfer'
-import { buildProjectCalendarPeriods, createBlankProjectFoundation, mergeProjectFoundation, type ProjectCalendarPeriod, type ProjectFoundation, type FixedInvestmentItem, type StartingFixedAssetBalance, type StartingFinancialBalanceSummary } from './projectFoundation'
+import { buildProjectCalendarPeriods, createBlankProjectFoundation, mergeProjectFoundation, applyUserApprovedComfarCashFlowTiming, type ProjectCalendarPeriod, type ProjectFoundation, type FixedInvestmentItem, type StartingFixedAssetBalance, type StartingFinancialBalanceSummary } from './projectFoundation'
 
 type Row = { id:string; name:string; quantity:number; unit:string; unitPrice:number; source:string; valueText?:string; flowType?:'input'|'output' }
 const blankStartingBalanceSummary:StartingFinancialBalanceSummary={cash:0,netWorkingCapital:0,debt:0,paidInCapital:0,retainedEarnings:0,grants:0,currentAccounts:undefined}
@@ -646,9 +646,10 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
      discountRateSourceVerified:savedForms.economic.discountRateSourceVerified||defaultForms.economic.discountRateSourceVerified}
    }:savedForms
    const mergedFoundation=mergeProjectFoundation(v.foundation)
-   const resolvedFoundation=legacyBlankComfarPlate?defaults.foundation:imported&&project.id==='comfar-hr-coil-200k'
-     ?{...mergedFoundation,planning:{...mergedFoundation.planning,projectEndDate:defaults.foundation.planning.projectEndDate,dayCountBasis:defaults.foundation.planning.dayCountBasis,valuationDate:defaults.foundation.planning.valuationDate},taxation:{...mergedFoundation.taxation,rates:[]}}
-     :imported&&!v.foundation?.currencies?.localCurrencyCode?defaults.foundation:mergedFoundation
+   const resolvedFoundation=applyUserApprovedComfarCashFlowTiming(project.id,
+     legacyBlankComfarPlate?defaults.foundation:imported&&project.id==='comfar-hr-coil-200k'
+       ?{...mergedFoundation,planning:{...mergedFoundation.planning,projectEndDate:defaults.foundation.planning.projectEndDate,dayCountBasis:defaults.foundation.planning.dayCountBasis,valuationDate:defaults.foundation.planning.valuationDate},taxation:{...mergedFoundation.taxation,rates:[]}}
+       :imported&&!v.foundation?.currencies?.localCurrencyCode?defaults.foundation:mergedFoundation)
    setM({
     ...defaults,...v,
     partners:legacyBlankComfarPlate?defaults.partners:Array.isArray(v.partners)?v.partners:defaults.partners,
