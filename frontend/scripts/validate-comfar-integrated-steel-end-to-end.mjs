@@ -97,6 +97,16 @@ assert.deepEqual(
     'another-project', savedWorkingCapital, defaultWorkingCapital, 1401, 19),
   savedWorkingCapital,
   'The integrated-steel legacy period migration must not alter other projects')
+
+const customWorkingCapital = [{ ...savedWorkingCapital[0], id: 'custom-inventory' }]
+const alignedCustomWorkingCapital = workingCapitalModule.alignIntegratedSteelComfarWorkingCapitalDrafts(
+  'comfar-integrated-steel-dri', customWorkingCapital, defaultWorkingCapital, 1401, 19)
+assert.equal(alignedCustomWorkingCapital[0].periodBalances.length, 15,
+  'A custom component without the exact report-derived component ID must not inherit default balances')
+const customWorkingCapitalSchedule = workingCapitalModule.buildWorkingCapitalScheduleFromDrafts(
+  { workingCapital: alignedCustomWorkingCapital }, alignedPeriods, 0, false)
+assert.equal(customWorkingCapitalSchedule.valid, false,
+  'A custom component with missing construction periods must remain blocked instead of receiving assumed zeros')
 assert.equal(alignedFoundation.planning.projectStartDate, '2022-03-01')
 assert.equal(alignedFoundation.planning.projectEndDate, '2041-02-28')
 assert.equal(alignedFoundation.planning.dayCountBasis, 360,

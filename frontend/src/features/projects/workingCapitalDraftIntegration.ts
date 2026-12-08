@@ -58,10 +58,7 @@ export function alignIntegratedSteelComfarWorkingCapitalDrafts(
     if (new Set(mappedKeys).size !== mappedKeys.length) return component
 
     const idMatches = defaults.filter(item => item.id === component.id)
-    const categoryMatches = defaults.filter(item => item.category === component.category)
-    const defaultComponent = idMatches.length === 1
-      ? idMatches[0]
-      : categoryMatches.length === 1 ? categoryMatches[0] : undefined
+    const defaultComponent = idMatches.length === 1 ? idMatches[0] : undefined
     if (!defaultComponent) return { ...component, periodBalances: mapped }
 
     const savedByPeriod = new Map(mapped.map(balance => [balance.period, balance]))
