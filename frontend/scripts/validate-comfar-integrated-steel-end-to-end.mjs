@@ -66,6 +66,18 @@ assert.equal(alignedFoundation.planning.dayCountBasis, 360,
   'Calendar alignment must preserve the separately saved day-count basis')
 assert.equal(alignedFoundation.planning.valuationDate, '2023-02-28',
   'The legacy 12/01 valuation date must resolve to the end of the first COMFAR period under the approved period-end convention')
+const alreadyAlignedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('comfar-integrated-steel-dri', {
+  planning: { periodFrequency: 'annual', projectStartDate: '2022-03-01', projectEndDate: '2041-02-28',
+    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360, valuationDate: '2023-02-20' },
+}, 19)
+assert.equal(alreadyAlignedFoundation.planning.valuationDate, '2023-02-28',
+  'The legacy valuation date must migrate even when the 19-period calendar is already aligned')
+const explicitlyValuedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('comfar-integrated-steel-dri', {
+  planning: { periodFrequency: 'annual', projectStartDate: '2022-03-01', projectEndDate: '2041-02-28',
+    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360, valuationDate: '2023-01-15' },
+}, 19)
+assert.equal(explicitlyValuedFoundation.planning.valuationDate, '2023-01-15',
+  'An explicitly different valuation date must be preserved')
 // Reconciliation imports the financial engine. The test compiler uses data: URLs,
 // which cannot resolve relative ESM imports, so inject the already compiled engine
 // function into this isolated test module instead of changing production imports.
