@@ -164,6 +164,14 @@ export function createBlankProjectFoundation(): ProjectFoundation {
   }
 }
 
+/** Apply the explicitly approved period-end convention to the integrated steel DRI project only.
+ * Existing explicit period-end or mid-period choices are never overwritten.
+ */
+export function applyUserApprovedComfarCashFlowTiming(projectId: string, foundation: ProjectFoundation): ProjectFoundation {
+  if (projectId !== 'comfar-integrated-steel-dri' || foundation.planning.cashFlowTiming !== 'unspecified') return foundation
+  return { ...foundation, planning: { ...foundation.planning, cashFlowTiming: 'period-end' } }
+}
+
 export function mergeProjectFoundation(saved?: Partial<ProjectFoundation> | null): ProjectFoundation {
   const defaults = createBlankProjectFoundation()
   if (!saved) return defaults
