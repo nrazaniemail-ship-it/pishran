@@ -31,9 +31,11 @@ const BALANCE_CASH_DEBT = [
   [2307765991.36158,68155775.89444399,0,0],
 ] as const
 
-// Annual balance-sheet summary transcribed from ترازنامه_تفصیلی_COMFAR_۱۹دوره.xlsx.
-// Columns: total assets, current assets, net fixed assets, current debt,
-// long-term debt, paid-in capital, closing retained earnings, total equity.
+// Annual balance-sheet summary transcribed from COMFAR III Expert PDF,
+// forecast balance sheet, pages 86-89. Columns: total assets, total current
+// assets, net fixed assets, total current liabilities, long-term debt, paid-in
+// capital, closing retained earnings, total equity. The PDF reports aggregate
+// current-asset/current-liability totals only; gross sub-ledger detail is absent.
 const BALANCE_SHEET = [
   [114094839.16,0,114094839.16,0,101000000,13094839.16,0,13094839.16],
   [271625905.66,0,271625905.66,0,236000000,35625905.66,0,35625905.66],
