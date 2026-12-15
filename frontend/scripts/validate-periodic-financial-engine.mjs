@@ -586,3 +586,14 @@ const incompleteAbnormalWasteSchedule=engine.calculateIntegratedPeriodicFinance(
 assert.equal(incompleteAbnormalWasteSchedule.valid,false,
   'An incomplete abnormal-waste schedule must block finance results');
 console.log('PASS: abnormal waste is expensed once through EBIT, tax losses, CFADS, project/equity cash flow and reconciled three statements');
+{
+ // opt-in COMFAR whole-year convention: leap-year annual periods do not depreciate 366/365.2425 of a year
+ const mk=(i,s,e,d)=>({index:i,startDate:s,endDate:e,days:d,partial:false})
+ const ps=[mk(1,'2023-03-01','2024-02-29',366),mk(2,'2024-03-01','2025-02-28',365),mk(3,'2025-03-01','2026-02-28',365)]
+ const base={id:'wy',name:'Whole year',originalValue:1000,initialBookValue:1000,scrapPercent:0,lengthYears:10,lengthMonths:0,ratePercent:10,method:'linear-to-zero',acquisitionPeriod:0,startingAtPeriod:1,firstDepreciationMonths:12,acquisitionDate:'2023-02-28',startingAtDate:'2023-03-01'}
+ const day=financialModel.calculateComfarCalendarAssetLifecycle([base],[],ps,3).depreciation.periods
+ const year=financialModel.calculateComfarCalendarAssetLifecycle([{...base,wholeYearPeriods:true}],[],ps,3).depreciation.periods
+ assert.ok(Math.abs(day[0].depreciation-100*366/365.2425)<1e-6,'default keeps actual-day proration')
+ year.forEach(row=>assert.ok(Math.abs(row.depreciation-100)<1e-9,'whole-year convention depreciates exactly one year per annual period'))
+ console.log('whole-year depreciation convention passed')
+}

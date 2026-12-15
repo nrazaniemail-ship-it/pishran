@@ -815,6 +815,8 @@ export type ComfarDepreciationAssetInput = {
   acquisitionPeriod: number
   startingAtPeriod: number
   firstDepreciationMonths?: number
+  /** COMFAR convention: a complete annual period (365/366 days) counts as exactly one year of asset life. */
+  wholeYearPeriods?: boolean
   acquisitionDate?: string
   startingAtDate?: string
 }
@@ -1097,7 +1099,8 @@ export function calculateComfarCalendarDepreciationSchedule(
       warnings.push(asset.name+': نرخ سالانه با عمر مفید سازگار نیست؛ نرخ و مدت را اصلاح کنید.')
     const acquisitionFallbackIndex=yearStartPeriod(Math.max(0,asset.acquisitionPeriod-1))
     const startingFallbackIndex=yearStartPeriod(Math.max(0,asset.startingAtPeriod-1))
-    const hasSubannualPeriods=periods.some(period=>period.days<300)
+    // A shorter first period alone (project starting inside its fiscal year) does not make the calendar sub-annual.
+    const hasSubannualPeriods=periods.some((period,index)=>period.days<300&&(index>0||(periods.length>1&&periods[1].days<300)))
     if (hasSubannualPeriods && asset.acquisitionPeriod>0 && !asset.acquisitionDate) {
       warnings.push(asset.name+': تاریخ سالانه تحصیل برای محاسبه ماهانه/فصلی کافی نیست؛ تاریخ دقیق YYYY-MM-DD لازم است.')
       periods.forEach((period,index)=>rowsByPeriod[index].push({id:asset.id,name:asset.name,methodApplied:null,openingBookValue:0,depreciation:0,closingBookValue:0}))
@@ -1145,7 +1148,9 @@ export function calculateComfarCalendarDepreciationSchedule(
       let amount=0
       let applied:ComfarDepreciationMethod|null=null
       if (activeDays>0 && asset.method!=='none' && bookValue>salvage+1e-8) {
-        const fraction=activeDays/365.2425
+        // Opt-in (asset.wholeYearPeriods): COMFAR counts a complete annual reporting period as exactly one year of life (366-day leap years are not 1.0021 years).
+        const fullAnnualPeriod=asset.wholeYearPeriods===true&&activeDays===period.days&&(period.days===365||period.days===366)
+        const fraction=fullAnnualPeriod?1:activeDays/365.2425
         if (asset.method==='linear-to-zero'||asset.method==='linear-to-scrap') {
           const base=asset.method==='linear-to-zero'?asset.initialBookValue:asset.initialBookValue-salvage
           amount=Math.min(bookValue-salvage,Math.max(0,base/length*fraction))
@@ -1496,6 +1501,7 @@ export function buildComfarDepreciationAssetsFromFixedInvestmentItems(
           acquisitionPeriod,
           startingAtPeriod: effectiveMethod === 'none' ? 1 : startingAtPeriod,
           firstDepreciationMonths: effectiveMethod === 'none' ? 12 : item.depreciation.firstDepreciationMonths,
+          wholeYearPeriods: effectiveMethod === 'none' ? undefined : item.depreciation.wholeYearPeriods === true ? true : undefined,
           acquisitionDate: acquired.date,
           startingAtDate: effectiveMethod === 'none' ? undefined : starting?.date,
         })

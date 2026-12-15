@@ -140,9 +140,9 @@ const COMFAR_REFERENCE_PROJECTS: Omit<FeasibilityProject, 'createdAt' | 'updated
   {
     id: 'comfar-integrated-steel-dri', name: 'طرح توسعه احداث مجتمع فولادسازی ـ فولادسازی ۱٫۲ میلیون و احیای مستقیم هات‌لینک ۱٫۷۶ میلیون تن',
     industry: 'فولاد و صنایع معدنی', projectType: 'مجتمع فولادسازی و احیای مستقیم', steelStage: 'فولادسازی و ریخته‌گری',
-    templateId: 'comfar-import', capacity: '1200000', location: 'در اسناد مرجع مشخص نشده',
+    templateId: 'comfar-import', capacity: '1200000', location: '',
     sourceReport: {
-      reportFile: 'COMFAR III - 001 - Summary sheet1.pdf',
+      reportFile: 'COMFAR III - 001 - Summary sheet1 (3).pdf',
       reportTitle: 'طرح توسعه احداث مجتمع فولادسازی',
       description: 'کارخانه فولادسازی با ظرفیت ۱٬۲۰۰٬۰۰۰ تن در سال؛ کارخانه احیای مستقیم هات‌لینک با ظرفیت ۱٬۷۶۰٬۰۰۰ تن در سال؛ واحد انباشت و برداشت و پست برق',
       inputDate: '1402/02/01', constructionStart: '1401/01', constructionEnd: '1404/12', constructionYears: 4,
@@ -180,10 +180,7 @@ export async function seedComfarReferenceProjects(): Promise<FeasibilityProject[
       sourceReport: reference.sourceReport
     }
   })
-  // Reconcile reference projects on every startup. The seed marker only records that
-  // the initial import happened; it must not prevent recovery if records were cleared,
-  // partially restored, or lost while the marker remained in storage.
-  const additions: FeasibilityProject[] = COMFAR_REFERENCE_PROJECTS
+  const additions: FeasibilityProject[] = seeded ? [] : COMFAR_REFERENCE_PROJECTS
     .filter(project => !existingIds.has(project.id))
     .map(project => ({ ...project, status: 'draft', createdAt: now, updatedAt: now }))
   const next = [...additions, ...restored]
@@ -255,16 +252,10 @@ const retiredProjectTemplateHash = 'cc307164'
 export async function purgeRemovedCaseProjects(): Promise<FeasibilityProject[]> {
   // Match retired labels before listProjects normalizes every legacy record to the sole raw template.
   const projects = (await localStore.get<FeasibilityProject[]>(PROJECTS_KEY)) ?? []
-  // Never classify the current COMFAR reference projects as retired legacy cases.
-  // Some current steel-stage labels share legacy hashes, so hash-only cleanup must
-  // be scoped away from the explicitly supported reference project IDs.
-  const currentReferenceIds = new Set(COMFAR_REFERENCE_PROJECTS.map(project => project.id))
   const isRemovedCase = (project: FeasibilityProject) =>
-    !currentReferenceIds.has(project.id) && (
-      retiredProjectNameHashes.has(hashLegacyProjectKey(project.name))
-      || retiredProjectStageHashes.has(hashLegacyProjectKey(project.steelStage ?? ''))
-      || hashLegacyProjectKey(project.templateId ?? '') === retiredProjectTemplateHash
-    )
+    retiredProjectNameHashes.has(hashLegacyProjectKey(project.name))
+    || retiredProjectStageHashes.has(hashLegacyProjectKey(project.steelStage ?? ''))
+    || hashLegacyProjectKey(project.templateId ?? '') === retiredProjectTemplateHash
   const retiredProjects = projects.filter(isRemovedCase)
   const remaining = projects.filter(project => !isRemovedCase(project)).map(project => ({ ...project, templateId: project.templateId === 'comfar-import' ? 'comfar-import' as const : 'raw' as const }))
   if (remaining.length !== projects.length || projects.some(project => project.templateId !== 'raw')) await localStore.set(PROJECTS_KEY, remaining)

@@ -112,7 +112,7 @@ export function computeMaintenance(inputs: Inputs): EngineOutput {
     kpis, headline: 'availability', score, status: statusFromScore(score), visuals, insights,
     tables: [{ title: bi('شاخص‌های قابلیت اطمینان هر تجهیز', 'Reliability indicators per asset'), columns: [
       { key: 'a', label: bi('تجهیز', 'Asset'), fmt: 'text' }, { key: 'c', label: bi('حساسیت', 'Crit.'), fmt: 'text', align: 'center' }, { key: 'f', label: bi('خرابی', 'Failures'), fmt: 'int' },
-      { key: 'mtbf', label: bi('MTBF', 'MTBF'), fmt: 'hours', digits: 0 }, { key: 'mttr', label: bi('MTTR', 'MTTR'), fmt: 'hours', digits: 1 }, { key: 'av', label: bi('دسترس‌پذیری', 'Availability'), fmt: 'pct' },
+      { key: 'mtbf', label: 'MTBF', fmt: 'hours', digits: 0 }, { key: 'mttr', label: 'MTTR', fmt: 'hours', digits: 1 }, { key: 'av', label: bi('دسترس‌پذیری', 'Availability'), fmt: 'pct' },
       { key: 'pm', label: bi('انطباق PM', 'PM compl.'), fmt: 'pct', digits: 0 }, { key: 'pl', label: bi('برنامه‌ریزی‌شده', 'Planned'), fmt: 'pct', digits: 0 }, { key: 'cp', label: bi('هزینه/RAV', 'Cost/RAV'), fmt: 'pct', digits: 2 }, { key: 'dc', label: bi('هزینه توقف', 'Downtime cost'), fmt: 'money' }],
       rows: assets.map(a => ({ a: a.name, c: a.crit, f: a.failures, mtbf: a.mtbf, mttr: a.mttr, av: { text: f(a.inherent, 1) + '%', status: statusHigh(a.inherent, 95, 90) as Status }, pm: a.pmCompliance, pl: a.plannedRatio, cp: a.costPctRav, dc: a.downCost })),
       note: bi('هزینه/RAV سالانه‌سازی شده است؛ تجهیز بدون خرابی دسترس‌پذیری ۱۰۰٪ دارد.', 'Cost/RAV is annualised; an asset without failures has 100% availability.') }],

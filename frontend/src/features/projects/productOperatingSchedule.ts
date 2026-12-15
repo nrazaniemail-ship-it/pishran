@@ -124,6 +124,9 @@ export function buildProductOperatingSchedule(
   const variableUnitCostByProduct = new Map<string,number>()
   const variableAdjustmentByProduct = new Map<string,Map<number,number>>()
   const missingVariableSplit = new Set<string>()
+  // COMFAR fixed/variable split at nominal capacity: the fixed share of a nominal-capacity item is an annual amount
+  // incurred in every producing period; only the variable share scales with output.
+  const fixedAtCapacityByProduct = new Map<string,number>()
   for (const cost of drafts.productionCosts) {
     if (!cost || !cost.id) { issues.push('Every production-cost item requires a stable identifier.'); continue }
     const entered = cost.metadata.description.trim()!=='' || cost.standardQuantity!==null ||
@@ -149,10 +152,15 @@ export function buildProductOperatingSchedule(
       continue
     }
     let unitCost=Number.NaN
+    let fixedSplitItem=false
     if (cost.basis==='per-unit-output'&&cost.standardQuantity!==null&&cost.standardUnitPrice!==null)
       unitCost=cost.standardQuantity*cost.standardUnitPrice
-    else if (cost.basis==='nominal-capacity'&&cost.standardTotal!==null&&cost.nominalCapacity!==null&&cost.nominalCapacity>0)
-      unitCost=cost.standardTotal/cost.nominalCapacity
+    else if (cost.basis==='nominal-capacity'&&cost.standardTotal!==null&&cost.nominalCapacity!==null&&cost.nominalCapacity>0){
+      const fixedShare=cost.fixedPercent!==null&&cost.fixedPercent>0&&cost.fixedPercent<=100?cost.fixedPercent/100
+        :(cost.fixedPercent===null&&cost.variablePercent!==null&&cost.variablePercent>=0&&cost.variablePercent<100?1-cost.variablePercent/100:0)
+      if(fixedShare>0){fixedAtCapacityByProduct.set(cost.productId,(fixedAtCapacityByProduct.get(cost.productId)??0)+cost.standardTotal*fixedShare);fixedSplitItem=true}
+      unitCost=cost.standardTotal*(1-fixedShare)/cost.nominalCapacity
+    }
     else if(cost.basis==='period-adjustments')unitCost=0
     if (!Number.isFinite(unitCost)||unitCost<0) {
       issues.push('Production-cost item '+cost.id+' requires a supported per-unit-output, nominal-capacity or period-adjustments basis with complete non-negative values.')
@@ -161,7 +169,7 @@ export function buildProductOperatingSchedule(
     unitCostByProduct.set(cost.productId,(unitCostByProduct.get(cost.productId)??0)+unitCost)
     const itemVariableShare=(variablePercent:number|null,fixedPercent:number|null)=>{const v=variablePercent!==null?variablePercent:(fixedPercent!==null?100-fixedPercent:null);return v===null||!Number.isFinite(v)||v<0||v>100?null:v/100}
     const unitShare=itemVariableShare(cost.variablePercent,cost.fixedPercent)
-    if(unitCost>0){if(unitShare===null)missingVariableSplit.add(cost.productId);else variableUnitCostByProduct.set(cost.productId,(variableUnitCostByProduct.get(cost.productId)??0)+unitCost*unitShare)}
+    if(unitCost>0){if(fixedSplitItem)variableUnitCostByProduct.set(cost.productId,(variableUnitCostByProduct.get(cost.productId)??0)+unitCost);else if(unitShare===null)missingVariableSplit.add(cost.productId);else variableUnitCostByProduct.set(cost.productId,(variableUnitCostByProduct.get(cost.productId)??0)+unitCost*unitShare)}
     if(cost.basis==='period-adjustments'&&!cost.adjustments.length)
       issues.push('Period-adjustment cost item '+cost.id+' requires at least one dated amount.')
     for(const adjustment of cost.adjustments){
@@ -357,12 +365,15 @@ export function buildProductOperatingSchedule(
       const periodAdjustment=(periodAdjustmentByProduct.get(sale.productId)?.get(index)??0)+
         (drafts.wasteLedgerEntries??[]).filter(entry=>entry.classification==='normal'&&entry.productId===sale.productId&&entry.period===index+1).reduce((sum,entry)=>sum+entry.amount,0)
       if(periodAdjustment>0&&productionQuantity<=0){issues.push('Product '+sale.productId+' has period production costs but no production quantity in period '+(index+1)+'.');continue}
-      if(productionQuantity>0&&baseUnitProductionCost===0&&!periodAdjustmentByProduct.get(sale.productId)?.has(index)){
+      if(productionQuantity>0&&baseUnitProductionCost===0&&(fixedAtCapacityByProduct.get(sale.productId)??0)===0&&!periodAdjustmentByProduct.get(sale.productId)?.has(index)){
         issues.push('Product '+sale.productId+' has no production-cost amount for period '+(index+1)+'.');continue
       }
       const flowRow=inventoryFlow?.rows[index]
       if(flowRow&&Math.abs(flowRow.unitsCompleted-productionQuantity)>0.000001){issues.push('Product '+sale.productId+' completed production quantity must equal finished-goods production transfer in period '+(index+1)+'.');continue}
-      const productionCost=flowRow?flowRow.completedProductionCost+periodAdjustment:Math.max(0,productionQuantity)*baseUnitProductionCost+periodAdjustment
+      const fixedAnnual=fixedAtCapacityByProduct.get(sale.productId)??0
+      const periodFraction=periods[index].days>=360?1:periods[index].days/365
+      const fixedPeriodCost=productionQuantity>0?fixedAnnual*periodFraction:0
+      const productionCost=flowRow?flowRow.completedProductionCost+periodAdjustment:Math.max(0,productionQuantity)*baseUnitProductionCost+periodAdjustment+fixedPeriodCost
       const unitProductionCost=productionQuantity>0?productionCost/productionQuantity:(unitCostByProduct.get(sale.productId)??0)
       const availableQuantity=openingQuantity+Math.max(0,productionQuantity)
       const availableValue:number=openingValue+productionCost

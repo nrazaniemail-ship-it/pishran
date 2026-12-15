@@ -99,6 +99,7 @@ export type LoanFacilityFormDraft={
  capitalizedInterestPercent:number|null; capitalizeUntilDate:string
  /** COMFAR: scheduled principal is repaid at the start of the period (interest accrues on the post-repayment balance). */
  principalAtPeriodStart?:boolean
+ principalTimingFraction?:number|null
  constructionInterestToAsset?:boolean
  fees:{id:string;type:LoanFeeType|null;ratePercent:number|null;currencyCode:string|null}[]
  manualPeriodSchedule?:{period:string;drawdown:number;principal:number;interestExpense:number;capitalizedInterest:number;closingBalance:number}[]

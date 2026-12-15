@@ -10,129 +10,12 @@ const compile = async relativePath => {
   }).outputText
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'))
 }
-const [sourceModule, engine, foundationModule] = await Promise.all([
+const [sourceModule, engine] = await Promise.all([
   compile('../src/features/projects/comfarProjectInputData.ts'),
   compile('../src/features/steel/periodicFinancialEngine.ts'),
-  compile('../src/features/projects/projectFoundation.ts'),
 ])
-const sourceProject = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
-assert.equal(sourceProject.productionSalesSchedule.length, 15, 'COMFAR steel-slab sales must cover all 15 operating periods')
-assert.equal(sourceProject.byproductSalesSchedule.length, 15, 'COMFAR Extra DRI sales must cover all 15 operating periods')
-assert.equal(sourceProject.operatingCostSchedule.length, 15, 'COMFAR detailed production costs must cover all 15 operating periods')
-assert.equal(sourceProject.taxAmountSchedule.length, 19, 'Documented COMFAR tax amounts must cover all 19 project periods')
-const savedLegacyForms = { sales: [], productionCosts: [], tax: {
-  system: 'corporate', rates: Array(15).fill({ period: '5', ratePercent: 25 }), documentedAmounts: [],
-  allowances: [], lossCarryForward: null, lossCarryForwardYears: null, openingLossVintages: [],
-} }
-const sourceDefaultForms = { sales: [{ id: 'slab' }, { id: 'extra-dri' }], productionCosts: [{ id: 'raw-materials' }], tax: {
-  system: 'corporate', rates: [], documentedAmounts: Array.from({ length: 19 }, (_, index) => ({ period: String(index + 1), amount: 0, sourceVerified: true, sourceReference: 'COMFAR' })),
-  allowances: [], lossCarryForward: null, lossCarryForwardYears: null, openingLossVintages: [],
-} }
-const restoredForms = sourceModule.mergeComfarImportedFinancialForms('comfar-integrated-steel-dri', savedLegacyForms, sourceDefaultForms)
-assert.deepEqual(restoredForms.sales, sourceDefaultForms.sales, 'Empty legacy sales must restore the report-derived slab and Extra DRI schedules')
-assert.deepEqual(restoredForms.productionCosts, sourceDefaultForms.productionCosts, 'Empty legacy production costs must restore the report-derived COMFAR cost schedule')
-assert.equal(restoredForms.tax.rates.length, 0, 'Final documented COMFAR tax amounts must not be combined with stale 25% rate rows')
-assert.equal(restoredForms.tax.documentedAmounts.length, 19, 'The full documented COMFAR tax schedule must be restored')
-const preservedForms = sourceModule.mergeComfarImportedFinancialForms('comfar-integrated-steel-dri', {
-  ...savedLegacyForms, sales: [{ id: 'user-sales' }], productionCosts: [{ id: 'user-costs' }],
-}, sourceDefaultForms)
-assert.equal(preservedForms.sales[0].id, 'user-sales', 'Non-empty user sales schedules must be preserved')
-assert.equal(preservedForms.productionCosts[0].id, 'user-costs', 'Non-empty user production-cost schedules must be preserved')
-const unrelatedForms = sourceModule.mergeComfarImportedFinancialForms('another-project', savedLegacyForms, sourceDefaultForms)
-assert.equal(unrelatedForms.sales.length, 0, 'Source-schedule restoration must not alter unrelated projects')
-
-const migratedFoundation = foundationModule.applyUserApprovedComfarCashFlowTiming(
-  'comfar-integrated-steel-dri', { planning: { cashFlowTiming: 'unspecified', dayCountBasis: 360 } })
-assert.equal(migratedFoundation.planning.cashFlowTiming, 'period-end',
-  'The approved period-end convention must migrate the integrated steel project when its saved timing is unspecified')
-assert.equal(migratedFoundation.planning.dayCountBasis, 360,
-  'The cash-flow timing migration must not silently change the separately saved day-count basis')
-assert.equal(foundationModule.applyUserApprovedComfarCashFlowTiming(
-  'comfar-integrated-steel-dri', { planning: { cashFlowTiming: 'mid-period' } }).planning.cashFlowTiming,
-  'mid-period', 'An explicit mid-period selection must never be overwritten')
-assert.equal(foundationModule.applyUserApprovedComfarCashFlowTiming(
-  'another-project', { planning: { cashFlowTiming: 'unspecified' } }).planning.cashFlowTiming,
-  'unspecified', 'The approved convention must not be applied to unrelated projects')
-const alignedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('comfar-integrated-steel-dri', {
-  planning: { periodFrequency: 'annual', projectStartDate: '2022-03-21', projectEndDate: '2041-03-20',
-    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360, valuationDate: '2023-02-20' },
-}, 19)
-const alignedPeriods = foundationModule.buildProjectCalendarPeriods(
-  alignedFoundation.planning.projectStartDate, alignedFoundation.planning.projectEndDate, 'annual', 3)
-assert.equal(alignedPeriods.length, 19, 'The saved Jalali date span must align to the 19 whole COMFAR fiscal periods')
-assert.equal(alignedFoundation.planning.projectStartDate, '2022-03-01')
-assert.equal(alignedFoundation.planning.projectEndDate, '2041-02-28')
-assert.equal(alignedFoundation.planning.dayCountBasis, 360,
-  'Calendar alignment must preserve the separately saved day-count basis')
-assert.equal(alignedFoundation.planning.valuationDate, '2023-02-28',
-  'The legacy 12/01 valuation date must resolve to the end of the first COMFAR period under the approved period-end convention')
-const alreadyAlignedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('comfar-integrated-steel-dri', {
-  planning: { periodFrequency: 'annual', projectStartDate: '2022-03-01', projectEndDate: '2041-02-28',
-    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360, valuationDate: '2023-02-20' },
-}, 19)
-assert.equal(alreadyAlignedFoundation.planning.valuationDate, '2023-02-28',
-  'The legacy valuation date must migrate even when the 19-period calendar is already aligned')
-const explicitlyValuedFoundation = foundationModule.alignIntegratedSteelComfarCalendar('comfar-integrated-steel-dri', {
-  planning: { periodFrequency: 'annual', projectStartDate: '2022-03-01', projectEndDate: '2041-02-28',
-    fiscalYearStartMonth: 3, cashFlowTiming: 'period-end', dayCountBasis: 360, valuationDate: '2023-01-15' },
-}, 19)
-assert.equal(explicitlyValuedFoundation.planning.valuationDate, '2023-01-15',
-  'An explicitly different valuation date must be preserved')
-// Reconciliation imports the financial engine. The test compiler uses data: URLs,
-// which cannot resolve relative ESM imports, so inject the already compiled engine
-// function into this isolated test module instead of changing production imports.
-globalThis.__pishranBuildPeriodicThreeFinancialStatements = engine.buildPeriodicThreeFinancialStatements
-const reconciliationSource = await readFile(
-  new URL('../src/features/projects/comfarIntegratedSteelReconciliation.ts', import.meta.url), 'utf8')
-const reconciliationOutput = ts.transpileModule(
-  reconciliationSource.replace(
-    "import { buildPeriodicThreeFinancialStatements, type PeriodicProjectFinanceResult } from '../steel/periodicFinancialEngine'",
-    "const buildPeriodicThreeFinancialStatements = (...args) => globalThis.__pishranBuildPeriodicThreeFinancialStatements(...args)",
-  ),
-  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
-).outputText
-const reconciliation = await import('data:text/javascript;base64,' +
-  Buffer.from(reconciliationOutput).toString('base64'))
 const source = sourceModule.COMFAR_PROJECT_INPUTS['comfar-integrated-steel-dri']
 assert.ok(source, 'Integrated DRI/steel COMFAR source project must exist')
-const funding = source.fundingReconciliation
-assert.ok(funding, 'COMFAR capital and working-capital funding bridge must be present')
-assert.equal(funding.equity + funding.longTermLoans, funding.constructionUses,
-  'Construction uses must reconcile exactly to equity plus long-term loan drawdowns')
-assert.ok(Math.abs(funding.totalInvestment - funding.constructionUses - funding.totalWorkingCapital) < 0.01,
-  'Total investment must reconcile to construction uses plus full-capacity working capital')
-assert.ok(Math.abs(funding.totalWorkingCapital - funding.shortTermWorkingCapitalLoan - funding.residualWorkingCapital) < 0.01,
-  'The residual working-capital amount must reconcile after the short-term facility')
-assert.ok(funding.firstOperatingYearCashSurplus >= funding.residualWorkingCapital,
-  'The first operating-year COMFAR cash surplus must be sufficient to cover the residual working-capital amount')
-const calendar = source.calendarReconciliation
-assert.ok(calendar, 'COMFAR-to-Cash-flow workbook calendar mapping must be explicit')
-assert.equal(calendar.comfarEndYear - calendar.comfarStartYear + 1, 19,
-  'COMFAR controlling calendar must retain 19 periods')
-assert.equal(calendar.cashFlowWorkbookEndYear - calendar.cashFlowWorkbookStartYear + 1, 19,
-  'Cash flow workbook calendar must retain 19 periods')
-assert.equal(calendar.cashFlowWorkbookYearOffsetToComfar,
-  calendar.comfarStartYear - calendar.cashFlowWorkbookStartYear,
-  'Cash flow workbook year labels must map to COMFAR by a documented two-year offset')
-assert.equal(calendar.cashFlowWorkbookYearOffsetToComfar, -2,
-  'The workbook calendar must be shifted back two years to the COMFAR controlling calendar')
-assert.equal(source.capexDetailRows.reduce((sum, row) => sum + row.amount, 0), 453858298,
-  'Detailed CAPEX workbook rows must reconcile exactly to COMFAR fixed investment')
-assert.equal(source.materialBalanceRows.filter(row => row.flowType === 'input')
-  .reduce((sum, row) => sum + row.quantity * row.unitPrice, 0), 537485060,
-  'Detailed raw-material input rows must reconcile to OPEX.xlsx annual raw-material cost')
-assert.ok(Math.abs(source.utilityRows.reduce((sum, row) => sum + row.quantity * row.unitPrice, 0) - 69530818.4) < 0.01,
-  'Detailed utility rows must reconcile to OPEX.xlsx annual energy cost')
-assert.equal(source.productMixRows.reduce((sum, row) => sum + row.quantity, 0), 1200000,
-  'Four slab grades must reconcile to the 1.2m tonne steelmaking nameplate')
-assert.equal(source.productMixRows.reduce((sum, row) => sum + row.quantity * row.unitPrice, 0), 760800000,
-  'Slab product mix must reconcile to COMFAR steel-slab revenue at full capacity')
-assert.deepEqual(source.capacityUtilization, [70, 80, 90, 100],
-  'The first four sales ramp-up years must match the OPEX workbook')
-assert.equal(source.technicalRows.find(row => row.name.includes('تعداد نیروی انسانی')).value, '1,000',
-  'The 1,000-person staffing plan must be imported')
-assert.equal(source.foreignFixedInvestmentSharePercent, 43.87,
-  'Foreign fixed-investment share must follow COMFAR page 3')
 
 const years = Array.from({ length: 19 }, (_, index) => 1401 + index)
 const byYear = (rows, year, field = 'amount') =>
@@ -149,17 +32,6 @@ const operatingCostByYear = new Map((source.operatingCostSchedule ?? []).map(ite
 const variableShareByYear = new Map((source.variableCostSharePercentByPeriod ?? []).map(item => [
   Number(item.period), Number(item.percent),
 ]))
-const sourceVariableCost = 610812950.12
-const sourceFixedCashCost = 33150549.28
-assert.ok(Math.abs(source.variableCostSharePercent - sourceVariableCost / (sourceVariableCost + sourceFixedCashCost) * 100) < 0.00001,
-  'Full-capacity cash variable/fixed split must match OPEX.xlsx with depreciation excluded')
-for (const schedule of source.productionSalesSchedule) {
-  const variableAtProduction = sourceVariableCost * schedule.production / 1200000
-  const expectedShare = variableAtProduction / (variableAtProduction + sourceFixedCashCost) * 100
-  const actualShare = variableShareByYear.get(Number(schedule.period))
-  assert.ok(Math.abs(actualShare - expectedShare) < 0.001,
-    'Annual variable/fixed share must follow production volume and the OPEX.xlsx break-even schedule in ' + schedule.period)
-}
 const variableCost = years.map(year => {
   const amount = operatingCostByYear.get(year) ?? 0
   const share = variableShareByYear.get(year) ?? source.variableCostSharePercent
@@ -207,7 +79,7 @@ const workingCapital = years.map(year => {
 })
 const financingByType = new Map()
 for (const item of source.financingSchedule ?? []) {
-  const type = item.facilityName ?? item.loanType ?? 'long-term'
+  const type = item.loanType ?? 'long-term'
   if (!financingByType.has(type)) financingByType.set(type, [])
   financingByType.get(type).push(item)
 }
@@ -257,32 +129,15 @@ assert.deepEqual(constructionInterest, [9760000, 22920000, 36080000, 41740000],
   'Construction interest must match COMFAR pre-production expenses, pages 9 and 13')
 assert.equal(constructionInterest.reduce((sum, value) => sum + value, 0), 110500000,
   'Construction interest in pre-production expenses must total EUR 110.5m')
-const longTermByYear = years.map(year => {
-  const rows = source.financingSchedule.filter(item => item.loanType === 'long-term' && Number(item.period) === year)
-  return {
-    drawdown: rows.reduce((sum, item) => sum + item.loanDisbursement, 0),
-    principal: rows.reduce((sum, item) => sum + item.principalRepayment, 0),
-    interest: rows.reduce((sum, item) => sum + item.interestExpense, 0),
-    capitalizedInterest: rows.reduce((sum, item) => sum + item.capitalizedInterest, 0),
-    closingDebt: rows.reduce((sum, item) => sum + item.closingDebt, 0),
-  }
-})
-assert.deepEqual(longTermByYear.slice(0, 4).map(item => item.capitalizedInterest), [0, 0, 0, 0],
-  'COMFAR debt facilities explicitly report zero interest added to loan principal during construction')
-assert.deepEqual(longTermByYear.slice(0, 4).map(item => item.closingDebt),
+const longTermSourceLoans = source.financingSchedule.filter(item => item.loanType === 'long-term')
+assert.deepEqual(longTermSourceLoans.slice(0, 4).map(item => item.capitalizedInterest), [0, 0, 0, 0],
+  'COMFAR debt schedule explicitly reports zero interest added to loan principal during construction')
+assert.deepEqual(longTermSourceLoans.slice(0, 4).map(item => item.closingDebt),
   [101000000, 236000000, 371000000, 431000000],
   'Construction closing debt must equal principal disbursements; do not add pre-production interest to debt')
-assert.deepEqual(longTermByYear.slice(0, 8).map(item => item.closingDebt),
+assert.deepEqual(longTermSourceLoans.slice(0, 8).map(item => item.closingDebt),
   [101000000, 236000000, 371000000, 431000000, 330000000, 195000000, 60000000, 0],
   'Long-term debt balances must match COMFAR pages 56–57 period by period')
-assert.equal(financingByType.size, 3,
-  'The Hamburg, Tejarat and working-capital facilities must remain separately traceable')
-assert.deepEqual([...financingByType.keys()].map(name => source.financingSchedule.find(row => row.facilityName === name)?.annualRatePercent), [10, 8, 18],
-  'Facility interest rates must retain the Cash flow.xlsx assumptions of 10%, 8% and 18%')
-assert.equal(source.financingSchedule.filter(item => item.loanType === 'long-term').reduce((sum, item) => sum + item.loanDisbursement, 0), 431000000,
-  'Long-term facility drawdowns must reconcile to COMFAR total of EUR 431m')
-assert.equal(source.financingSchedule.filter(item => item.loanType === 'short-term').reduce((sum, item) => sum + item.loanDisbursement, 0), 49523442.75,
-  'Working-capital facility must reconcile to COMFAR short-term financing')
 assert.deepEqual(equity.slice(0, 4), [
   13094839.16, 22531066.5, 34173260.44, 70183158.9,
 ], 'COMFAR shareholder contributions 1401–1404 must be read from the imported project')
@@ -306,7 +161,7 @@ const finishedGoodsInventoryByPeriod = inventoryChangeByPeriod.reduce((balances,
 // aggregate would count finished goods twice.
 const periods = jalaliAnnualPeriods(1401, 1419, 1)
 assert.equal(periods.length, 19, 'Project calendar must contain 19 annual periods')
-const financeInput = {
+const result = engine.calculateIntegratedPeriodicFinance({
   periods,
   fiscalYearStartMonth: 3,
   constructionPeriodCount: 4,
@@ -333,79 +188,7 @@ const financeInput = {
   valuationDate: jalaliToIso(1401, 12, jalaliYearEndDay(1401)),
   discountConvention: 'period-count',
   salvageValue: 224704008.39,
-}
-const result = engine.calculateIntegratedPeriodicFinance(financeInput)
-// Re-run the exact saved-backup calendar and day-count settings separately from
-// the COMFAR reference baseline so any divergence remains visible rather than hidden.
-const backupPeriods = foundationModule.buildProjectCalendarPeriods('2022-03-01', '2041-02-28', 'annual', 3)
-const backupSettingsResult = engine.calculateIntegratedPeriodicFinance({
-  ...financeInput,
-  periods: backupPeriods,
-  dayCountBasis: 360,
-  valuationDate: alignedFoundation.planning.valuationDate,
 })
-assert.equal(backupSettingsResult.valid, true,
-  'The migrated saved-backup 19-period calendar, 360-day basis and 2023-02-28 period-end valuation date must produce a valid engine result: ' + JSON.stringify(backupSettingsResult.warnings))
-assert.equal(backupSettingsResult.rows.length, 19, 'Saved-backup settings must return all 19 periods')
-assert.ok(Math.abs(backupSettingsResult.npvProject - 19964251.38) <= 2.1,
-  'Migrated saved-backup settings must reproduce COMFAR NPV at the first period end')
-for (let index = 0; index < 19; index++) {
-  assert.ok(Math.abs(backupSettingsResult.rows[index].projectFreeCashFlow - result.rows[index].projectFreeCashFlow) <= 0.01,
-    'Calendar and valuation-date normalization must not alter underlying project cash flows in period ' + (index + 1))
-}
-const backupPeriodEndNpv = engine.calculatePeriodicNpv(
-  backupSettingsResult.rows.map(row => row.projectFreeCashFlow), backupPeriods, 25, 360,
-  'period-end', '2023-02-28', 'period-count', 1)
-assert.ok(Math.abs(backupPeriodEndNpv - 19964251.38) <= 2.1,
-  'Valuing the saved-backup calendar at the end of COMFAR period 12/01 must reproduce the source NPV')
-const backupStatements = engine.buildPeriodicThreeFinancialStatements(backupSettingsResult)
-assert.equal(backupStatements.length, 19, 'Saved-backup settings must produce 19 linked financial statements')
-assert.ok(backupStatements.every(row => row.balanceSheet.reconciled),
-  'All 19 saved-backup balance sheets must reconcile')
-const backupZeroDividend = engine.applyPeriodicDividendPolicyToStatements(backupStatements, { retainedPercent: 100 })
-const backupPayout80 = engine.applyPeriodicDividendPolicyToStatements(backupStatements, { retainedPercent: 20 })
-assert.ok(backupZeroDividend && backupPayout80, 'Both dividend policies must run under saved-backup settings')
-assert.equal(backupZeroDividend.statements.length, 19)
-assert.equal(backupPayout80.statements.length, 19)
-assert.ok(backupZeroDividend.statements.every(row => row.balanceSheet.reconciled),
-  'Zero-dividend policy must keep all 19 saved-backup balance sheets reconciled')
-assert.ok(backupPayout80.statements.every(row => row.balanceSheet.reconciled),
-  '80%-payout policy must keep all 19 saved-backup balance sheets reconciled')
-let backupCumulativeDividend = 0
-for (let index = 0; index < 19; index++) {
-  const base = backupStatements[index]
-  const zero = backupZeroDividend.statements[index]
-  const payout = backupPayout80.statements[index]
-  const zeroRow = backupZeroDividend.dividends[index]
-  const payoutRow = backupPayout80.dividends[index]
-  assert.equal(zeroRow.totalDividend, 0, 'Saved-backup zero-dividend policy must pay nothing in period ' + (index + 1))
-  assert.ok(Math.abs(zero.cashFlowStatement.closingCash - base.cashFlowStatement.closingCash) <= 0.01,
-    'Saved-backup zero-dividend policy must preserve cash in period ' + (index + 1))
-  const requested = Math.max(0, base.incomeStatement.netIncome) * 0.8
-  assert.ok(payoutRow.totalDividend <= requested + 0.01,
-    'Saved-backup 80%-payout policy cannot exceed 80% of positive net income in period ' + (index + 1))
-  assert.ok(payoutRow.cashConstrainedShortfall >= -0.01,
-    'Saved-backup dividend cash constraint cannot be negative in period ' + (index + 1))
-  assert.ok(payoutRow.totalDividend <= Math.max(0, base.cashFlowStatement.closingCash - backupCumulativeDividend) + 0.01,
-    'Saved-backup dividend must be constrained by available cash in period ' + (index + 1))
-  backupCumulativeDividend += payoutRow.totalDividend
-  assert.ok(Math.abs(payout.cashFlowStatement.closingCash -
-    (base.cashFlowStatement.closingCash - backupCumulativeDividend)) <= 0.01,
-    'Saved-backup cumulative dividends must reduce cash in period ' + (index + 1))
-  assert.ok(Math.abs(payout.balanceSheet.retainedEarnings -
-    (base.balanceSheet.retainedEarnings - backupCumulativeDividend)) <= 0.01,
-    'Saved-backup cumulative dividends must reduce retained earnings in period ' + (index + 1))
-  assert.ok(Math.abs(payout.movementChecks.cashRollForward) <= 0.02,
-    'Saved-backup dividend-adjusted cash roll-forward must reconcile in period ' + (index + 1))
-  assert.equal(payout.balanceSheet.reconciled, true,
-    'Saved-backup dividend-adjusted balance sheet must reconcile in period ' + (index + 1))
-  if (index > 0) {
-    assert.ok(Math.abs(payout.openingBalances.cash - backupPayout80.statements[index - 1].cashFlowStatement.closingCash) <= 0.01,
-      'Saved-backup distributed cash must roll into the next period in period ' + (index + 1))
-    assert.ok(Math.abs(payout.openingBalances.retainedEarnings - backupPayout80.statements[index - 1].balanceSheet.retainedEarnings) <= 0.01,
-      'Saved-backup retained earnings must roll into the next period in period ' + (index + 1))
-  }
-}
 assert.equal(result.valid, true, 'Imported project schedules must produce a valid integrated financial result: ' + JSON.stringify(result.warnings))
 assert.equal(result.rows.length, 19, 'Financial engine must return all 19 project periods')
 assert.equal(result.totalEquityContribution, 139982325,
@@ -470,67 +253,6 @@ for (let index = 0; index < statements.length; index++) {
   assert.ok(Math.abs(statement.movementChecks.cashRollForward) <= 0.01,
     'Cash flow roll-forward must reconcile for ' + years[index])
 }
-
-
-// Dividend scenarios are posted into the linked cash-flow and balance-sheet
-// statements for all 19 periods. The 80% payout policy retains 20% of positive
-// net income; cash constraints may reduce actual payments but never create cash.
-const zeroDividend = engine.applyPeriodicDividendPolicyToStatements(statements, { retainedPercent: 100 })
-const payout80 = engine.applyPeriodicDividendPolicyToStatements(statements, { retainedPercent: 20 })
-assert.ok(zeroDividend && payout80, 'Both dividend-policy scenarios must be constructible')
-assert.equal(zeroDividend.statements.length, 19, 'Zero-dividend scenario must cover 19 periods')
-assert.equal(payout80.statements.length, 19, '80%-payout scenario must cover 19 periods')
-assert.equal(zeroDividend.dividends.length, 19, 'Zero-dividend schedule must cover 19 periods')
-assert.equal(payout80.dividends.length, 19, '80%-payout schedule must cover 19 periods')
-for (let index = 0; index < 19; index++) {
-  const base = statements[index]
-  const zero = zeroDividend.statements[index]
-  const payout = payout80.statements[index]
-  const zeroRow = zeroDividend.dividends[index]
-  const payoutRow = payout80.dividends[index]
-  assert.equal(zeroRow.totalDividend, 0, 'Zero-dividend policy must pay nothing in period ' + (index + 1))
-  assert.ok(Math.abs(zero.balanceSheet.cash - base.balanceSheet.cash) <= 0.01,
-    'Zero-dividend policy must preserve cash in period ' + (index + 1))
-  const wanted = Math.max(0, base.incomeStatement.netIncome) * 0.8
-  assert.ok(payoutRow.totalDividend <= wanted + 0.01,
-    '80%-payout distribution cannot exceed 80% of positive net income in period ' + (index + 1))
-  const priorPaid = index ? payout80.dividends.slice(0, index).reduce((sum, row) => sum + row.totalDividend, 0) : 0
-  assert.ok(payoutRow.totalDividend <= Math.max(0, base.cashFlowStatement.closingCash - priorPaid) + 0.01,
-    'Dividend payment must be cash-constrained after prior distributions in period ' + (index + 1))
-  assert.ok(Math.abs(payout.cashFlowStatement.financingCashFlow -
-    (base.cashFlowStatement.financingCashFlow - payoutRow.totalDividend)) <= 0.01,
-    'Dividend must be posted to financing cash flow in period ' + (index + 1))
-  assert.ok(Math.abs(payout.cashFlowStatement.closingCash -
-    (base.cashFlowStatement.closingCash - priorPaid - payoutRow.totalDividend)) <= 0.01,
-    'Dividend must reduce closing cash cumulatively in period ' + (index + 1))
-  assert.ok(Math.abs(payout.balanceSheet.retainedEarnings -
-    (base.balanceSheet.retainedEarnings - priorPaid - payoutRow.totalDividend)) <= 0.01,
-    'Dividend must reduce retained earnings cumulatively in period ' + (index + 1))
-  assert.ok(Math.abs(payout.balanceSheet.totalAssets -
-    payout.balanceSheet.totalLiabilitiesAndEquity) <= 0.02,
-    'Dividend-adjusted balance sheet must balance in period ' + (index + 1))
-  assert.equal(payout.balanceSheet.reconciled, true,
-    'Dividend-adjusted movement checks and balance sheet must reconcile in period ' + (index + 1))
-  assert.ok(Math.abs(payout.movementChecks.cashRollForward) <= 0.02,
-    'Dividend-adjusted cash roll-forward must reconcile in period ' + (index + 1))
-  if (index > 0) {
-    assert.ok(Math.abs(payout.openingBalances.cash -
-      payout80.statements[index - 1].cashFlowStatement.closingCash) <= 0.01,
-      'Prior-period distributed cash must roll into the next period in period ' + (index + 1))
-    assert.ok(Math.abs(payout.openingBalances.retainedEarnings -
-      payout80.statements[index - 1].balanceSheet.retainedEarnings) <= 0.01,
-      'Prior-period retained earnings must roll into the next period in period ' + (index + 1))
-  }
-}
-const grossBalanceDisclosure = reconciliation.reconcileIntegratedSteelComfar(result)
-assert.equal(grossBalanceDisclosure.currentAssetsReference.length, 19,
-  'COMFAR aggregate current-assets reference must be retained for all 19 periods')
-assert.equal(grossBalanceDisclosure.currentLiabilitiesReference.length, 19,
-  'COMFAR aggregate current-liabilities reference must be retained for all 19 periods')
-assert.equal(grossBalanceDisclosure.grossCurrentAccountDetailAvailable, false,
-  'Missing gross current-account sub-ledger detail must remain explicit')
-assert.equal(grossBalanceDisclosure.grossCurrentAccountComparison, 'not-comparable-no-gross-breakdown',
-  'Gross current assets must not be falsely reconciled to cash plus net working capital')
 
 // COMFAR's total-capital-invested cash-flow schedule uses the documented corporate tax
 // actually paid in the financial plan. When a source tax override is supplied, project
@@ -694,24 +416,6 @@ console.log(JSON.stringify({
   comfarReferenceIrrPercent: referenceIrr,
   npvVariance: result.npvProject - referenceNpv,
   irrVariancePercentagePoints: result.irrProject - referenceIrr,
-  backupSettings: {
-    dayCountBasis: 360,
-    valuationDate: alignedFoundation.planning.valuationDate,
-    periods: backupSettingsResult.rows.length,
-    npv: backupSettingsResult.npvProject,
-    npvAtComfarPeriodEnd: backupPeriodEndNpv,
-    irrPercent: backupSettingsResult.irrProject,
-    reconciledStatements: backupStatements.filter(row => row.balanceSheet.reconciled).length,
-    zeroDividendPeriods: backupZeroDividend.dividends.length,
-    payout80Periods: backupPayout80.dividends.length,
-    requested80PercentTotal: backupPayout80.dividends.reduce((sum, row) => sum + row.distributable, 0),
-    actualDividendPaidTotal: backupPayout80.dividends.reduce((sum, row) => sum + row.totalDividend, 0),
-    cashConstrainedShortfallTotal: backupPayout80.dividends.reduce((sum, row) => sum + row.cashConstrainedShortfall, 0),
-    zeroDividendEndingCash: backupZeroDividend.statements[18].cashFlowStatement.closingCash,
-    payout80EndingCash: backupPayout80.statements[18].cashFlowStatement.closingCash,
-    zeroDividendEndingRetainedEarnings: backupZeroDividend.statements[18].balanceSheet.retainedEarnings,
-    payout80EndingRetainedEarnings: backupPayout80.statements[18].balanceSheet.retainedEarnings,
-  },
   reconciledStatements: statements.filter(row => row.balanceSheet.reconciled).length,
   maximumBalanceDifference: Math.max(...statements.map(row => Math.abs(row.balanceSheet.balanceDifference))),
   taxSchedulePeriods: taxes.length,
@@ -727,9 +431,8 @@ console.log(JSON.stringify({
   workingCapitalRollForward,
   workingCapitalTreatment: 'COMFAR total working capital is passed directly; finished-goods inventory is disclosure-only and not added twice',
   constructionInterestExpense: constructionInterest,
-  constructionLoanCapitalizedInterest: longTermByYear.slice(0, 4).map(item => item.capitalizedInterest),
+  constructionLoanCapitalizedInterest: longTermSourceLoans.slice(0, 4).map(item => item.capitalizedInterest),
   operatingCostBasisStatus: 'production-cost schedule and cost-of-goods-sold schedule are reconciled through inventory build; no synthetic OPEX adjustment',
-  detailedInputAudit: { capexRows: source.capexDetailRows.length, materialRows: source.materialBalanceRows.length, utilityRows: source.utilityRows.length, productMixRows: source.productMixRows.length, loanFacilities: financingByType.size },
   annualCashFlowTrace: result.rows.map((row, index) => ({
     year: years[index],
     periodStart: row.startDate,

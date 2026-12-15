@@ -108,7 +108,7 @@ export function computeOee(inputs: Inputs): EngineOutput {
     tables: [
       { title: bi('OEE به تفکیک خط', 'OEE by line'), columns: [
         { key: 'n', label: bi('خط', 'Line'), fmt: 'text' }, { key: 'pl', label: bi('زمان برنامه‌ریزی', 'Planned h'), fmt: 'hours', digits: 0 }, { key: 'a', label: bi('دسترس‌پذیری', 'Availability'), fmt: 'pct' }, { key: 'p', label: bi('کارایی', 'Performance'), fmt: 'pct' },
-        { key: 'q', label: bi('کیفیت', 'Quality'), fmt: 'pct' }, { key: 'o', label: bi('OEE', 'OEE'), fmt: 'pct' }, { key: 't', label: bi('TEEP', 'TEEP'), fmt: 'pct' }],
+        { key: 'q', label: bi('کیفیت', 'Quality'), fmt: 'pct' }, { key: 'o', label: 'OEE', fmt: 'pct' }, { key: 't', label: 'TEEP', fmt: 'pct' }],
         rows: lines.map(c => ({ n: c.name, pl: c.planned, a: c.availability * 100, p: c.performance * 100, q: c.quality * 100, o: { text: (c.oee * 100).toFixed(1) + '%', status: statusHigh(c.oee * 100, 80, 60) }, t: c.teep * 100 })) },
       { title: bi('شش زیان بزرگ به ساعت', 'Six big losses in hours'), columns: [{ key: 'n', label: bi('خط', 'Line'), fmt: 'text' }, ...SIX_LOSSES.map(k => ({ key: k, label: LOSS_LABEL[k], fmt: 'hours' as const, digits: 1 }))],
         rows: [...lines.map(c => ({ n: c.name, ...c.losses })), { n: 'Σ', ...plant.losses }],

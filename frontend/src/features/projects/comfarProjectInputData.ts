@@ -11,26 +11,10 @@ export type ComfarSourceWorkingCapitalPeriod = {
   cash: number
   payables?: number
 }
-export type ComfarSourcePhysicalRow = {
-  name: string
-  quantity: number
-  unit: string
-  unitPrice: number
-  source: string
-  flowType?: 'input' | 'output'
-}
-export type ComfarSourceTechnicalRow = { name: string; value: string; unit: string; source: string }
-export type ComfarSourceProductMixRow = { name: string; quantity: number; unitPrice: number; source: string }
-export type ComfarSourceCapexDetailRow = { name: string; amount: number; source: string }
 export type ComfarSourceInputData = {
   /** Residual (salvage) value realised in the final period, as stated in the COMFAR report. */
   terminalSalvageValue?: number
   fixedInvestment: ComfarSourceCapexItem[]
-  capexDetailRows?: ComfarSourceCapexDetailRow[]
-  technicalRows?: ComfarSourceTechnicalRow[]
-  materialBalanceRows?: ComfarSourcePhysicalRow[]
-  utilityRows?: ComfarSourcePhysicalRow[]
-  productMixRows?: ComfarSourceProductMixRow[]
   // Interest included in pre-production expenditure; this is not necessarily interest
   // capitalized into loan principal. The loan schedule has its own capitalizedInterest field.
   preproduction: { period: string; net: number; capitalizedInterest: number }[]
@@ -43,7 +27,7 @@ export type ComfarSourceInputData = {
   reportedTotalSalesSchedule?: { period:string; amount:number; sourceReference:string }[]
   productionSalesSchedule?: { period: string; openingInventory: number; production: number; sales: number; closingInventory: number; netUnitPrice: number; salesRevenue: number }[]
   byproductSalesSchedule?: { productName:string; period:string; openingInventory:number; production:number; sales:number; closingInventory:number; netUnitPrice:number; salesRevenue:number }[]
-  financingSchedule?: { period: string; loanType?: 'long-term' | 'short-term'; facilityName?: string; annualRatePercent?: number; loanDisbursement: number; principalRepayment: number; interestExpense: number; capitalizedInterest: number; closingDebt: number }[]
+  financingSchedule?: { period: string; loanType?: 'long-term' | 'short-term'; loanDisbursement: number; principalRepayment: number; interestExpense: number; capitalizedInterest: number; closingDebt: number }[]
   depreciationSchedule?: { period: string; totalDepreciation: number }[]
   taxAmountSchedule?: { period:string; amount:number; sourceReference:string }[]
   equityContributionSchedule?: { period:string; amount:number }[]
@@ -55,27 +39,6 @@ export type ComfarSourceInputData = {
   operatingCostRows: { name: string; amount: number }[]
   workingCapital: ComfarSourceWorkingCapitalPeriod[]
   missingSourceDetails: string[]
-  /** Reconciliation of source workbook dates and COMFAR's period-count calendar. */
-  calendarReconciliation?: {
-    comfarStartYear: number
-    comfarEndYear: number
-    cashFlowWorkbookStartYear: number
-    cashFlowWorkbookEndYear: number
-    cashFlowWorkbookYearOffsetToComfar: number
-    sourceReference: string
-  }
-  /** Capital and working-capital funding bridge; operating surpluses are not financing drawdowns. */
-  fundingReconciliation?: {
-    totalInvestment: number
-    constructionUses: number
-    equity: number
-    longTermLoans: number
-    shortTermWorkingCapitalLoan: number
-    totalWorkingCapital: number
-    residualWorkingCapital: number
-    firstOperatingYearCashSurplus: number
-    sourceExplanation: string
-  }
 }
 
 /**
@@ -107,101 +70,6 @@ const coldRollingOperatingCostSchedule = [
   rows: coldRollingFactoryCostNames.map((name, index) => ({ name, amount: amounts[index] })),
 }))
 
-const integratedSteelCapexDetailRows: ComfarSourceCapexDetailRow[] = [
-  { name: 'محوطه‌سازی و بهبود زمین', amount: 2456550, source: 'CAPEX.xlsx؛ شیت سرمایه‌گذاری ثابت طرح و محوطه‌سازی؛ COMFAR صفحه ۳' },
-  { name: 'ساختمان‌های غیرصنعتی و ابنیه', amount: 2676921, source: 'CAPEX.xlsx؛ شیت ساختمان‌ها؛ COMFAR صفحه ۳' },
-  { name: 'ماشین‌آلات و تجهیزات کارخانه', amount: 427304778, source: 'CAPEX.xlsx؛ شیت ماشین‌آلات؛ COMFAR صفحه ۳' },
-  { name: 'تأسیسات زیربنایی و واحدهای جنبی', amount: 16992000, source: 'CAPEX.xlsx؛ شیت تأسیسات زیربنایی' },
-  { name: 'وسائط نقلیه', amount: 2693752, source: 'CAPEX.xlsx؛ شیت وسائط نقلیه' },
-  { name: 'تجهیزات اداری و خدماتی', amount: 469844, source: 'CAPEX.xlsx؛ شیت وسایل اداری' },
-  { name: 'هزینه‌های احتمالی و پیش‌بینی‌نشده', amount: 1264453, source: 'CAPEX.xlsx؛ شیت سرمایه‌گذاری ثابت طرح؛ COMFAR صفحه ۳' },
-]
-const integratedSteelTechnicalRows: ComfarSourceTechnicalRow[] = [
-  { name: 'ظرفیت اسمی فولادسازی و ریخته‌گری تختال', value: '1,200,000', unit: 'تن در سال', source: 'گزارش COMFAR؛ صفحه ۱' },
-  { name: 'ظرفیت اسمی احیای مستقیم هات‌لینک', value: '1,760,000', unit: 'تن DRI در سال', source: 'گزارش COMFAR؛ صفحه ۱ و OPEX.xlsx؛ شیت مواد خام' },
-  { name: 'خوراک گندله واحد احیا', value: '2,552,000', unit: 'تن در سال؛ 1.45 تن به ازای هر تن DRI', source: 'OPEX.xlsx؛ شیت مواد خام، ردیف گندله' },
-  { name: 'آهن اسفنجی مازاد قابل فروش', value: '460,000', unit: 'تن در سال در ظرفیت کامل', source: 'OPEX.xlsx؛ شیت قیمت فروش و برنامه فروش COMFAR' },
-  { name: 'مصرف داخلی DRI در فولادسازی', value: '1,300,000', unit: 'تن در سال؛ حاصل ظرفیت DRI منهای فروش مازاد', source: 'محاسبه تراز جرمی از ظرفیت‌های COMFAR و فروش Extra DRI' },
-  { name: 'ترکیب تولید تختال دریایی', value: '240,000 (20%)', unit: 'تن در سال', source: 'OPEX.xlsx؛ شیت قیمت فروش' },
-  { name: 'ترکیب تولید تختال API', value: '660,000 (55%)', unit: 'تن در سال', source: 'OPEX.xlsx؛ شیت قیمت فروش' },
-  { name: 'ترکیب تولید تختال مخازن تحت فشار', value: '180,000 (15%)', unit: 'تن در سال', source: 'OPEX.xlsx؛ شیت قیمت فروش' },
-  { name: 'ترکیب تولید تختال ساختمانی', value: '120,000 (10%)', unit: 'تن در سال', source: 'OPEX.xlsx؛ شیت قیمت فروش' },
-  { name: 'تعداد نیروی انسانی مستقیم و پشتیبانی', value: '1,000', unit: 'نفر', source: 'OPEX.xlsx؛ شیت نیروی انسانی' },
-  { name: 'مساحت زمین خریداری/آماده‌سازی‌شده در برآورد', value: '525,000', unit: 'مترمربع؛ بهای خرید زمین در CAPEX صفر درج شده', source: 'CAPEX.xlsx؛ شیت خرید زمین' },
-  { name: 'مصرف سالانه برق دو واحد', value: '875,200,000', unit: 'کیلووات‌ساعت', source: 'OPEX.xlsx؛ شیت انرژی' },
-  { name: 'مصرف سالانه گاز صنعتی', value: '464,000,000', unit: 'Nm³', source: 'OPEX.xlsx؛ شیت انرژی' },
-  { name: 'مصرف سالانه آب کل', value: '5,621,680', unit: 'مترمکعب', source: 'OPEX.xlsx؛ شیت انرژی' },
-  { name: 'مصرف سالانه اکسیژن', value: '74,400,000', unit: 'Nm³', source: 'OPEX.xlsx؛ شیت انرژی' },
-]
-const integratedSteelMaterialBalanceRows: ComfarSourcePhysicalRow[] = [
-  { name: 'گندله آهن واحد احیا مستقیم', quantity: 2552000, unit: 'تن در سال', unitPrice: 115, source: 'OPEX.xlsx؛ مواد خام، ردیف ۴؛ 1.45 تن به ازای هر تن DRI', flowType: 'input' },
-  { name: 'حمل داخلی گندله', quantity: 1, unit: 'مقطوع در سال', unitPrice: 62268800, source: 'OPEX.xlsx؛ مواد خام، ردیف ۵؛ مبلغ سالانه، بدون مقدار فیزیکی مستقل', flowType: 'input' },
-  { name: 'آهک پخته واحد احیا', quantity: 3520000, unit: 'کیلوگرم در سال', unitPrice: 0.03, source: 'OPEX.xlsx؛ مواد خام، ردیف ۶', flowType: 'input' },
-  { name: 'کاتالیست واحد احیا', quantity: 60720, unit: 'کیلوگرم در سال', unitPrice: 3, source: 'OPEX.xlsx؛ مواد خام، ردیف ۷', flowType: 'input' },
-  { name: 'لوله‌های ریفرمر', quantity: 140800, unit: 'کیلوگرم در سال', unitPrice: 12.4, source: 'OPEX.xlsx؛ مواد خام، ردیف ۸', flowType: 'input' },
-  { name: 'مواد شیمیایی واحد احیا', quantity: 5280000, unit: 'کیلوگرم در سال', unitPrice: 0.22, source: 'OPEX.xlsx؛ مواد خام، ردیف ۹', flowType: 'input' },
-  { name: 'روغن و گریس واحد احیا', quantity: 44000, unit: 'کیلوگرم در سال', unitPrice: 23.4, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۰', flowType: 'input' },
-  { name: 'قراضه قابل خرید پس از کسر برگشتی', quantity: 60000, unit: 'تن در سال', unitPrice: 424, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۲', flowType: 'input' },
-  { name: 'حمل قراضه', quantity: 1, unit: 'مقطوع در سال', unitPrice: 480000, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۳؛ مبلغ سالانه، بدون مقدار فیزیکی مستقل', flowType: 'input' },
-  { name: 'دولومیت پخته', quantity: 31200000, unit: 'کیلوگرم در سال', unitPrice: 0.04, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۴', flowType: 'input' },
-  { name: 'فرومنگنز پرکربن', quantity: 9600000, unit: 'کیلوگرم در سال', unitPrice: 1.23, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۵', flowType: 'input' },
-  { name: 'فروسیلیسیم', quantity: 4800000, unit: 'کیلوگرم در سال', unitPrice: 1.12, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۶', flowType: 'input' },
-  { name: 'آلومینیوم گرانوله', quantity: 7200000, unit: 'کیلوگرم در سال', unitPrice: 1.61, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۷', flowType: 'input' },
-  { name: 'کک', quantity: 18000000, unit: 'کیلوگرم در سال', unitPrice: 0.21, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۸', flowType: 'input' },
-  { name: 'پودر کربن', quantity: 1200000, unit: 'کیلوگرم در سال', unitPrice: 0.5, source: 'OPEX.xlsx؛ مواد خام، ردیف ۱۹', flowType: 'input' },
-  { name: 'فلورین', quantity: 1200000, unit: 'کیلوگرم در سال', unitPrice: 0.07, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۰', flowType: 'input' },
-  { name: 'آهک پخته فولادسازی', quantity: 76800000, unit: 'کیلوگرم در سال', unitPrice: 0.03, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۱', flowType: 'input' },
-  { name: 'مخلوط Gunning', quantity: 1200000, unit: 'کیلوگرم در سال', unitPrice: 0.32, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۲', flowType: 'input' },
-  { name: 'الکترود گرافیتی', quantity: 1920000, unit: 'کیلوگرم در سال', unitPrice: 3.05, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۳', flowType: 'input' },
-  { name: 'نسوز کوره‌های قوس و پاتیلی', quantity: 8640000, unit: 'کیلوگرم در سال', unitPrice: 1.57, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۴', flowType: 'input' },
-  { name: 'نسوز تاندیش', quantity: 1920000, unit: 'کیلوگرم در سال', unitPrice: 0.81, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۵', flowType: 'input' },
-  { name: 'نسوز تعمیرات موضعی', quantity: 1920000, unit: 'کیلوگرم در سال', unitPrice: 1.08, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۶', flowType: 'input' },
-  { name: 'پودر تاندیش', quantity: 420000, unit: 'کیلوگرم در سال', unitPrice: 0.36, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۷', flowType: 'input' },
-  { name: 'رابط مجرای خروجی مذاب', quantity: 1200, unit: 'عدد در سال', unitPrice: 0.43, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۸', flowType: 'input' },
-  { name: 'پودر قالب', quantity: 660000, unit: 'کیلوگرم در سال', unitPrice: 1.08, source: 'OPEX.xlsx؛ مواد خام، ردیف ۲۹', flowType: 'input' },
-  { name: 'نازل انتقال مذاب', quantity: 480, unit: 'عدد در سال', unitPrice: 0.12, source: 'OPEX.xlsx؛ مواد خام، ردیف ۳۰', flowType: 'input' },
-  { name: 'میله متوقف‌کننده مذاب', quantity: 480, unit: 'عدد در سال', unitPrice: 0.43, source: 'OPEX.xlsx؛ مواد خام، ردیف ۳۱', flowType: 'input' },
-  { name: 'قالب مسی ریخته‌گری مداوم', quantity: 24000, unit: 'کیلوگرم در سال', unitPrice: 6.09, source: 'OPEX.xlsx؛ مواد خام، ردیف ۳۲', flowType: 'input' },
-  { name: 'لوله اکسیژن‌کاری', quantity: 66000, unit: 'شاخه در سال', unitPrice: 4.46, source: 'OPEX.xlsx؛ مواد خام، ردیف ۳۳', flowType: 'input' },
-  { name: 'روغن هیدرولیک و گریس فولادسازی', quantity: 24000, unit: 'کیلوگرم در سال', unitPrice: 23.4, source: 'OPEX.xlsx؛ مواد خام، ردیف ۳۴', flowType: 'input' },
-  { name: 'ترموکوپل', quantity: 96000, unit: 'عدد در سال', unitPrice: 0.56, source: 'OPEX.xlsx؛ مواد خام، ردیف ۳۵', flowType: 'input' },
-  { name: 'نیکل گرید دریایی', quantity: 144000, unit: 'کیلوگرم در سال', unitPrice: 22, source: 'OPEX.xlsx؛ مواد خام، ردیف ۴۰؛ تولید ۲۴۰ هزار تن', flowType: 'input' },
-  { name: 'مس گرید دریایی', quantity: 192000, unit: 'کیلوگرم در سال', unitPrice: 8.3, source: 'OPEX.xlsx؛ مواد خام، ردیف ۴۱؛ تولید ۲۴۰ هزار تن', flowType: 'input' },
-  { name: 'فروکروم ۶۵٪ گرید دریایی', quantity: 355200, unit: 'کیلوگرم در سال', unitPrice: 6.4, source: 'OPEX.xlsx؛ مواد خام، ردیف ۴۲؛ تولید ۲۴۰ هزار تن', flowType: 'input' },
-  { name: 'نیکل گرید API', quantity: 660000, unit: 'کیلوگرم در سال', unitPrice: 22, source: 'OPEX.xlsx؛ مواد خام، ردیف ۴۷؛ تولید ۶۶۰ هزار تن', flowType: 'input' },
-  { name: 'فرومنگنز کم‌کربن گرید API', quantity: 13959000, unit: 'کیلوگرم در سال', unitPrice: 1, source: 'OPEX.xlsx؛ مواد خام، ردیف ۴۸؛ تولید ۶۶۰ هزار تن', flowType: 'input' },
-  { name: 'فرومولیبدن گرید API', quantity: 1188000, unit: 'کیلوگرم در سال', unitPrice: 18, source: 'OPEX.xlsx؛ مواد خام، ردیف ۴۹؛ تولید ۶۶۰ هزار تن', flowType: 'input' },
-  { name: 'فرونایوبیوم گرید API', quantity: 382800, unit: 'کیلوگرم در سال', unitPrice: 29.4, source: 'OPEX.xlsx؛ مواد خام، ردیف ۵۰؛ تولید ۶۶۰ هزار تن', flowType: 'input' },
-  { name: 'فرووانادیم گرید API', quantity: 316800, unit: 'کیلوگرم در سال', unitPrice: 13.4, source: 'OPEX.xlsx؛ مواد خام، ردیف ۵۱؛ تولید ۶۶۰ هزار تن', flowType: 'input' },
-  { name: 'فروتیتانیوم گرید API', quantity: 237600, unit: 'کیلوگرم در سال', unitPrice: 6.9, source: 'OPEX.xlsx؛ مواد خام، ردیف ۵۲؛ تولید ۶۶۰ هزار تن', flowType: 'input' },
-  { name: 'نیکل گرید مخازن تحت فشار', quantity: 270000, unit: 'کیلوگرم در سال', unitPrice: 22, source: 'OPEX.xlsx؛ مواد خام، ردیف ۵۷؛ تولید ۱۸۰ هزار تن', flowType: 'input' },
-  { name: 'فرومنگنز کم‌کربن گرید مخازن تحت فشار', quantity: 2538000, unit: 'کیلوگرم در سال', unitPrice: 1, source: 'OPEX.xlsx؛ مواد خام، ردیف ۵۸؛ تولید ۱۸۰ هزار تن', flowType: 'input' },
-  { name: 'فرومولیبدن گرید مخازن تحت فشار', quantity: 288000, unit: 'کیلوگرم در سال', unitPrice: 18, source: 'OPEX.xlsx؛ مواد خام، ردیف ۵۹؛ تولید ۱۸۰ هزار تن', flowType: 'input' },
-  { name: 'فرونایوبیوم گرید مخازن تحت فشار', quantity: 59400, unit: 'کیلوگرم در سال', unitPrice: 29.4, source: 'OPEX.xlsx؛ مواد خام، ردیف ۶۰؛ تولید ۱۸۰ هزار تن', flowType: 'input' },
-  { name: 'آهن اسفنجی تولیدی واحد احیا', quantity: 1760000, unit: 'تن در سال', unitPrice: 0, source: 'ظرفیت نامی گزارش COMFAR؛ خروجی فرایند احیا', flowType: 'output' },
-  { name: 'آهن اسفنجی مصرفی در فولادسازی', quantity: 1300000, unit: 'تن در سال', unitPrice: 0, source: 'تراز محاسباتی ظرفیت DRI منهای Extra DRI فروخته‌شده؛ نیازمند تأیید طراحی شارژ', flowType: 'input' },
-  { name: 'آهن اسفنجی مازاد قابل فروش', quantity: 460000, unit: 'تن در سال', unitPrice: 275, source: 'COMFAR؛ برنامه فروش Extra DRI و OPEX.xlsx؛ شیت قیمت فروش', flowType: 'output' },
-  { name: 'تختال فولادی قابل فروش', quantity: 1200000, unit: 'تن در سال', unitPrice: 634, source: 'COMFAR؛ برنامه تولید و فروش تختال، قیمت متوسط وزنی', flowType: 'output' },
-]
-const integratedSteelUtilityRows: ComfarSourcePhysicalRow[] = [
-  { name: 'آب صنعتی واحد احیا مستقیم', quantity: 2464000, unit: 'مترمکعب در سال', unitPrice: 0.13, source: 'OPEX.xlsx؛ انرژی، ردیف ۳', flowType: 'input' },
-  { name: 'آب شرب واحد احیا', quantity: 52560, unit: 'مترمکعب در سال', unitPrice: 0.13, source: 'OPEX.xlsx؛ انرژی، ردیف ۴؛ ۶ مترمکعب بر ساعت', flowType: 'input' },
-  { name: 'برق واحد احیا', quantity: 193600000, unit: 'کیلووات‌ساعت در سال', unitPrice: 0.04, source: 'OPEX.xlsx؛ انرژی، ردیف ۵', flowType: 'input' },
-  { name: 'اکسیژن واحد احیا', quantity: 26400000, unit: 'Nm³ در سال', unitPrice: 0.08, source: 'OPEX.xlsx؛ انرژی، ردیف ۶', flowType: 'input' },
-  { name: 'گاز صنعتی واحد احیا', quantity: 440000000, unit: 'Nm³ در سال', unitPrice: 0.06, source: 'OPEX.xlsx؛ انرژی، ردیف ۷', flowType: 'input' },
-  { name: 'آب صنعتی فولادسازی', quantity: 3000000, unit: 'مترمکعب در سال', unitPrice: 0.13, source: 'OPEX.xlsx؛ انرژی، ردیف ۹', flowType: 'input' },
-  { name: 'آب شرب فولادسازی', quantity: 105120, unit: 'مترمکعب در سال', unitPrice: 0.13, source: 'OPEX.xlsx؛ انرژی، ردیف ۱۰؛ ۱۲ مترمکعب بر ساعت', flowType: 'input' },
-  { name: 'برق فولادسازی و ریخته‌گری', quantity: 681600000, unit: 'کیلووات‌ساعت در سال', unitPrice: 0.04, source: 'OPEX.xlsx؛ انرژی، ردیف ۱۱', flowType: 'input' },
-  { name: 'اکسیژن فولادسازی', quantity: 48000000, unit: 'Nm³ در سال', unitPrice: 0.08, source: 'OPEX.xlsx؛ انرژی، ردیف ۱۲', flowType: 'input' },
-  { name: 'گاز صنعتی فولادسازی', quantity: 24000000, unit: 'Nm³ در سال', unitPrice: 0.06, source: 'OPEX.xlsx؛ انرژی، ردیف ۱۳', flowType: 'input' },
-  { name: 'هوای فشرده، نیتروژن و آرگون', quantity: 1, unit: 'اقلام فاقد قیمت در پیوست', unitPrice: 0, source: 'OPEX.xlsx؛ شیت انرژی؛ مقدار/هزینه تفصیلی برای قیمت‌گذاری ارائه نشده', flowType: 'input' },
-]
-const integratedSteelProductMixRows: ComfarSourceProductMixRow[] = [
-  { name: 'تختال گرید دریایی', quantity: 240000, unitPrice: 600, source: 'OPEX.xlsx؛ قیمت فروش؛ ۲۰٪ ظرفیت تختال' },
-  { name: 'تختال گرید API', quantity: 660000, unitPrice: 660, source: 'OPEX.xlsx؛ قیمت فروش؛ ۵۵٪ ظرفیت تختال' },
-  { name: 'تختال گرید مخازن تحت فشار', quantity: 180000, unitPrice: 640, source: 'OPEX.xlsx؛ قیمت فروش؛ ۱۵٪ ظرفیت تختال' },
-  { name: 'تختال گرید ساختمانی', quantity: 120000, unitPrice: 550, source: 'OPEX.xlsx؛ قیمت فروش؛ ۱۰٪ ظرفیت تختال' },
-]
 export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
   'comfar-hr-coil-200k': {
     fixedInvestment: [
@@ -463,32 +331,6 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
     missingSourceDetails: ['مقادیر و مشخصات کلاف گرم ورودی و ضریب تبدیل به کلاف سرد', 'مصرف ویژه اسید، روغن نورد، آب و برق', 'عمر مفید و روش استهلاک تفکیکی دارایی‌ها', 'نرخ قراردادی و جزئیات وثایق و کارمزد تسهیلات'],
   },
   'comfar-integrated-steel-dri': {
-    // COMFAR is the controlling calendar: construction periods 1–4 and operating periods 5–19,
-    // with the valuation date at 12/1401. Cash flow.xlsx labels its corresponding 19 periods
-    // 1403–1421; map those external labels back by two years rather than shifting COMFAR.
-    calendarReconciliation: {
-      comfarStartYear: 1401,
-      comfarEndYear: 1419,
-      cashFlowWorkbookStartYear: 1403,
-      cashFlowWorkbookEndYear: 1421,
-      cashFlowWorkbookYearOffsetToComfar: -2,
-      sourceReference: 'COMFAR III Expert، صفحه‌های ۱ تا ۲ و تاریخ ارزش‌گذاری 12/01؛ Cash flow.xlsx، شیت جریان نقدی کل، سرستون سال‌های 1403 تا 1421',
-    },
-    // The EUR 18,632,333.14 is the portion of total working capital not covered by the
-    // EUR 49,523,442.75 short-term facility. It is not a construction funding shortfall:
-    // construction uses are exactly funded by equity plus long-term debt. The remaining
-    // working-capital build is covered by operating cash surpluses in the COMFAR cash plan.
-    fundingReconciliation: {
-      totalInvestment: 639138100.89,
-      constructionUses: 570982325,
-      equity: 139982325,
-      longTermLoans: 431000000,
-      shortTermWorkingCapitalLoan: 49523442.75,
-      totalWorkingCapital: 68155775.89,
-      residualWorkingCapital: 18632333.14,
-      firstOperatingYearCashSurplus: 26379475.106586,
-      sourceExplanation: 'مانده سرمایه در گردش پس از تسهیلات کوتاه‌مدت از مازاد جریان نقدی عملیاتی دوره‌های بهره‌برداری تأمین می‌شود؛ در سال نخست بهره‌برداری مازاد نقدی 26,379,475.11 یورو است و از مبلغ باقیمانده بیشتر است.',
-    },
     terminalSalvageValue: 224704008.39,
     fixedInvestment: [
       { name: 'محوطه‌سازی و بهبود زمین', assetClass: 'site', periods: [{ period: '1401', amount: 368482.50 }, { period: '1402', amount: 466744.50 }, { period: '1403', amount: 1007185.50 }, { period: '1404', amount: 614137.50 }] },
@@ -503,20 +345,14 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
       { period: '1403', net: 1656006.75, capitalizedInterest: 36080000 },
       { period: '1404', net: 1656006.75, capitalizedInterest: 41740000 },
     ],
-    capexDetailRows: integratedSteelCapexDetailRows,
-    technicalRows: integratedSteelTechnicalRows,
-    materialBalanceRows: integratedSteelMaterialBalanceRows,
-    utilityRows: integratedSteelUtilityRows,
-    productMixRows: integratedSteelProductMixRows,
-    capacityUtilization: [70, 80, 90, 100],
     operatingCostYear: 1405,
-    // OPEX.xlsx break-even schedule: cash variable cost EUR 610,812,950.12 and
-    // cash fixed cost EUR 33,150,549.28; depreciation is excluded and modeled separately.
-    variableCostSharePercent: 94.8521074081,
+    variableCostSharePercent: 90.91,
     variableCostSharePercentByPeriod: [
-      { period: '1405', percent: 92.896180 }, { period: '1406', percent: 93.657209 },
-      { period: '1407', percent: 94.320916 }, { period: '1408', percent: 94.858880 },
-      ...Array.from({ length: 11 }, (_, index) => ({ period: String(1409 + index), percent: 94.852107 })),
+      { period: '1405', percent: 79.41 }, { period: '1406', percent: 83.57 },
+      { period: '1407', percent: 87.81 }, { period: '1408', percent: 90.29 },
+      { period: '1409', percent: 90.91 }, { period: '1410', percent: 91.19 },
+      { period: '1411', percent: 91.22 }, { period: '1412', percent: 91.25 },
+      ...Array.from({ length: 7 }, (_, index) => ({ period: String(1413 + index), percent: 91.28 })),
     ],
     operatingCostSchedule: [
       { period: '1405', rows: [
@@ -548,7 +384,7 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
         ],
       })),
     ],
-    foreignFixedInvestmentSharePercent: 43.87,
+    foreignFixedInvestmentSharePercent: 54.22,
     operatingCostRows: [
       { name: 'مواد خام', amount: 537485060 },
       { name: 'ملزومات کارخانه', amount: 0 },
@@ -584,34 +420,19 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
       ...Array.from({ length: 12 }, (_, index) => ({ productName: 'Extra DRI', period: String(1408 + index), openingInventory: 6388.89, production: 460000, sales: 460000, closingInventory: 6388.89, netUnitPrice: 275, salesRevenue: 126500000 })),
     ],
     financingSchedule: [
-      // Facility-level schedule transcribed from Cash flow.xlsx / وامها and reconciled to COMFAR pages 58–61.
-      ...[
-        { period: '1401', draw: 84000000, principal: 0, interest: 8400000, closing: 84000000 },
-        { period: '1402', draw: 118000000, principal: 0, interest: 20200000, closing: 202000000 },
-        { period: '1403', draw: 118000000, principal: 0, interest: 32000000, closing: 320000000 },
-        { period: '1404', draw: 43000000, principal: 0, interest: 36300000, closing: 363000000 },
-        { period: '1405', draw: 0, principal: 84000000, interest: 27900000, closing: 279000000 },
-        { period: '1406', draw: 0, principal: 118000000, interest: 16100000, closing: 161000000 },
-        { period: '1407', draw: 0, principal: 118000000, interest: 4300000, closing: 43000000 },
-        { period: '1408', draw: 0, principal: 43000000, interest: 0, closing: 0 },
-      ].map(row => ({ period: row.period, loanType: 'long-term' as const, facilityName: 'بانک ملی هامبورگ ـ تسهیلات ارزی و معادل ارزی ریالی', annualRatePercent: 10, loanDisbursement: row.draw, principalRepayment: row.principal, interestExpense: row.interest, capitalizedInterest: 0, closingDebt: row.closing })),
-      ...[
-        { period: '1401', draw: 17000000, principal: 0, interest: 1360000, closing: 17000000 },
-        { period: '1402', draw: 17000000, principal: 0, interest: 2720000, closing: 34000000 },
-        { period: '1403', draw: 17000000, principal: 0, interest: 4080000, closing: 51000000 },
-        { period: '1404', draw: 17000000, principal: 0, interest: 5440000, closing: 68000000 },
-        { period: '1405', draw: 0, principal: 17000000, interest: 4080000, closing: 51000000 },
-        { period: '1406', draw: 0, principal: 17000000, interest: 4080000, closing: 34000000 },
-        { period: '1407', draw: 0, principal: 17000000, interest: 1360000, closing: 17000000 },
-        { period: '1408', draw: 0, principal: 17000000, interest: 0, closing: 0 },
-      ].map(row => ({ period: row.period, loanType: 'long-term' as const, facilityName: 'بانک تجارت ـ تسهیلات ارزی', annualRatePercent: 8, loanDisbursement: row.draw, principalRepayment: row.principal, interestExpense: row.interest, capitalizedInterest: 0, closingDebt: row.closing })),
-      ...[
-        { period: '1405', draw: 49523442.75, principal: 0, interest: 8914219.70, closing: 49523442.75 },
-        { period: '1406', draw: 0, principal: 12380860.69, interest: 7892798.69, closing: 37142582.06 },
-        { period: '1407', draw: 0, principal: 12380860.69, interest: 5664243.76, closing: 24761721.38 },
-        { period: '1408', draw: 0, principal: 12380860.69, interest: 3435688.84, closing: 12380860.69 },
-        { period: '1409', draw: 0, principal: 12380860.69, interest: 1207133.92, closing: 0 },
-      ].map(row => ({ period: row.period, loanType: 'short-term' as const, facilityName: 'تسهیلات کوتاه‌مدت داخلی سرمایه در گردش', annualRatePercent: 18, loanDisbursement: row.draw, principalRepayment: row.principal, interestExpense: row.interest, capitalizedInterest: 0, closingDebt: row.closing })),
+      { period: '1401', loanType: 'long-term', loanDisbursement: 101000000, principalRepayment: 0, interestExpense: 9760000, capitalizedInterest: 0, closingDebt: 101000000 },
+      { period: '1402', loanType: 'long-term', loanDisbursement: 135000000, principalRepayment: 0, interestExpense: 22920000, capitalizedInterest: 0, closingDebt: 236000000 },
+      { period: '1403', loanType: 'long-term', loanDisbursement: 135000000, principalRepayment: 0, interestExpense: 36080000, capitalizedInterest: 0, closingDebt: 371000000 },
+      { period: '1404', loanType: 'long-term', loanDisbursement: 60000000, principalRepayment: 0, interestExpense: 41740000, capitalizedInterest: 0, closingDebt: 431000000 },
+      { period: '1405', loanType: 'long-term', loanDisbursement: 0, principalRepayment: 101000000, interestExpense: 31980000, capitalizedInterest: 0, closingDebt: 330000000 },
+      { period: '1406', loanType: 'long-term', loanDisbursement: 0, principalRepayment: 135000000, interestExpense: 20180000, capitalizedInterest: 0, closingDebt: 195000000 },
+      { period: '1407', loanType: 'long-term', loanDisbursement: 0, principalRepayment: 135000000, interestExpense: 5660000, capitalizedInterest: 0, closingDebt: 60000000 },
+      { period: '1408', loanType: 'long-term', loanDisbursement: 0, principalRepayment: 60000000, interestExpense: 0, capitalizedInterest: 0, closingDebt: 0 },
+      { period: '1405', loanType: 'short-term', loanDisbursement: 49523442.75, principalRepayment: 0, interestExpense: 8914219.70, capitalizedInterest: 0, closingDebt: 49523442.75 },
+      { period: '1406', loanType: 'short-term', loanDisbursement: 0, principalRepayment: 12380860.69, interestExpense: 7892798.69, capitalizedInterest: 0, closingDebt: 37142582.06 },
+      { period: '1407', loanType: 'short-term', loanDisbursement: 0, principalRepayment: 12380860.69, interestExpense: 5664243.76, capitalizedInterest: 0, closingDebt: 24761721.38 },
+      { period: '1408', loanType: 'short-term', loanDisbursement: 0, principalRepayment: 12380860.69, interestExpense: 3435688.84, capitalizedInterest: 0, closingDebt: 12380860.69 },
+      { period: '1409', loanType: 'short-term', loanDisbursement: 0, principalRepayment: 12380860.69, interestExpense: 1207133.92, capitalizedInterest: 0, closingDebt: 0 },
     ],
     depreciationSchedule: [
       { period: '1405', totalDepreciation: 38388721.26 },
@@ -672,7 +493,7 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
       { period: '1418', amount: 0 },
       { period: '1419', amount: 0 },
     ],
-    missingSourceDetails: ['محل دقیق اجرای طرح و مشخصات ثبتی زمین در گزارش COMFAR درج نشده است', 'نسبت دقیق شارژ گرم DRI، ترکیب شیمیایی و بازده متالورژیکی مسیر احیا تا فولادسازی در پیوست‌ها مشخص نشده؛ مصرف داخلی ۱٫۳ میلیون تن صرفاً از ظرفیت DRI منهای Extra DRI فروخته‌شده محاسبه شده است', 'عمر مفید، روش و ارزش اسقاط تفکیکی هر گروه دارایی در فایل‌ها کامل نیست؛ برنامه استهلاک سالانه COMFAR مستقیماً در مدل مالی استفاده می‌شود', 'جزئیات قراردادهای تسهیلات، وثایق، کارمزدها و سازوکار تغییر نرخ شناور بانک هامبورگ فراتر از نرخ‌های ۱۰٪، ۸٪ و ۱۸٪ ثبت‌شده در فایل جریان نقدی ارائه نشده است', 'هوای فشرده، نیتروژن و آرگون در OPEX.xlsx مقدار/هزینه تفصیلی کامل برای قیمت‌گذاری ندارند'],
+    missingSourceDetails: ['موازنه فیزیکی DRI هات‌لینک به فولاد مذاب و ترکیب شارژ', 'مصرف ویژه برق، گاز، اکسیژن، آب و فروآلیاژها', 'تخصیص داخلی DRI تولیدی در فولادسازی در برابر Extra DRI مازاد قابل فروش', 'عمر مفید و روش استهلاک تفکیکی تجهیزات احیا و فولادسازی', 'نرخ قراردادی وام‌ها و کارمزدها؛ جدول مبالغ و بازپرداخت‌ها از گزارش استخراج شده است'],
   },
 }
 
@@ -721,43 +542,6 @@ export function buildComfarProjectEngineSchedules(
       cashFlowFixedCostByPeriod: years.map(year => operatingYears.has(year) ? marketingCost : 0),
     } : {}),
   }
-}
-
-/** Restore report-derived integrated-steel sales, production-cost and tax schedules when a legacy backup stored empty parallel form arrays.
- * Non-empty user-entered schedules and explicit non-COMFAR tax policies are preserved.
- */
-type ComfarImportedFinancialForms = {
-  sales: unknown[]
-  productionCosts: unknown[]
-  tax: {
-    system: string | null
-    rates: unknown[]
-    documentedAmounts?: unknown[]
-    allowances: unknown[]
-    lossCarryForward: boolean | null
-    lossCarryForwardYears: number | null
-    openingLossVintages: unknown[]
-  }
-}
-export function mergeComfarImportedFinancialForms<T extends ComfarImportedFinancialForms>(
-  projectId: string,
-  saved: T,
-  defaults: T,
-): T {
-  if (projectId !== 'comfar-integrated-steel-dri') return { ...defaults, ...saved }
-  const sales = saved.sales.length ? saved.sales : defaults.sales
-  const productionCosts = saved.productionCosts.length ? saved.productionCosts : defaults.productionCosts
-  const defaultDocumentedAmounts = defaults.tax.documentedAmounts ?? []
-  const savedDocumentedAmounts = saved.tax.documentedAmounts ?? []
-  const restoreDocumentedTax = defaultDocumentedAmounts.length > 0 &&
-    savedDocumentedAmounts.length === 0 &&
-    (saved.tax.system === 'corporate' || saved.tax.system === null) &&
-    saved.tax.lossCarryForward === null && saved.tax.lossCarryForwardYears === null &&
-    saved.tax.allowances.length === 0 && saved.tax.openingLossVintages.length === 0
-  const tax = restoreDocumentedTax
-    ? { ...saved.tax, system: 'corporate', rates: [], documentedAmounts: defaultDocumentedAmounts }
-    : saved.tax
-  return { ...defaults, ...saved, sales, productionCosts, tax } as T
 }
 
 /** Preserve the 18-period HRCR200 calendar while applying COMFAR's terminal salvage to the final operating period for valuation at 12/1404. */

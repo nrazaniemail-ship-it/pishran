@@ -635,3 +635,17 @@ console.log('PASS: two-period raw materials, WIP, finished goods, single-post CO
  assert.equal(module.buildProductOperatingSchedule(missing,coveragePeriods,1,'IRR').valid,false)
  console.log('variable-cost finished-goods valuation passed')
 }
+{
+ // nominal-capacity cost with a fixed share: fixed part is an annual amount in every producing period, variable part follows output
+ const d=structuredClone(daysCoverageDraft)
+ d.productionCosts=[{id:'c1',metadata:{description:'Energy',currencyCode:'IRR',escalationPercent:0},classification:'direct',productId:'P1',basis:'nominal-capacity',standardQuantity:null,standardUnitPrice:null,standardTotal:1000,nominalCapacity:100,fixedPercent:20,variablePercent:80,adjustments:[]}]
+ const pr=[{index:1,startDate:'2025-01-01',endDate:'2025-12-31',days:365,partial:false},{index:2,startDate:'2026-01-01',endDate:'2026-12-31',days:365,partial:false}]
+ const man={sales:[{productId:'P1',unitOfMeasure:'t',inventoryPolicy:'manual',periods:[
+  {period:'1',salesQuantity:50,netUnitPrice:20,salesTaxPercent:0,subsidyPercent:null,subsidyAmount:null,openingFinishedGoodsQuantity:0,openingFinishedGoodsValue:0,finishedGoodsClosingQuantity:0},
+  {period:'2',salesQuantity:100,netUnitPrice:20,salesTaxPercent:0,subsidyPercent:null,subsidyAmount:null,openingFinishedGoodsQuantity:0,openingFinishedGoodsValue:0,finishedGoodsClosingQuantity:0}]}],productionCosts:d.productionCosts}
+ const r=module.buildProductOperatingSchedule(man,pr,1,'IRR')
+ assert.ok(r.valid,r.issues.join('; '))
+ close(r.rows[0].productionCost,200+50*8)  // fixed 20% of 1000 + 50 t * 8 variable
+ close(r.rows[1].productionCost,200+100*8)
+ console.log('nominal-capacity fixed/variable cost split passed')
+}

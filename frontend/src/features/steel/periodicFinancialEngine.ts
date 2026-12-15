@@ -272,7 +272,8 @@ export function allocateAnnualFlowsToPeriods(
   const firstFiscalStart = fiscalYearStartFor(starts[0] as Date, fiscalYearStartMonth)
   const fiscalStartYears = starts.map(date => fiscalYearStartFor(date as Date, fiscalYearStartMonth).getUTCFullYear())
   const oneToOneAnnualPeriods = periods.length === annualAmounts.length &&
-    periods.every(period => period.days >= 350 && period.days <= 380) &&
+    // A shorter first period (project starting inside its fiscal year, e.g. COMFAR 7/1401-12/1401) still owns the whole first fiscal-year bucket.
+    periods.every((period, index) => period.days <= 380 && (index === 0 ? period.days >= 28 : period.days >= 350)) &&
     fiscalStartYears.every((year, index) => year === firstFiscalStart.getUTCFullYear() + index)
   if (oneToOneAnnualPeriods) return [...annualAmounts]
   return periods.map((period, index) => {
@@ -302,6 +303,8 @@ export type PeriodicLoanInput = {
   gracePeriods: number
   termPeriods: number
   capitalizeInterest: boolean
+  /** COMFAR start-up capitalisation: when the date falls inside a period, interest accrued up to it (pro rata by days) is capitalised and the rest is paid in cash. */
+  capitalizeUntilDate?: string
   rateConversion?: 'effective-annual-by-actual-days' | 'effective-annual-divided-by-frequency'
   periodsPerYear?: 1 | 2 | 4 | 12
   /** Existing principal balance at the start of the first modeled period; not a new cash drawdown. */
@@ -320,6 +323,8 @@ export type PeriodicLoanInput = {
   balloonAtMaturity?: boolean
   /** COMFAR convention: scheduled principal is repaid on the first day of the period, so interest accrues on the balance after repayment. */
   principalAtPeriodStart?: boolean
+  /** Fraction (0..1) of each period elapsed when scheduled principal is repaid; interest accrues on the post-repayment balance for the remaining part. 0 = start of period, 1 = end. */
+  principalTimingFraction?: number
   interestConvention?: 'comfar-months-plus-360' | 'actual-360' | 'actual-365'
 }
 
@@ -442,7 +447,8 @@ export function calculatePeriodicLoanSchedule(
     if (input.datedDrawdowns.some(item => !periods.some(period => item.date >= period.startDate && item.date <= period.endDate)))
       issues.push('Every exact loan drawdown date must fall inside the project calendar.')
   }
-  if (input.drawdowns.slice(Math.max(0, firstPrincipalIndex)).some(value => value > 0))
+  // A custom (profile) schedule states every draw and repayment explicitly, so a draw in a repayment period is an explicit, validated movement.
+  if (input.repaymentMethod !== 'custom' && input.drawdowns.slice(Math.max(0, firstPrincipalIndex)).some(value => value > 0))
     issues.push('Loan drawdowns after principal repayment begins are not supported in this schedule.')
   const dates = periods.map(period => ({
     start: parseIsoDateUtc(period.startDate),
@@ -542,34 +548,45 @@ export function calculatePeriodicLoanSchedule(
     const openingBalance = balance
     if (input.facilityLimit != null && openingBalance + drawdown > input.facilityLimit + 0.01)
       issues.push('Period ' + (index + 1) + ' drawdown exceeds the committed facility limit.')
-    const startRepayment = input.principalAtPeriodStart && input.repaymentMethod === 'custom'
-      ? Math.min(openingBalance, customRepayments.find(item => item.period === index + 1)?.amount ?? 0) : 0
+    const repayWeight = input.principalAtPeriodStart ? 1
+      : (input.principalTimingFraction != null && input.principalTimingFraction >= 0 && input.principalTimingFraction < 1 ? 1 - input.principalTimingFraction : 0)
+    const startRepayment = repayWeight > 0 && input.repaymentMethod === 'custom'
+      ? repayWeight * Math.min(openingBalance, customRepayments.find(item => item.period === index + 1)?.amount ?? 0) : 0
     let interestAccrued: number
+    let datedCapitalized: number | null = null
     let financingFeeExpense = 0
     let commitmentFeeExpense = 0
     let capitalizedFinancingFees = 0
     if (input.datedDrawdowns || hasDatedFinancingEvents) {
       const period = periods[index]
-      const events: {date:string;kind:'rate'|'drawdown'|'fee';amount:number;treatment?:'expense'|'capitalize'}[] = []
+      const events: {date:string;kind:'rate'|'drawdown'|'fee'|'cap';amount:number;treatment?:'expense'|'capitalize'}[] = []
       for(const item of input.datedDrawdowns??[]) if(item.date>=period.startDate&&item.date<=period.endDate) events.push({date:item.date,kind:'drawdown',amount:item.amount})
       for(const item of rateChanges) if(item.effectiveDate>=period.startDate&&item.effectiveDate<=period.endDate) events.push({date:item.effectiveDate,kind:'rate',amount:item.annualRatePercent})
       for(const item of fees) if(item.date>=period.startDate&&item.date<=period.endDate) events.push({date:item.date,kind:'fee',amount:item.amount,treatment:item.treatment})
+      if(input.capitalizeInterest && input.capitalizeUntilDate && index >= firstPrincipalIndex && input.capitalizeUntilDate >= period.startDate && input.capitalizeUntilDate < period.endDate)
+        events.push({date:addDays(input.capitalizeUntilDate,1),kind:'cap',amount:0})
       if(!input.datedDrawdowns && drawdown>0) {
         const midpoint=new Date(Date.parse(period.startDate+'T00:00:00Z')+Math.floor((period.days-1)/2)*86400000).toISOString().slice(0,10)
         events.push({date:midpoint,kind:'drawdown',amount:drawdown})
       }
-      events.sort((a,b)=>a.date.localeCompare(b.date)||({rate:0,drawdown:1,fee:2}[a.kind]-{rate:0,drawdown:1,fee:2}[b.kind]))
+      events.sort((a,b)=>a.date.localeCompare(b.date)||({rate:0,cap:0.5,drawdown:1,fee:2}[a.kind]-{rate:0,cap:0.5,drawdown:1,fee:2}[b.kind]))
       let cursor=period.startDate
       let interestBalance=openingBalance-startRepayment
       let committedAmount=openingBalance
       let activeRate=effectiveRateForDate(period.startDate)
       interestAccrued=0
       // Exact dated drawdowns retain the engine's established end-exclusive accrual rule.
-      const endExclusive=input.datedDrawdowns?period.endDate:addDays(period.endDate,1)
+      const endExclusive=input.datedDrawdowns&&interestConvention!=='comfar-months-plus-360'?period.endDate:addDays(period.endDate,1)
       const accrueUntil=(nextDate:string) => {
         if(nextDate<=cursor) return
         const accrued=segmentInterest(interestBalance,activeRate,cursor,nextDate,period)
         interestAccrued+=accrued
+        if (input.capitalizeInterest && input.capitalizeUntilDate && index >= firstPrincipalIndex) {
+          if (datedCapitalized === null) datedCapitalized = 0
+          const untilExclusive = addDays(input.capitalizeUntilDate,1)
+          if (nextDate <= untilExclusive) datedCapitalized += accrued
+          else if (cursor < untilExclusive) datedCapitalized += segmentInterest(interestBalance,activeRate,cursor,untilExclusive,period)
+        }
         if ((input.commitmentFeeAnnualRatePercent ?? 0) > 0 && input.facilityLimit != null) {
           const unusedCommitment = Math.max(0, input.facilityLimit - committedAmount)
           const days = segmentDays(cursor,nextDate)
@@ -584,6 +601,7 @@ export function calculatePeriodicLoanSchedule(
       for(const event of events) {
         accrueUntil(event.date)
         if(event.kind==='rate') activeRate=event.amount
+        else if(event.kind==='cap') interestBalance+=datedCapitalized ?? 0
         else if(event.kind==='drawdown') { interestBalance+=event.amount; committedAmount+=event.amount }
         else if(event.treatment==='capitalize') {
           capitalizedFinancingFees+=event.amount
@@ -607,8 +625,14 @@ export function calculatePeriodicLoanSchedule(
     }
     financingFeeExpense += commitmentFeeExpense
     const beforePrincipal = index < firstPrincipalIndex
-    const capitalizedInterest = beforePrincipal && input.capitalizeInterest ? interestAccrued : 0
-    const interestExpense = capitalizedInterest > 0 ? 0 : interestAccrued
+    let capitalizedInterest = beforePrincipal && input.capitalizeInterest ? interestAccrued : 0
+    if (!beforePrincipal && input.capitalizeInterest && input.capitalizeUntilDate && input.capitalizeUntilDate >= periods[index].startDate) {
+      const spanDays = periods[index].days
+      const capDays = input.capitalizeUntilDate >= periods[index].endDate ? spanDays
+        : Math.max(0, Math.round((Date.parse(input.capitalizeUntilDate) - Date.parse(periods[index].startDate)) / 86400000) + 1)
+      capitalizedInterest = datedCapitalized !== null ? Math.min(interestAccrued, datedCapitalized) : interestAccrued * Math.min(1, capDays / spanDays)
+    }
+    const interestExpense = Math.max(0, interestAccrued - capitalizedInterest)
     const availableBalance = openingBalance + drawdown + capitalizedInterest + capitalizedFinancingFees
     // Period-end capitalized interest becomes outstanding facility utilization
     // at close; it must not silently push total debt above the commitment.
@@ -626,10 +650,13 @@ export function calculatePeriodicLoanSchedule(
           : Math.min(availableBalance, equalPrincipalAmount)
       } else if (input.repaymentMethod === 'custom') {
         const scheduled = customRepayments.find(item => item.period === index + 1)?.amount ?? 0
-        principal = input.balloonAtMaturity && repaymentIndex === input.termPeriods - 1
+        // Documented repayment tables are rounded and carry small interest-timing differences: the final instalment sweeps a residual within 0.1% of total scheduled principal.
+        const sweepTolerance = Math.max(0.01, 0.001 * customRepayments.reduce((sum, item) => sum + item.amount, 0))
+        const finalSweep = repaymentIndex === input.termPeriods - 1 && Math.abs(availableBalance - scheduled) <= sweepTolerance
+        principal = (input.balloonAtMaturity || finalSweep) && repaymentIndex === input.termPeriods - 1
           ? availableBalance
           : Math.min(availableBalance, scheduled)
-        if (scheduled > availableBalance + 0.01) issues.push('Custom principal repayment exceeds the outstanding balance in period ' + (index + 1) + '.')
+        if (scheduled > availableBalance + Math.max(0.01, 0.001 * customRepayments.reduce((sum, item) => sum + item.amount, 0))) issues.push('Custom principal repayment exceeds the outstanding balance in period ' + (index + 1) + '.')
         if (!input.balloonAtMaturity && repaymentIndex === input.termPeriods - 1 && Math.abs(principal - availableBalance) > 0.01)
           issues.push('Custom repayment schedule must fully repay the balance at maturity or enable the balloon payment.')
       } else {
@@ -727,6 +754,10 @@ export type PeriodicProjectFinanceInput = {
   taxRatesByPeriod?: number[]
   /** Final income-tax amounts transcribed from a verified source, by exact project period. */
   taxAmountOverridesByPeriod?: number[]
+  /** 'actual' = the project cash flow deducts the tax actually paid (COMFAR total-investment cash flow); default 'unlevered'. */
+  projectCashFlowTaxBasis?: 'unlevered' | 'actual'
+  /** COMFAR option: interest capitalised during construction counts as project investment outflow (default: excluded). */
+  projectCashFlowIncludesCapitalizedInterest?: boolean
   taxAmountSourceReference?: string
   taxableDeductionsByPeriod?: number[]
   /** Non-refundable period tax credits; excess credits are not carried forward. */
@@ -894,6 +925,8 @@ export type PeriodicProjectFinanceResult = {
   totalAutomaticEquity: number
   peakAutomaticOverdraft: number
   closingAutomaticOverdraft: number
+  /** COMFAR-style separate recovery column (period n+1): residual value of fixed assets + terminal working-capital release. NPV/IRR discount it with the last production period. */
+  recoveryColumn: { salvageValue: number; workingCapitalRelease: number; total: number; discountedWithPeriod: number }
   warnings: string[]
 }
 
@@ -1108,7 +1141,7 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
     valid: false, rows: [], loanSchedules: {}, npvProject: null, presentValueInvestment: null, npvrProject: null, simplePaybackYears: null, dynamicPaybackYears: null, shortNpvYears: null, shortNpvProject: null, shortNpvEquity: null, irrProject: null, mirrProject: null,
     npvEquity: null, irrEquity: null, mirrEquity: null, totalDebtDrawdown: 0,
     totalEquityContribution: 0, totalCapitalizedInterest: 0, peakWorkingCapital: 0, peakFundingGap: 0, openingCash: input.openingCash ?? 0,
-    automaticFundingSchedule:[],totalAutomaticEquity:0,peakAutomaticOverdraft:0,closingAutomaticOverdraft:0,warnings
+    automaticFundingSchedule:[],totalAutomaticEquity:0,peakAutomaticOverdraft:0,closingAutomaticOverdraft:0,recoveryColumn:{salvageValue:0,workingCapitalRelease:0,total:0,discountedWithPeriod:0},warnings
   })
   if (input.minimumDscr != null && (!validFinite(input.minimumDscr) || input.minimumDscr <= 0)) warnings.push('Minimum DSCR covenant must be a positive finite multiple.')
   if (!periods.length || (input.salvageValue != null && (!validFinite(input.salvageValue) || input.salvageValue < 0)) ||
@@ -1433,13 +1466,10 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
     const dscrCovenantStatus: 'not-tested' | 'pass' | 'breach' = input.minimumDscr == null || dscr == null
       ? 'not-tested' : dscr + 1e-9 >= input.minimumDscr ? 'pass' : 'breach'
     if (dscrCovenantStatus === 'breach') warnings.push('Minimum DSCR covenant breached in period ' + (index + 1) + ': actual ' + dscr!.toFixed(4) + ', minimum ' + input.minimumDscr!.toFixed(4) + '.')
-    const projectCashFlowTax = input.taxAmountOverridesByPeriod ? periodTax.tax : unleveredPeriodTax.tax
-    // Capitalized interest is non-cash in the period cash ledger, but when the
-    // COMFAR pre-operating schedule explicitly includes it, it remains part of
-    // total project investment and must be deducted in project (unlevered) FCF.
-    const projectCapitalizedInterest = input.preOperatingCostIncludesCapitalizedInterest ? capitalizedInterest : 0
+    const projectCashFlowTax = input.taxAmountOverridesByPeriod || input.projectCashFlowTaxBasis === 'actual' ? periodTax.tax : unleveredPeriodTax.tax
     const projectFreeCashFlow = ebit + shortTermDepositInterest[index] - assetSale.otherIncomeLoss - salvageGainLoss - projectCashFlowTax + depreciation[index]
-      - fixedInvestment[index] - Math.max(0,cashPreOperatingCost - Math.max(assetInterest,Math.max(0,input.preOperatingFinancingCostByPeriod?.[index] ?? 0))) - projectCapitalizedInterest - maintenanceCapex[index]
+      - fixedInvestment[index] - Math.max(0,cashPreOperatingCost - Math.max(assetInterest,Math.max(0,input.preOperatingFinancingCostByPeriod?.[index] ?? 0))) - maintenanceCapex[index]
+      - (input.projectCashFlowIncludesCapitalizedInterest ? capitalizedInterest : 0)
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage
     // COMFAR equity cash flow (manual XI.F/Q): construction = equity paid in (loans fund capex and construction interest);
     // production = cash after all uses (tax, debt service, working capital, sustaining capex) with debt drawdowns netted in.
@@ -1556,6 +1586,9 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
   const signChanges = (flows: number[]) => { const nonZero=flows.filter(value=>value!==0); let changes=0; for(let index=1;index<nonZero.length;index++) if(Math.sign(nonZero[index])!==Math.sign(nonZero[index-1])) changes++; return changes }
   if (signChanges(projectFlows) > 1 || signChanges(equityFlows) > 1)
     warnings.push('Non-conventional cash-flow signs may produce multiple IRR roots; the reported IRR is one numerical root only.')
+  const lastRow = rows[rows.length-1]
+  const recoveryWorkingCapitalRelease = input.salvageInRecoveryPeriod && lastRow ? Math.max(0,-lastRow.changeInWorkingCapital) : 0
+  const recoveryColumn = { salvageValue: recoveryAmount, workingCapitalRelease: recoveryWorkingCapitalRelease, total: recoveryAmount + recoveryWorkingCapitalRelease, discountedWithPeriod: lastRow?.period ?? 0 }
   const totalDebtDrawdown = rows.reduce((sum,row)=>sum+row.debtDrawdown,0)
   const totalEquityContribution = rows.reduce((sum,row)=>sum+row.equityContribution+row.equityWorkingCapitalContribution,0)
   const totalCapitalizedInterest = rows.reduce((sum,row)=>sum+row.capitalizedInterest,0)
@@ -1564,7 +1597,7 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
     mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,calcPeriods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),mirrEquity,
     totalDebtDrawdown,totalEquityContribution,totalCapitalizedInterest,
     peakWorkingCapital:Math.max(0,...input.workingCapitalByPeriod),peakFundingGap,openingCash:input.openingCash??0,
-    automaticFundingSchedule,totalAutomaticEquity,peakAutomaticOverdraft,closingAutomaticOverdraft,warnings
+    automaticFundingSchedule,totalAutomaticEquity,peakAutomaticOverdraft,closingAutomaticOverdraft,recoveryColumn,warnings
   }
 }
 
@@ -2180,107 +2213,6 @@ export function buildPeriodicDividendSchedule(
       localDividend: totalDividend - exportedDividend, cashConstrainedShortfall: wanted - totalDividend,
     }
   })
-}
-
-
-/**
- * Post dividends through the linked statements, not as a detached schedule.
- * Cash and retained earnings are reduced in the payment period and the lower
- * closing balances roll into every subsequent period. Dividend capacity is
- * limited by both the period's distributable profit and cash remaining after
- * earlier dividend payments. Gross current-asset/current-liability splits are
- * intentionally not inferred from net working capital.
- */
-export type PeriodicDividendApplication = {
-  statements: PeriodicFinancialStatement[]
-  dividends: PeriodicDividendRow[]
-}
-export function applyPeriodicDividendPolicyToStatements(
-  sourceStatements: PeriodicFinancialStatement[],
-  policy: PeriodicDividendPolicy,
-  tolerance = 0.01,
-): PeriodicDividendApplication | null {
-  if (!Array.isArray(sourceStatements) || !sourceStatements.length ||
-      !Number.isFinite(tolerance) || tolerance < 0 ||
-      !Number.isFinite(policy.retainedPercent) || policy.retainedPercent < 0 || policy.retainedPercent > 100 ||
-      !Number.isFinite(policy.preferredRatePercent ?? 0) ||
-      (policy.preferredRatePercent ?? 0) < 0 || (policy.preferredRatePercent ?? 0) > 100 ||
-      !Number.isFinite(policy.repatriationPercent ?? 0) ||
-      (policy.repatriationPercent ?? 0) < 0 || (policy.repatriationPercent ?? 0) > 100 ||
-      (policy.preferredAbsoluteByPeriod && (policy.preferredAbsoluteByPeriod.length !== sourceStatements.length ||
-        policy.preferredAbsoluteByPeriod.some(value => !validFinite(value) || value < 0)))) return null
-
-  let cumulativeDividend = 0
-  const dividends: PeriodicDividendRow[] = []
-  const statements = sourceStatements.map((source, index) => {
-    const netIncome = source.incomeStatement.netIncome
-    const distributable = netIncome > 0 ? netIncome * (100 - policy.retainedPercent) / 100 : 0
-    const cashAvailable = Math.max(0, source.cashFlowStatement.closingCash - cumulativeDividend)
-    const totalDividend = Math.min(distributable, cashAvailable)
-    const preferredRequested = Math.max(0, source.balanceSheet.paidInCapital) *
-      (policy.preferredRatePercent ?? 0) / 100 + (policy.preferredAbsoluteByPeriod?.[index] ?? 0)
-    const preferredPaid = Math.min(totalDividend, preferredRequested)
-    const exportedDividend = totalDividend * (policy.repatriationPercent ?? 0) / 100
-    const priorDividend = cumulativeDividend
-    cumulativeDividend += totalDividend
-    const openingBalances = {
-      ...source.openingBalances,
-      cash: source.openingBalances.cash - priorDividend,
-      retainedEarnings: source.openingBalances.retainedEarnings - priorDividend,
-    }
-    const closingCash = source.cashFlowStatement.closingCash - cumulativeDividend
-    const retainedEarnings = source.balanceSheet.retainedEarnings - cumulativeDividend
-    const financingCashFlow = source.cashFlowStatement.financingCashFlow - totalDividend
-    const netChangeInCash = source.cashFlowStatement.netChangeInCash - totalDividend
-    const totalAssets = source.balanceSheet.totalAssets - cumulativeDividend
-    const totalEquity = source.balanceSheet.totalEquity - cumulativeDividend
-    const totalLiabilitiesAndEquity = source.balanceSheet.totalLiabilitiesAndEquity - cumulativeDividend
-    const movementChecks = {
-      ...source.movementChecks,
-      cash: closingCash - openingBalances.cash - netChangeInCash,
-      cashRollForward: source.movementChecks.cashRollForward,
-      retainedEarnings: retainedEarnings - openingBalances.retainedEarnings -
-        netIncome + totalDividend,
-    }
-    const balanceDifference = totalAssets - totalLiabilitiesAndEquity
-    const statement: PeriodicFinancialStatement = {
-      ...source,
-      openingBalances,
-      cashFlowStatement: {
-        ...source.cashFlowStatement,
-        financingCashFlow,
-        netChangeInCash,
-        closingCash,
-      },
-      balanceSheet: {
-        ...source.balanceSheet,
-        cash: closingCash,
-        totalAssets,
-        retainedEarnings,
-        totalEquity,
-        totalLiabilitiesAndEquity,
-        balanceDifference,
-        reconciled: Math.abs(balanceDifference) <= tolerance &&
-          Object.values(movementChecks).every(value => Math.abs(value) <= tolerance),
-      },
-      movementChecks,
-    }
-    dividends.push({
-      period: source.period,
-      netIncome,
-      retained: netIncome > 0 ? netIncome - distributable : netIncome,
-      distributable,
-      preferredRequested,
-      preferredPaid,
-      ordinaryDividend: totalDividend - preferredPaid,
-      totalDividend,
-      exportedDividend,
-      localDividend: totalDividend - exportedDividend,
-      cashConstrainedShortfall: distributable - totalDividend,
-    })
-    return statement
-  })
-  return { statements, dividends }
 }
 
 

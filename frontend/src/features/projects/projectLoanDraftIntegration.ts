@@ -183,13 +183,17 @@ export function buildProjectLoanDraftIntegration(
     }
     const firstPrincipalIndex=repaymentStartPeriod-1+gracePeriods
     if(loan.capitalizedInterestPercent===100){
-      if(firstPrincipalIndex<1||periods[firstPrincipalIndex-1]?.endDate!==loan.capitalizeUntilDate)
-        issues.push(prefix+'capitalization end date must equal the final project-period end immediately before principal repayments begin.')
+      const priorEnd=periods[firstPrincipalIndex-1]?.endDate
+      const firstPeriod=periods[firstPrincipalIndex]
+      const insideFirstRepaymentPeriod=!!firstPeriod&&loan.capitalizeUntilDate>=firstPeriod.startDate&&loan.capitalizeUntilDate<=firstPeriod.endDate
+      if(firstPrincipalIndex<1||(priorEnd!==loan.capitalizeUntilDate&&!insideFirstRepaymentPeriod))
+        issues.push(prefix+'capitalization end date must be the final project-period end before principal repayments begin, or a date inside the first repayment period (start-up capitalization).')
     }
     const input:PeriodicLoanInput={
       annualRatePercent:loan.annualRatePercent??Number.NaN,drawdowns,
       repaymentMethod,repaymentStartPeriod,gracePeriods,termPeriods,
       capitalizeInterest:loan.capitalizedInterestPercent===100,
+      capitalizeUntilDate:loan.capitalizedInterestPercent===100?loan.capitalizeUntilDate:undefined,
       rateConversion:'effective-annual-by-actual-days',periodsPerYear:frequency??1,
       openingBalance:loan.openingBalance??Number.NaN,
       datedDrawdowns,
@@ -197,6 +201,7 @@ export function buildProjectLoanDraftIntegration(
       interestConvention:loan.interestConvention??undefined,
       customPrincipalRepayments:loan.loanType==='profile'?repayments:undefined,
       principalAtPeriodStart:loan.loanType==='profile'&&loan.principalAtPeriodStart===true?true:undefined,
+      principalTimingFraction:loan.loanType==='profile'&&typeof loan.principalTimingFraction==='number'&&loan.principalTimingFraction>=0&&loan.principalTimingFraction<=1?loan.principalTimingFraction:undefined,
     }
     const schedule=calculatePeriodicLoanSchedule(input,periods,dayCountBasis)
     if(!schedule.valid){issues.push(...schedule.issues.map(item=>prefix+item));continue}

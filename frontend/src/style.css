@@ -2729,11 +2729,6 @@ input,select,textarea{color:var(--text)}
   background:rgba(255,255,255,.74);
 }
 .comfar-reference-group h3{margin:0 0 9px;color:#42536a;font-size:.9rem}
-.comfar-reference-comparison{grid-column:1/-1}
-.comfar-reference-comparison dl>div{display:grid;grid-template-columns:minmax(145px,1.1fr) repeat(3,minmax(0,1fr));align-items:start}
-.comfar-reference-comparison dd{font-variant-numeric:tabular-nums}
-.comfar-reference-comparison dd span{display:block;color:#8a7b67;font-size:.68rem;font-weight:500}
-.comfar-reference-comparison>p{margin:10px 0 0;color:#526b55;font-size:.76rem;line-height:1.7}
 .comfar-reference-group dl{display:grid;gap:7px;margin:0}
 .comfar-reference-group dl>div{
   display:flex;
@@ -2761,11 +2756,23 @@ input,select,textarea{color:var(--text)}
   .comfar-reference-source{display:block;max-width:none;margin-top:8px;text-align:start}
   .comfar-reference-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
   .comfar-reference-groups{grid-template-columns:1fr}
-  .comfar-reference-comparison dl>div{grid-template-columns:1fr 1fr;gap:4px 10px}
-  .comfar-reference-comparison dt{grid-column:1/-1}
 }
 @media(max-width:420px){
   .comfar-reference-meta{grid-template-columns:1fr}
 }
 
 .brand-logo{width:40px;height:40px;display:block;flex:none}
+
+/* spreadsheet-style entry (paste from Excel, Enter navigation) */
+.fw-pasted{animation:fw-paste-flash 1.2s ease-out}
+@keyframes fw-paste-flash{0%{background:#d8f5e3;box-shadow:0 0 0 2px #2e9d62}100%{background:inherit;box-shadow:none}}
+#fw-paste-toast{display:none;position:fixed;z-index:9999;left:50%;transform:translateX(-50%);bottom:22px;max-width:min(92vw,560px);padding:11px 16px;border-radius:10px;background:#17243a;color:#fff;font-size:13px;line-height:1.7;box-shadow:0 8px 26px rgba(0,0,0,.25);direction:rtl;text-align:center}
+#fw-paste-toast.warn{background:#8a4b00}
+.fw-paste-hint{margin:6px 0 0;font-size:12px;color:var(--muted,#5b6b82)}
+@media (prefers-reduced-motion:reduce){.fw-pasted{animation:none;background:#d8f5e3}}
+
+#fw-fill-bar{position:fixed;z-index:9998;display:none;gap:6px;padding:5px;border-radius:10px;background:#17243a;box-shadow:0 6px 20px rgba(0,0,0,.25);direction:rtl}
+#fw-fill-bar button{border:0;border-radius:7px;padding:6px 10px;background:#2e9d62;color:#fff;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+#fw-fill-bar button:nth-child(2){background:#3b5b8a}
+#fw-fill-bar button:hover,#fw-fill-bar button:focus-visible{filter:brightness(1.12);outline:2px solid #fff;outline-offset:1px}
+@media (max-width:480px){#fw-fill-bar button{padding:9px 12px;font-size:13px}}

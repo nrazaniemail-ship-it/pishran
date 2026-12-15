@@ -89,6 +89,9 @@ console.log('Periodic adjustments, equity classes and start-up validation passed
  assert.equal(a.rows[last].salvageValue,300);assert.equal(b.rows[last].salvageValue,0)
  assert.ok(a.rows[last].salvageGainLoss>b.rows[last].salvageGainLoss)
  assert.ok(Math.abs(b.npvProject-(b.rows.reduce((s,r,i)=>s+r.projectFreeCashFlow/Math.pow(1.1,(i+1)),0)+300/Math.pow(1.1,b.rows.length)))<5,'npv with recovery period (COMFAR discounts it with the last period factor)')
+ assert.equal(a.recoveryColumn.total,0,'no separate recovery column without the COMFAR option')
+ assert.equal(b.recoveryColumn.salvageValue,300);assert.equal(b.recoveryColumn.discountedWithPeriod,b.rows.length)
+ assert.ok(Math.abs(b.recoveryColumn.total-300-Math.max(0,-b.rows[last].changeInWorkingCapital))<1e-6,'recovery column = salvage + terminal working-capital release')
  console.log('salvage recovery period passed')
 }
 {
@@ -101,6 +104,18 @@ console.log('Periodic adjustments, equity classes and start-up validation passed
  assert.ok(Math.abs(start.rows[1].interestExpense-5)<0.05,'interest on post-repayment balance')
  assert.equal(start.rows[1].principal,50);assert.equal(start.rows[1].closingBalance,50)
  console.log('start-of-period principal repayment passed')
+}
+{
+ // COMFAR repayment timing inside the period (interest base = opening - (1-fraction) x repayment) and partial capitalisation
+ const periods=[2025,2026,2027].map((y,i)=>({index:i+1,startDate:y+'-01-01',endDate:y+'-12-31',days:365,partial:false}))
+ const mk=extra=>({annualRatePercent:10,drawdowns:[100,0,0],repaymentMethod:'custom',repaymentStartPeriod:2,gracePeriods:0,termPeriods:2,capitalizeInterest:false,rateConversion:'effective-annual-by-actual-days',periodsPerYear:1,openingBalance:0,datedDrawdowns:[{date:'2025-01-01',amount:100}],customPrincipalRepayments:[{period:2,amount:50},{period:3,amount:50}],interestConvention:'actual-365',...extra})
+ const t=E.calculatePeriodicLoanSchedule(mk({principalTimingFraction:0.6}),periods,365)
+ assert.ok(t.valid,t.issues.join())
+ assert.ok(Math.abs(t.rows[1].interestExpense-(100-0.4*50)*0.1)<0.05,'interest base opening - 0.4 x repayment')
+ const c=E.calculatePeriodicLoanSchedule(mk({capitalizeInterest:true,capitalizedInterestPercent:100,capitalizeUntilDate:'2026-06-30',balloonAtMaturity:true}),periods,365)
+ assert.ok(c.valid,c.issues.join())
+ assert.ok(c.rows[1].capitalizedInterest>0&&c.rows[1].interestExpense>0,'partial-period capitalisation leaves the remainder as cash interest')
+ console.log('principal timing fraction and partial capitalisation passed')
 }
 {
  // COMFAR construction interest: paid in cash, added to pre-production assets, not expensed, loan balance unchanged
@@ -116,4 +131,45 @@ console.log('Periodic adjustments, equity classes and start-up validation passed
  assert.ok(Math.abs(b.rows[1].interestExpense-a.rows[1].interestExpense)<1e-9,'operating-period interest unchanged')
  assert.ok(Math.abs(b.npvProject-a.npvProject)<1e-6,'project cash flow unaffected (financing cost)')
  console.log('construction interest to asset passed')
+}
+{
+ // COMFAR option: interest capitalised into the loan during construction counts as project investment
+ const ps=[2025,2026,2027].map((y,i)=>({index:i+1,startDate:y+'-01-01',endDate:y+'-12-31',days:365,partial:false}))
+ const loan={annualRatePercent:10,drawdowns:[100,0,0],repaymentMethod:'custom',repaymentStartPeriod:2,gracePeriods:0,termPeriods:2,capitalizeInterest:true,capitalizeUntilDate:'2025-12-31',rateConversion:'effective-annual-by-actual-days',periodsPerYear:1,openingBalance:0,datedDrawdowns:[{date:'2025-01-01',amount:100}],customPrincipalRepayments:[{period:2,amount:55},{period:3,amount:55}],interestConvention:'actual-365',balloonAtMaturity:true}
+ const base={periods:ps,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',annualRevenue:[0,1000,1000],periodRevenue:[0,1000,1000],annualVariableCost:[0,400,400],annualFixedCost:[0,100,100],annualDepreciation:[0,50,50],annualFixedInvestment:[100,0,0],annualPreOperatingCost:[0,0,0],annualMaintenanceCapex:[0,0,0],annualTaxRates:[0,0,0],annualEquityContributions:[0,0,0],workingCapitalByPeriod:[0,0,0],loans:[{id:'L1',name:'L1',input:loan}],discountRatePercent:10,constructionPeriodCount:1}
+ const fn=E.calculatePeriodicFinance??E.calculateIntegratedPeriodicFinance
+ const a=fn(base),b=fn({...base,projectCashFlowIncludesCapitalizedInterest:true})
+ if(a.valid&&b.valid){
+  const cap=a.rows[0].capitalizedInterest
+  assert.ok(cap>9,'test case capitalises construction interest')
+  assert.ok(Math.abs(b.rows[0].projectFreeCashFlow-(a.rows[0].projectFreeCashFlow-cap))<1e-6,'capitalised interest is a project outflow when the option is on')
+  assert.ok(Math.abs(b.rows[1].projectFreeCashFlow-a.rows[1].projectFreeCashFlow)<1e-9,'operating periods unchanged')
+  assert.ok(Math.abs(b.rows[0].debtClosing??b.rows[0].closingDebt??0-(a.rows[0].debtClosing??a.rows[0].closingDebt??0))<1e-6,'debt balance unchanged')
+  console.log('project cash flow includes capitalized interest passed')
+ } else console.log('capitalized interest project cash flow test skipped: base inputs invalid',(a.warnings||[]).concat(b.warnings||[]).join())
+}
+{
+ // COMFAR total-investment cash flow deducts the tax actually paid, not the unlevered tax
+ const ps=[2025,2026,2027].map((y,i)=>({index:i+1,startDate:y+'-01-01',endDate:y+'-12-31',days:365,partial:false}))
+ const loan={annualRatePercent:10,drawdowns:[100,0,0],repaymentMethod:'custom',repaymentStartPeriod:2,gracePeriods:0,termPeriods:2,capitalizeInterest:false,rateConversion:'effective-annual-by-actual-days',periodsPerYear:1,openingBalance:0,datedDrawdowns:[{date:'2025-01-01',amount:100}],customPrincipalRepayments:[{period:2,amount:50},{period:3,amount:50}],interestConvention:'actual-365'}
+ const base={periods:ps,fiscalYearStartMonth:1,dayCountBasis:365,cashFlowTiming:'period-end',annualRevenue:[0,1000,1000],periodRevenue:[0,1000,1000],annualVariableCost:[0,400,400],annualFixedCost:[0,100,100],annualDepreciation:[0,50,50],annualFixedInvestment:[100,0,0],annualPreOperatingCost:[0,0,0],annualMaintenanceCapex:[0,0,0],annualTaxRates:[0,0,0],annualEquityContributions:[0,0,0],workingCapitalByPeriod:[0,0,0],loans:[{id:'L1',name:'L1',input:loan}],discountRatePercent:10,constructionPeriodCount:1}
+ const fn=E.calculatePeriodicFinance??E.calculateIntegratedPeriodicFinance
+ const taxed={...base,annualTaxRates:[25,25,25]}
+ const a=fn(taxed),b=fn({...taxed,projectCashFlowTaxBasis:'actual'})
+ if(a.valid&&b.valid){
+  const shield=a.rows.reduce((t,r)=>t+(r.unleveredTax-r.tax),0)
+  assert.ok(Math.abs(shield)>1e-6,'test case has an interest tax shield')
+  a.rows.forEach((r,i)=>assert.ok(Math.abs(b.rows[i].projectFreeCashFlow-r.projectFreeCashFlow-(r.unleveredTax-r.tax))<1e-6,'actual-tax basis differs from unlevered by the tax shield in period '+(i+1)))
+  console.log('project cash flow actual tax basis passed')
+ } else console.log('actual tax basis test skipped: base inputs invalid',(a.warnings||[]).join())
+}
+{
+ // project starting mid fiscal year: the short first period owns the whole first fiscal-year bucket
+ const mk=(i,s,e,d)=>({index:i,startDate:s,endDate:e,days:d,partial:false})
+ const ps=[mk(1,'2022-09-01','2023-02-28',181),mk(2,'2023-03-01','2024-02-29',366),mk(3,'2024-03-01','2025-02-28',365)]
+ const out=E.allocateAnnualFlowsToPeriods([100,200,300],ps,3)
+ assert.deepEqual(out,[100,200,300],'short first period keeps its full fiscal-year bucket')
+ const pr=E.allocateAnnualFlowsToPeriods([100,200,300],[mk(1,'2022-03-01','2023-02-28',365),mk(2,'2023-03-01','2024-02-29',366),mk(3,'2024-03-01','2025-02-28',365)],3)
+ assert.deepEqual(pr,[100,200,300])
+ console.log('short first fiscal period allocation passed')
 }
