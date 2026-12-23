@@ -1,29 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;
-500;
-600;
-700;
-800&family=Noto+Sans+Arabic:wght@400;
-500;
-600;
-700;
-800&family=Inter:wght@400;
-500;
-600;
-700;
-800&family=Roboto:wght@400;
-500;
-700&family=Open+Sans:wght@400;
-500;
-600;
-700&family=Lato:wght@400;
-700&family=Montserrat:wght@400;
-500;
-600;
-700;
-800&family=Poppins:wght@400;
-500;
-600;
-700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;500;600;700&family=Lato:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap');
 
 @import "tailwindcss";
 :root{font-family:'Vazirmatn',Tahoma,sans-serif;color:#172235;background:#f3f5f8;font-synthesis:none;text-rendering:optimizeLegibility;--page:#f3f5f8;--surface:#fff;--text:#172235;--muted:#7c8999;--line:#e5eaf0;--navy:#172c45;--accent:#dcb565;--accent-text:#182b40}
@@ -172,9 +147,6 @@ footer span{display:block}}
 .steel-panel-heading{align-items:flex-start;flex-direction:column}
 .steel-chain-note{align-items:flex-start}}
 .projects-head-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-
-
-
 /* Guided feasibility workspace */
 .fw-page{max-width:1240px;margin:0 auto;padding:28px 22px 44px;color:var(--text,#17243a)}
 .fw-head{display:grid;grid-template-columns:auto 1fr auto;gap:20px;align-items:center;margin-bottom:22px}
@@ -251,8 +223,6 @@ footer span{display:block}}
 @media(max-width:800px){.fw-row{grid-template-columns:1fr 1fr 92px}
 .fw-row-actions{grid-column:3;grid-row:1 / span 2}
 .fw-row input:nth-child(3),.fw-row input:nth-child(4),.fw-row input:nth-child(5){grid-column:span 1}}
-
-
 /* Professional searchable feasibility guide */
 .guide-page{padding:22px 0 40px;min-height:70vh}
 .guide-hero{display:flex;align-items:center;gap:18px;padding:25px 28px;border-radius:18px;background:linear-gradient(115deg,var(--navy),#1c3a57);color:#fff}
@@ -317,9 +287,6 @@ footer span{display:block}}
 .guide-topic-body{grid-template-columns:1fr}
 .guide-topic-toggle{padding:12px}
 .guide-topic-toggle small{font-size:9px}}
-
-
-/* Inline field guidance */
 .field-guide-trigger{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--muted);padding:0;cursor:pointer}
 .field-guide-trigger:hover{color:var(--accent);border-color:var(--accent)}
 .field-guide-backdrop{position:fixed;inset:0;z-index:10000;background:#101923a8;display:flex;align-items:center;justify-content:center;padding:18px}
@@ -341,8 +308,6 @@ footer span{display:block}}
 .field-guide-dialog>footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 17px;border-top:1px solid var(--line);margin-top:auto}
 .field-guide-dialog>footer span{font-size:9px;line-height:1.8;color:var(--muted)}
 .field-guide-dialog>footer button{border:0;border-radius:8px;background:var(--navy);color:#fff;padding:8px 13px;font-size:10px;white-space:nowrap}
-
-
 /* Pishran full backup and restore */
 .backup-manager{grid-column:1/-1}
 .backup-description{font-size:11px;line-height:2;color:var(--muted);margin:0 0 15px}
@@ -381,8 +346,6 @@ footer span{display:block}}
 @media(max-width:650px){.backup-action-grid{grid-template-columns:1fr}
 .backup-folder-row{align-items:flex-start}
 .backup-folder-row .secondary-button{padding:8px 9px;font-size:10px}}
-
-
 /* Smart engineering input validation */
 .smart-field-feedback{display:flex;align-items:flex-start;gap:5px;color:#c27a21;font-size:10px;line-height:1.7;margin-top:4px}
 .smart-field-feedback svg{flex:none;margin-top:2px}
@@ -415,9 +378,6 @@ footer span{display:block}}
 .sv-warning>span{color:#b67b2a}
 .sv-info>span{color:#3289b0}
 .sv-clear{display:flex;align-items:center;gap:7px;color:#27966c;font-size:10px;padding:7px}
-
-
-
 /* Pishran visual refresh — Fluent-inspired, Word-led Office palette */
 :root{
  --page:#f5f7fa;--surface:#ffffff;--text:#242a31;--muted:#667085;--line:#e1e6ed;
@@ -477,7 +437,6 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .draft-pill{background:var(--page-accent-soft);color:var(--page-accent)}
 .empty-icon{background:var(--page-accent-soft);color:var(--page-accent)}
 footer{border-top-color:var(--line)}
-
 /* Consistent page-level accents: Word / Excel / PowerPoint / OneNote / Outlook */
 .app-page-dashboard{--page-accent:#185abd;--page-accent-soft:#eaf2fc}
 .app-page-projects,.app-page-hot-rolling,.app-page-integrated-steel,.app-page-steel-group{--page-accent:#107c41;--page-accent-soft:#e8f5ed}
@@ -488,8 +447,6 @@ footer{border-top-color:var(--line)}
 .app-page-guide .guide-icon{color:#fff}
 .app-page-guide .guide-search-box:focus-within{border-color:#7719aa;box-shadow:0 0 0 3px rgba(119,25,170,.12)}
 .app-page-settings .settings-symbol{background:#e8f3fc;color:#0078d4}
-
-/* Engineering and financial workspaces */
 .fw-steps button.active{background:#e8f5ed;border-color:#107c41;color:#107c41}
 .fw-content,.fw-card{border-radius:12px;box-shadow:var(--card-shadow)}
 .fw-content h2{color:var(--text)}
@@ -505,7 +462,6 @@ footer{border-top-color:var(--line)}
 .field-guide-trigger:hover{color:var(--page-accent);border-color:var(--page-accent)}
 .field-guide-dialog>header span,.field-guide-detail h4{color:var(--page-accent)}
 .field-guide-dialog>footer button{background:var(--page-accent)}
-
 /* Form tables, alerts and status semantics */
 .fw-row input:focus{border-color:#107c41;box-shadow:0 0 0 2px rgba(16,124,65,.12)}
 .smart-validation{border-radius:10px}
@@ -544,26 +500,10 @@ footer{border-top-color:var(--line)}
 :root[data-theme="dark"] .backup-error{background:#3d252b;border-color:#653640;color:#ff9ca8}
 :root[data-theme="dark"] .backup-action-icon,:root[data-theme="dark"] .backup-auto-heading>span{background:#203747;color:#9bcaf0}
 :root[data-theme="dark"] .fw-steps button.active{background:#24583a;border-color:#34764e;color:#c0f0d0}
-
-
 /* Actionable draft continuation */
 .draft-pill.draft-action{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--accent) 38%,var(--line));background:color-mix(in srgb,var(--accent) 9%,var(--surface));color:var(--accent);font:inherit;font-size:10px;font-weight:700;padding:6px 10px;border-radius:8px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
 .draft-pill.draft-action:hover{background:color-mix(in srgb,var(--accent) 16%,var(--surface));border-color:var(--accent);transform:translateY(-1px)}
 .draft-pill.draft-action:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-
-
-/* Reference-aligned hot rolling worksheets */
-
-
-
-/* CAPEX / OPEX workbook navigation and long-table visual audit */
-
-
-
-/* Independent DRI / steelmaking workspaces aligned to Excel sheet order */
-
-
-
 /* ── Pishran UI refinement: calm palette, clear hierarchy, accessible states ── */
 :root{
   --page:#f4f6f7;
@@ -619,10 +559,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .draft-pill{background:#eef3f1;color:#62766f}
 footer{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
-
-
-
-/* Final usability pass: responsive navigation, density and consistent theme tokens */
 :root[data-theme="dark"] .primary{background:var(--accent);color:var(--accent-text)}
 :root[data-theme="dark"] .tag,:root[data-theme="dark"] .gold{background:#38372e;color:#d8c99d}
 :root[data-theme="dark"] .notice{color:var(--muted)}
@@ -645,37 +581,11 @@ input,select,textarea{color:var(--text)}
 @media(prefers-contrast:more){:root{--muted:#53616c;--line:#c8d1d5}
 :root[data-theme="dark"]{--muted:#c0cccf;--line:#53656a}
 .primary{outline:1px solid currentColor}}
-
-
-
 /* Accent consistency: primary actions follow the selected palette */
 .primary{background:var(--accent);color:var(--accent-text)}
 .primary:hover{background:color-mix(in srgb,var(--accent) 86%,var(--text));color:var(--accent-text)}
 :root[data-theme="dark"] .primary{background:var(--accent);color:var(--accent-text)}
-
-
-
-/* Persistent EN / FA language switch in the application header */
 :root[lang="en"] body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-
-
-
-
-/* Header alignment: language stays on the physical left; Pishran identity stays on the physical right. */
-
-
-/* Keep the language control anchored to the page's upper-left corner. */
-
-
-
-/* Warm, dimensional honeycomb capability cluster in the dashboard hero */
-
-
-
-/* Always-available floating calculator */
-
-
-
 /* Dashboard KPI cards: distinct, soft pastel backgrounds for clearer grouping */
 :root:not([data-theme="dark"]) .kpis .kpi:nth-child(1){
   background:linear-gradient(145deg,#f0f6ff,#e5efff);
@@ -693,12 +603,6 @@ input,select,textarea{color:var(--text)}
   background:linear-gradient(145deg,#fff7e9,#f9edd7);
   border-color:#eee0c3;
 }
-
-
-/* Keep the Pishran brand and primary navigation visible while scrolling */
-
-
-
 /* Search Console-inspired workspace refresh: light surfaces, clear hierarchy and side navigation */
 :root:not([data-theme="dark"]){
   --page:#f7f9fc;
@@ -716,9 +620,6 @@ input,select,textarea{color:var(--text)}
 .primary{background:#3978c8;color:#fff;box-shadow:0 2px 5px rgba(57,120,200,.16)}
 .primary:hover{background:#2f6db8}
 @media(max-width:900px){.app-shell>footer{margin-right:0}}
-
-
-
 /* Unified Search Console-inspired styling for project and steel workspaces */
 :root:not([data-theme="dark"]){
   --workspace-blue:#3978c8;
@@ -821,9 +722,7 @@ input,select,textarea{color:var(--text)}
 @media(max-width:900px){.projects-page .page-heading,.steel-group-head,.fw-head{gap:12px}}
 @media(max-width:650px){.projects-page .page-heading,.steel-group-head,.fw-head{padding-bottom:13px;margin-bottom:15px}
 .project-form,.fw-content,.fw-card,.steel-chain-panel,.steel-stage-detail,.steel-integrations{border-radius:12px}}
-
 /* Keep dark mode's existing palette and contrast rules unchanged. */
-
 
 
 /* Warm beige workspace surfaces; reserve pure white for editable values. */
@@ -854,16 +753,12 @@ input,select,textarea{color:var(--text)}
   background:#efe5d6;
   border-color:#e2d4c0;
 }
-
 /* Editable / variable-value fields are the only pure-white surfaces. */
 :root:not([data-theme="dark"]) input:not([type="checkbox"]):not([type="radio"]),:root:not([data-theme="dark"]) select,:root:not([data-theme="dark"]) textarea,:root:not([data-theme="dark"]) .form-grid input,:root:not([data-theme="dark"]) .form-grid select,:root:not([data-theme="dark"]) .fw-field input,:root:not([data-theme="dark"]) .fw-field select,:root:not([data-theme="dark"]) .fw-field textarea,:root:not([data-theme="dark"]) .fw-row input{
   background:#fff;
   color:#3d352c;
   border-color:#d9cbb7;
 }
-
-
-
 /* Four-color professional palette: beige, blue-gray, mint, and warm gold. */
 :root:not([data-theme="dark"]){
   --brand-bluegray:#e5eaf1;
@@ -894,21 +789,53 @@ input,select,textarea{color:var(--text)}
   background:var(--brand-panel);
   border-color:var(--brand-border);
 }
-
 /* Preserve pure white exclusively for fields where users enter or edit values. */
 :root:not([data-theme="dark"]) input:not([type="checkbox"]):not([type="radio"]),:root:not([data-theme="dark"]) select,:root:not([data-theme="dark"]) textarea{
   background:#fff;
 }
-
-
-
 /* Keep the primary navigation horizontal across desktop and tablet layouts. */
-@media(min-width:901px){.app-shell>footer{
+@media(min-width:901px){
+  .topbar{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:12px 20px;
+  }
+  .main-nav{
+    position:static;
+    inset:auto;
+    width:auto;
+    height:auto;
+    min-height:0;
+    max-width:100%;
+    overflow:visible;
+    flex:1 1 auto;
+    flex-direction:row;
+    align-items:center;
+    justify-content:center;
+    flex-wrap:wrap;
+    padding:4px 8px;
+    background:var(--brand-bluegray,#e5eaf1);
+    border:1px solid #d5dde7;
+    border-radius:12px;
+    box-shadow:none;
+  }
+  .nav-item{
+    width:auto;
+    min-height:38px;
+    flex:0 0 auto;
+    justify-content:center;
+    white-space:nowrap;
+    padding:9px 12px;
+  }
+  .nav-item.active{
+    box-shadow:inset 0 -3px #3978c8;
+  }
+  .app-shell> :not(.topbar):not(.floating-calculator):not(footer),
+  .app-shell>footer{
     margin-right:0;
-  }}
-
-
-
+  }
+}
 /* Replace the light-beige base with a calm blue-gray workspace palette. */
 :root:not([data-theme="dark"]){
   --page:#e8edf3;
@@ -940,18 +867,10 @@ input,select,textarea{color:var(--text)}
   background:#e2e9f0;
   border-color:#d0dae5;
 }
-
 /* Editable values remain white; the warm-gold accent cards are retained. */
 :root:not([data-theme="dark"]) input:not([type="checkbox"]):not([type="radio"]),:root:not([data-theme="dark"]) select,:root:not([data-theme="dark"]) textarea{
   background:#fff;
 }
-
-
-
-/* Blend the desktop main-navigation container into the page background. */
-
-
-
 /* User-selectable, restrained workspace background palettes (light mode). */
 :root:not([data-theme="dark"]){--workspace-page:#e8edf3;--workspace-surface:#eef2f6;--workspace-panel:#e2e9f0;--workspace-border:#d5dee8;--workspace-hero-a:#dce5ef;--workspace-hero-b:#f1f4f7}
 :root:not([data-theme="dark"])[data-background="mist"]{--workspace-page:#edf0f3;--workspace-surface:#f4f6f8;--workspace-panel:#e7ebef;--workspace-border:#dce2e8;--workspace-hero-a:#e3e9ef;--workspace-hero-b:#f7f8fa}
@@ -962,8 +881,6 @@ input,select,textarea{color:var(--text)}
 :root:not([data-theme="dark"]) body,:root:not([data-theme="dark"]) .app-shell{background:var(--workspace-page)}
 :root:not([data-theme="dark"]) .kpi,:root:not([data-theme="dark"]) .module,:root:not([data-theme="dark"]) .settings-card,:root:not([data-theme="dark"]) .project-card,:root:not([data-theme="dark"]) .project-form,:root:not([data-theme="dark"]) .empty-state,:root:not([data-theme="dark"]) .steel-chain-panel,:root:not([data-theme="dark"]) .steel-stage-detail,:root:not([data-theme="dark"]) .steel-integrations,:root:not([data-theme="dark"]) .fw-content,:root:not([data-theme="dark"]) .fw-card{background:var(--workspace-surface);border-color:var(--workspace-border)}
 :root:not([data-theme="dark"]) .steel-principle,:root:not([data-theme="dark"]) .steel-planned-note,:root:not([data-theme="dark"]) .steel-io-grid>div,:root:not([data-theme="dark"]) .steel-branch-flow span,:root:not([data-theme="dark"]) .notice{background:var(--workspace-panel);border-color:var(--workspace-border)}
-
-
 /* In dark mode, editable and variable-value fields stay white for legibility. */
 :root[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),:root[data-theme="dark"] select,:root[data-theme="dark"] textarea,:root[data-theme="dark"] [contenteditable="true"]{
   background:#fff!important;
@@ -972,12 +889,17 @@ input,select,textarea{color:var(--text)}
   caret-color:#263445;
 }
 :root[data-theme="dark"] input::placeholder,:root[data-theme="dark"] textarea::placeholder{color:#788697!important}
-
-
-
 /* Keep the language switch above and outside the fixed desktop navigation panel. */
-
-
+@media(min-width:901px){
+  .page-language-switch{
+    position:fixed;
+    left:max(16px,calc((100vw - 1440px)/2 + 32px));
+    top:16px;
+    transform:none;
+    z-index:1105;
+  }
+  .topbar .brand{margin-left:0}
+}
 /* User-selectable font families from the appearance settings directory. */
 :root[data-font="vazirmatn"]{font-family:'Vazirmatn',Tahoma,sans-serif}
 :root[data-font="tahoma"]{font-family:Tahoma,'Vazirmatn',sans-serif}
@@ -998,13 +920,37 @@ input,select,textarea{color:var(--text)}
 :root[data-font="serif"]{font-family:Georgia,'Times New Roman',serif}
 :root[data-font="mono"]{font-family:ui-monospace,'Courier New',monospace}
 .font-directory-note{color:var(--muted);font-size:11px;line-height:1.9;margin:4px 2px 12px}
-
-
 /* Extend the top navigation frame to contain the Pishran brand, menu and language switch. */
-
-
-
-/* Module navigation and central technical-economic honeycomb */
+@media(min-width:901px){
+  .topbar{
+    position:sticky;
+    top:0;
+    z-index:1100;
+    min-height:76px;
+    padding:10px 14px 10px 68px;
+    border:1px solid var(--workspace-border,var(--line));
+    border-radius:16px;
+    margin-top:10px;
+    background:color-mix(in srgb,var(--workspace-page,var(--page)) 94%,white);
+    box-shadow:0 5px 16px rgba(23,34,53,.06);
+  }
+  .topbar .brand{flex:0 0 auto;margin:0}
+  .main-nav{
+    flex:1 1 auto;
+    min-width:0;
+    background:transparent!important;
+    border:0!important;
+    box-shadow:none!important;
+    padding:4px 0;
+  }
+  .page-language-switch{
+    position:absolute;
+    left:12px;
+    top:50%;
+    transform:translateY(-50%);
+    z-index:2;
+  }
+}
 .module-workspace-page{max-width:1200px;margin:26px auto 70px;padding:0 18px;min-height:55vh}
 .module-workspace-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
 .module-id{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);padding:7px 11px;border:1px solid var(--workspace-border,var(--line));border-radius:20px}
@@ -1021,72 +967,120 @@ input,select,textarea{color:var(--text)}
 .module-workspace-item>div{display:grid;gap:5px}
 .module-workspace-item small,.module-workspace-item>span{font-size:11px;color:var(--muted)}
 @media(max-width:520px){.module-create-form>div{flex-direction:column}}
-
-
-
-/* Uploaded dashboard honeycomb artwork */
-
-
-
-/* Radial, clickable 12-module honeycomb inspired by the supplied reference. */
-
-
-/* Evenly spaced twelve-node ring: keep every hexagon clear of its neighbours. */
-
-
-/* Twelve distinct light pastel hues, one per module; calm blue-grey center. */
-
-
-/* Sculpted 3D honeycomb tiles: raised pastel faces, beveled highlights and deep lower edges. */
-
-
-
-/* Regular, enlarged dashboard hexagons with hue-matched darker outlines. */
-
-
-
-/* Supplied 3D light module diagram with accessible interactive hotspots. */
-
-
-
-/* Keep the module menu as an overlay so opening it never reflows the header. */
-
-
-
-/* Reliable controlled module dropdown: overlay only, never resize the header. */
-
-
-
-/* Keep the supplied 3D twelve-module diagram visible in the dashboard layout. */
-
-
-
 /* Mobile/tablet layout correction: remove the desktop side-rail reservation
    and keep every dashboard section inside the actual viewport width. */
-@media (max-width: 1024px){html,body,#root{
+@media (max-width: 1024px){
+  html, body, #root {
     width: 100%;
     max-width: 100%;
     min-width: 320px;
   }
-body{
+  body {
     overflow-x: clip;
   }
-.app-shell{
+  .app-shell {
     width: 100%;
     max-width: 100%;
     margin-inline: auto;
     padding: 0 14px 28px;
     overflow-x: clip;
   }
-.app-shell > footer{
+  .app-shell > :not(.topbar):not(.floating-calculator):not(footer),
+  .app-shell > footer {
     margin-inline: 0 !important;
     min-width: 0;
     max-width: 100%;
   }
-.section-head,.kpis,.page-heading,.projects-page,.steel-group-page{
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1001;
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: 8px 12px;
+    padding: 10px 0;
+  }
+  .topbar .brand {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .page-language-switch {
+    position: static;
+    inset: auto;
+    transform: none;
+    flex: 0 0 auto;
+  }
+  .main-nav {
+    position: static;
+    inset: auto;
+    order: 3;
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: visible;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 5px 1px 8px;
+    border-radius: 10px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .main-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .main-nav .nav-item,
+  .main-nav .nav-dropdown {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: max-content;
+  }
+  .main-nav .nav-item {
+    white-space: nowrap;
+    justify-content: center;
+    padding: 9px 11px;
+  }
+  .main-nav .nav-dropdown > .nav-module-toggle {
+    width: auto;
+    white-space: nowrap;
+  }
+  .main-nav .nav-dropdown.is-open > .nav-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    inset-inline-start: 0;
+    width: min(360px, calc(100vw - 28px));
+    max-height: min(60vh, 340px);
+    overflow: auto;
+  }
+  .hero,
+  .section-head,
+  .kpis,
+  .analytics,
+  .page-heading,
+  .projects-page,
+  .steel-group-page {
     min-width: 0;
     max-width: 100%;
-  }}
+  }
+  .hero {
+    width: 100%;
+    margin-inline: 0;
+  }
+  .dashboard-image-art,
+  .dashboard-diagram-stage {
+    max-width: 100%;
+  }
+}
 @media (max-width: 650px){.app-shell{
     padding: 0 12px 24px;
   }
@@ -1098,16 +1092,6 @@ body{
     min-width: 0;
     overflow-wrap: anywhere;
   }}
-
-
-
-/* MOD-04 KPI direction selector */
-
-
-/* MOD-05 ISO 50000 utility performance workspace */
-
-
-
 /* Per-module capabilities, differentiation and market benchmarking */
 .module-capabilities-card{margin:22px 0 18px;padding:clamp(16px,2.4vw,25px);border:1px solid var(--border,#dbe3eb);border-radius:18px;background:linear-gradient(145deg,#f8fbfd 0%,#fff 58%,#f6f9fc 100%);box-shadow:0 8px 24px rgba(31,55,78,.055);color:var(--text,#263445)}
 .module-capabilities-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
@@ -1126,9 +1110,6 @@ body{
 .module-capabilities-grid{grid-template-columns:1fr}
 .module-capability-column:last-child{grid-column:auto}
 .module-capability-column{padding:13px}}
-
-
-
 /* Consistent module exports: Excel workbook and browser PDF print layout. */
 .module-export-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:12px 0 18px;padding:10px 12px;border:1px solid var(--workspace-border,var(--line));border-radius:12px;background:var(--workspace-surface,var(--surface))}
 .module-export-actions>span{margin-inline-end:auto;color:var(--muted);font-size:11px;font-weight:700}
@@ -1145,27 +1126,7 @@ body *{visibility:hidden!important}
 [data-module-export-root] h1,[data-module-export-root] h2,[data-module-export-root] h3{break-after:avoid-page;color:#111!important}
 [data-module-export-root] p,[data-module-export-root] span,[data-module-export-root] small,[data-module-export-root] label{color:#222!important}
 [data-module-export-root] input,[data-module-export-root] select,[data-module-export-root] textarea{border:0!important;background:transparent!important;color:#111!important}}
-
-
-
-/* Responsive enterprise module launcher: SAP Fiori-inspired grouping with Pishran honeycomb accents. */
-
-
-
-
-
-/* Modern module-code badge: replace the decorative polygon with a refined rounded chip. */
-
-
-/* MOD-05 industrial energy dashboard: inspired by EnergyCAP utility analytics and Siemens process monitoring. */
-
-
-
-/* MOD-05 energy reporting and print/PDF presentation */
 @media print{@page{size:A4;margin:14mm}}
-
-
-
 /* Project creation entry follows the same compact, tactile card language as module launchers. */
 .project-create-launcher{position:relative;isolation:isolate;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:18px;margin:24px 0 30px;padding:clamp(18px,2.4vw,27px);border:1px solid #d5e0e7;border-radius:20px;background:linear-gradient(150deg,#fff 0%,#f8fafc 72%,#eef3f7 100%);box-shadow:0 7px 18px rgba(36,58,76,.07),inset 0 1px 0 rgba(255,255,255,.9);color:#263d50;overflow:hidden}
 .project-create-launcher::before{content:"";position:absolute;inset-inline-end:-24px;top:-34px;width:130px;height:130px;z-index:-1;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:linear-gradient(145deg,rgba(238,190,73,.22),rgba(213,91,57,.09));transform:rotate(15deg)}
@@ -1183,8 +1144,6 @@ body *{visibility:hidden!important}
 .project-create-copy h1{font-size:16px}
 .project-create-copy p{font-size:10px;line-height:1.7}
 .project-create-action{grid-column:1/-1;justify-self:stretch;min-height:45px;padding:10px 14px;font-size:12px}}
-
-
 /* Feasibility and technical/economic assessment launcher: aligned with module cards. */
 .feasibility-launcher-card{position:relative;isolation:isolate;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px;margin:24px 0 30px;padding:clamp(18px,2.4vw,27px);border:1px solid #d5e0e7;border-radius:20px;background:linear-gradient(150deg,#fff 0%,#f8fafc 72%,#f1f5f8 100%);box-shadow:0 7px 18px rgba(36,58,76,.07),inset 0 1px 0 rgba(255,255,255,.9);color:#263d50;overflow:hidden}
 .feasibility-launcher-card::before{content:"";position:absolute;inset-inline-end:-24px;top:-34px;width:130px;height:130px;z-index:-1;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:linear-gradient(145deg,rgba(238,190,73,.22),rgba(213,91,57,.09));transform:rotate(15deg)}
@@ -1214,18 +1173,12 @@ body *{visibility:hidden!important}
 .feasibility-launcher-copy p{font-size:9px}
 .feasibility-project-count{grid-column:1;grid-row:2;min-width:76px}
 .feasibility-launcher-action{grid-column:2;grid-row:2;width:100%;font-size:11px}}
-
-
 /* Make the entire feasibility launcher a single clear navigation target. */
 .feasibility-launcher-card{cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
 .feasibility-launcher-card:hover{transform:translateY(-2px);border-color:#b7cbd8;box-shadow:0 12px 24px rgba(36,58,76,.11),inset 0 1px 0 rgba(255,255,255,.9)}
 .feasibility-launcher-card:focus-visible{outline:3px solid rgba(59,125,162,.3);outline-offset:3px}
 .projects-head-actions .projects-head-create{background:linear-gradient(135deg,#fff4c7 0%,#ffe7a0 100%);border:1px solid #e8cf7d;color:#70551b;box-shadow:0 3px 9px rgba(163,127,38,.12)}
 .projects-head-actions .projects-head-create:hover{background:linear-gradient(135deg,#ffefb3 0%,#ffdf82 100%);border-color:#d8bb5c;box-shadow:0 6px 14px rgba(163,127,38,.18)}
-
-
-
-/* Color-coded module marks with a restrained heartbeat pulse. */
 .feasibility-launcher-icon{
   color:#d18b27;
   background:linear-gradient(145deg,#fff8df 0%,#ffe8b5 100%);
@@ -1242,20 +1195,37 @@ body *{visibility:hidden!important}
   34%{transform:scale(1)}
 }
 @media(prefers-reduced-motion:reduce){.feasibility-launcher-icon{animation:none}}
-
-
-
 /* Mobile header alignment: language control on the left, Pishran brand on the right. */
-
-
-
-/* Module identifiers are plain text only: no polygon, chip, badge, border or background. */
-
-
-/* Compact green superscript version beside the Pishran wordmark. */
-
-
-
+@media(max-width:900px){
+  .topbar{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    align-items:center;
+    gap:10px 12px;
+  }
+  .topbar .page-language-switch{
+    position:static;
+    grid-column:1;
+    grid-row:1;
+    justify-self:start;
+    align-self:center;
+    transform:none;
+    margin:0;
+  }
+  .topbar .brand{
+    grid-column:2;
+    grid-row:1;
+    justify-self:end;
+    margin:0;
+    text-align:right;
+  }
+  .topbar .main-nav{
+    grid-column:1 / -1;
+    grid-row:2;
+    order:initial;
+    width:100%;
+  }
+}
 /* Modern, high-contrast navigation for the ranking method groups. */
 .ranking-category-tabs{
   display:grid;
@@ -1324,16 +1294,11 @@ body *{visibility:hidden!important}
 .ranking-method-tab{min-height:60px;padding:10px}}
 @media(prefers-reduced-motion:reduce){.ranking-category-tab,.ranking-method-tab{transition:none}
 .ranking-category-tab:hover,.ranking-method-tab:hover{transform:none}}
-
-
-
 /* Keep project-card backgrounds beige despite earlier theme-specific surface rules. */
 :root:not([data-theme="dark"]) .project-card,:root[data-theme="dark"] .project-card,:root .module-workspace-item{
   background: #f4eddf !important;
   border-color: #e5d9c4 !important;
 }
-
-
 /* Advanced ranking method tabs visually join the selected method panel. */
 .ranking-method-selector{margin-top:8px}
 .ranking-method-tabs{display:flex;justify-content:flex-start;align-items:flex-end;gap:8px;margin:0;padding:0 14px;position:relative;z-index:1}
@@ -1351,9 +1316,6 @@ body *{visibility:hidden!important}
 .module-capabilities-disclosure[open]>.module-capabilities-summary::after{transform:rotate(90deg)}
 .module-capabilities-summary:focus-visible{outline:2px solid #36769a;outline-offset:-3px}
 .module-capabilities-body{padding:0 clamp(14px,2.4vw,25px) clamp(14px,2.4vw,25px)}
-
-
-
 /* Project-scoped exports: print only the active project, never sibling projects or app chrome. */
 .module-export-print-title,.module-export-print-project-id{display:none}
 @media print{body.module-export-printing *{visibility:hidden!important}
@@ -1364,9 +1326,6 @@ body.module-export-printing .module-export-print-target .module-export-print-tit
 body.module-export-printing .module-export-print-target .module-export-print-project-id{display:block!important;visibility:visible!important;direction:ltr;text-align:start;margin:0 16px 10px;font-size:9px;color:#555}
 body.module-export-printing .module-export-print-target .module-export-actions{display:none!important}
 body.module-export-printing .module-export-print-target button,body.module-export-printing .module-export-print-target input,body.module-export-printing .module-export-print-target select,body.module-export-printing .module-export-print-target textarea{print-color-adjust:exact}}
-
-
-
 /* Unified tab-and-panel shells: active tab sits on the same visual frame as its content. */
 .ranking-category-tabs{position:relative;z-index:2;align-items:flex-end;gap:8px;margin:0;padding:0 14px;border:1px solid var(--workspace-border,var(--line));border-bottom:0;border-radius:14px 14px 0 0;background:var(--workspace-surface,var(--surface))}
 .ranking-category-tab{margin-bottom:-1px;border-radius:11px 11px 0 0}
@@ -1382,9 +1341,6 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 @media(max-width:700px){.ranking-category-tabs,.module-capabilities-tabs{gap:5px;padding-inline:7px;overflow-x:auto;overscroll-behavior-x:contain}
 .ranking-category-tab{min-width:0}
 .ranking-category-tabs+.ranking-method-intro,.module-capabilities-tabs+.module-capabilities-grid{padding:12px}}
-
-
-
 /* Soft continuous frames joining ranking tabs to their content; replaces the previous dark outline. */
 :root{--tab-frame-outline:#c8d6df}
 .ranking-category-tabs{
@@ -1438,13 +1394,6 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 @media(max-width:700px){.ranking-method-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .ranking-method-tab{width:100%;height:68px;min-height:68px}}
 @media(prefers-reduced-motion:reduce){.ranking-method-tab{transition:none}}
-
-
-
-/* MOD-03 production project cards: align their visual hierarchy with ranking projects. */
-
-
-
 /* Keep each module tab's selected surface visually continuous with its content panel. */
 :root{--module-tab-selected-bg:#e8f0f5;--module-tab-selected-border:#c8d6df}
 .module-capabilities-tabs button.active,.ranking-category-tab.is-active{
@@ -1470,9 +1419,6 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 .ranking-method-tabs:has(.ranking-method-tab--topsis-ahp-bwm.is-active)+.ranking-method-content{
   background:color-mix(in srgb,#168b9b 9%,#fff);
 }
-
-
-
 /* Keep project-name fields and create actions dimensionally aligned across modules. */
 .module-create-form>div{align-items:stretch}
 .module-create-form input,.module-create-form button{
@@ -1484,9 +1430,6 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 .module-create-form button{padding-block:10px}
 @media(max-width:900px){.module-create-form>div{align-items:stretch}
 .module-create-form input,.module-create-form button{width:100%;min-height:48px;height:48px}}
-
-
-
 /* Use one identical corner treatment for every ranking-method option. */
 .ranking-method-tabs .ranking-method-tab,.ranking-method-tabs .ranking-method-tab.is-active,.ranking-method-tabs .ranking-method-tab:hover,.ranking-method-tabs .ranking-method-tab:focus-visible{
   border-radius:12px!important;
@@ -1494,9 +1437,6 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 @media(max-width:700px){.ranking-method-tabs .ranking-method-tab,.ranking-method-tabs .ranking-method-tab.is-active,.ranking-method-tabs .ranking-method-tab:hover,.ranking-method-tabs .ranking-method-tab:focus-visible{
     border-radius:12px!important;
   }}
-
-
-
 /* COMFAR source-report reference panel inside imported feasibility projects. */
 .comfar-reference-panel{
   margin:0 0 18px;
@@ -1571,8 +1511,6 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 .comfar-reference-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
 .comfar-reference-groups{grid-template-columns:1fr}}
 @media(max-width:420px){.comfar-reference-meta{grid-template-columns:1fr}}
-
-
 /* spreadsheet-style entry (paste from Excel, Enter navigation) */
 .fw-pasted{animation:fw-paste-flash 1.2s ease-out}
 @keyframes fw-paste-flash{0%{background:#d8f5e3;box-shadow:0 0 0 2px #2e9d62}100%{background:inherit;box-shadow:none}}
