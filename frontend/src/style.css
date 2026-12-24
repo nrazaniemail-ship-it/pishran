@@ -1523,3 +1523,6 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 #fw-fill-bar button:nth-child(2){background:#3b5b8a}
 #fw-fill-bar button:hover,#fw-fill-bar button:focus-visible{filter:brightness(1.12);outline:2px solid #fff;outline-offset:1px}
 @media (max-width:480px){#fw-fill-bar button{padding:9px 12px;font-size:13px}}
+.module-capabilities-heading{display:grid;gap:4px;margin:0 0 14px}
+.module-capabilities-eyebrow{font-size:12px;font-weight:800;letter-spacing:.04em;color:#36769a}
+.module-capabilities-heading h2{margin:0;font-size:20px;color:#285f80}

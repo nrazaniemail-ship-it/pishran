@@ -21,6 +21,9 @@ export default function ComfarReferencePanel({ baseline, language = 'fa' }: Prop
     metric('وام کوتاه‌مدت', 'Short-term loans', money(baseline.shortTermDebt)),
     metric('کل منابع تأمین مالی گزارش', 'Total financing sources in report', money(baseline.totalFunding)),
     metric('اختلاف کل سرمایه‌گذاری و منابع گزارش', 'Difference between total investment and reported financing', money(baseline.totalInvestment - baseline.totalFunding)),
+    ...(Math.abs((baseline.totalInvestment - baseline.totalFunding) - (baseline.workingCapital - baseline.shortTermDebt)) < 1
+      ? [metric('تبیین اختلاف', 'Explanation', t('بخشی از سرمایه در گردش که وام کوتاه‌مدت پوشش نمی‌دهد از جریان نقد عملیاتی تأمین می‌شود؛ اختلاف خطای داده نیست.', 'The working-capital share not covered by the short-term loan is funded from operating cash flow; the gap is not a data error.'))]
+      : []),
   ]
   const operations = [
     metric('درآمد فروش', 'Sales revenue', `${number(baseline.firstYearRevenue)} / ${number(baseline.referenceRevenue)} / ${number(baseline.lastYearRevenue)} ${baseline.currency}`),

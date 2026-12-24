@@ -466,8 +466,12 @@ export default function RankingModule({ language, registerBackHandler, onBack }:
     <details className="module-capabilities-card module-capabilities-disclosure">
       <summary className="module-capabilities-summary">{isEn ? 'Comparative assessment & market position — Ranking module' : 'ارزیابی تطبیقی و جایگاه بازار ماژول رتبه بندی'}</summary>
       <div className="module-capabilities-body">
+        <div className="module-capabilities-heading">
+          <span className="module-capabilities-eyebrow">MOD-10 · {isEn ? 'MARKET POSITION & BENCHMARKING' : 'ارزیابی تطبیقی و جایگاه بازار'}</span>
+          <h2 id="module-capabilities-title">{isEn ? 'Comparative assessment & market position — Ranking module' : 'ارزیابی تطبیقی و جایگاه بازار ماژول رتبه بندی'}</h2>
+        </div>
         <div className="module-capabilities-tabs" role="tablist" aria-label={isEn ? 'Module evaluation sections' : 'بخش‌های ارزیابی ماژول'}>
-          <button type="button" role="tab" id="module-tab-assessment" aria-selected={tab === 'assessment'} aria-controls="module-panel-assessment" className={tab === 'assessment' ? 'active' : ''} onClick={() => setTab('assessment')}>{isEn ? 'Evaluation' : 'ارزیابی'}</button>
+          <button type="button" role="tab" id="module-tab-assessment" aria-selected={tab === 'assessment'} aria-controls="module-panel-assessment" className={tab === 'assessment' ? 'active' : ''} onClick={() => setTab('assessment')}>{isEn ? 'Comparative assessment' : 'ارزیابی تطبیقی'}</button>
           <button type="button" role="tab" id="module-tab-market" aria-selected={tab === 'market'} aria-controls="module-panel-market" className={tab === 'market' ? 'active' : ''} onClick={() => setTab('market')}>{isEn ? 'Market position' : 'جایگاه بازار'}</button>
         </div>
         {tab === 'assessment'
