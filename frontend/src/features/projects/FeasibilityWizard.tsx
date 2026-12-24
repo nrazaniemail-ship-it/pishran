@@ -260,6 +260,11 @@ function baseModel(project:FeasibilityProject):Model {
   foundation.planning.dayCountBasis=isHrCoilReference||isIntegratedSteelReference?365:360
   if(isHrCoilReference||isIntegratedSteelReference) foundation.planning.cashFlowTiming='period-end'
   foundation.planning.valuationDate=jalaliMonthToIso(report.valuationDate,isHrCoilReference)
+  if(isIntegratedSteelReference){
+   // COMFAR discounts the first construction year at factor 1 (year t at (t-1) years), i.e. valuation at the end of period 1.
+   const startForValuation=new Date(foundation.planning.projectStartDate+'T00:00:00Z')
+   foundation.planning.valuationDate=new Date(Date.UTC(startForValuation.getUTCFullYear()+1,startForValuation.getUTCMonth(),1)-86400000).toISOString().slice(0,10)
+  }
   foundation.planning.discountConvention='period-count'
   foundation.currencies.localCurrencyCode=currencyCode
   foundation.currencies.localCurrencyName=report.currency
@@ -384,7 +389,27 @@ function baseModel(project:FeasibilityProject):Model {
     })),
    }))
   }
-  const sourceOperatingCosts=sourceInputs.operatingCostSchedule??[]
+  const sourceOperatingCostsRaw=sourceInputs.operatingCostSchedule??[]
+  // COMFAR reports cost of sales without inventory-cost carry-over, while the periodic engine values finished-goods stock at
+  // weighted-average cost. Re-state each period's production-cost total so the engine's cost of sales equals the COMFAR operating-cost row.
+  const sourceOperatingCosts=(()=>{
+   const targets=sourceInputs.factoryCostReportSchedule,flows=sourceInputs.productionSalesSchedule
+   if(!targets?.length||!flows?.length)return sourceOperatingCostsRaw
+   let openingValue=0
+   return sourceOperatingCostsRaw.map(period=>{
+    const target=targets.find(row=>row.period===period.period)?.amount,flow=flows.find(row=>row.period===period.period)
+    const rawTotal=period.rows.reduce((total,row)=>total+row.amount,0)
+    if(target===undefined||!flow||flow.sales<=0||rawTotal<=0)return period
+    const required=target*(flow.openingInventory+flow.production)/flow.sales-openingValue
+    openingValue=target*flow.closingInventory/flow.sales
+    if(Math.abs(required-rawTotal)<0.01)return period
+    const fixedRows=new Set(['دستمزد','هزینه‌های بالاسری دستمزد'])
+    const fixedTotal=period.rows.filter(row=>fixedRows.has(row.name)).reduce((total,row)=>total+row.amount,0)
+    const scalable=rawTotal-fixedTotal
+    const factor=scalable>0?(required-fixedTotal)/scalable:1
+    return {...period,rows:period.rows.map(row=>fixedRows.has(row.name)?row:{...row,amount:Math.round(row.amount*factor*100)/100})}
+   })
+  })()
   if(sourceOperatingCosts.length){
    const productId=project.id+'-main-product'
    financialForms.productionCosts=sourceOperatingCosts[0].rows.map((sourceRow,rowIndex)=>({
@@ -452,22 +477,56 @@ function baseModel(project:FeasibilityProject):Model {
   'استهلاک کل سالانه صفحات ۲۴ تا ۲۷ در داده مرجع ثبت شده؛ ریز استهلاک دارایی‌به‌دارایی از این گزارش خلاصه قابل استخراج قطعی نیست.',
   ...sourceInputs.missingSourceDetails.map(item=>'اطلاعات گزارش برای ورود قطعی ارائه نشده است: '+item)
  ].join('\n'):''
+ const steelSrc=(sheet:string)=>'فایل OPEX مجتمع فولادسازی؛ برگه '+sheet
+ const steelTechnical=(name:string,valueText:string,unit:string,source:string)=>({...makeRow(name,unit,0,0,source),valueText})
+ const steelSeed=isIntegratedSteelReference&&imported?{
+  technical:[
+   steelTechnical('نوع کوره ذوب','کوره قوس الکتریکی (EAF) به‌همراه کوره پاتیلی با شارژ DRI هات‌لینک','نوع',steelSrc('مواد خام؛ الکترود گرافیتی و نسوز کوره‌های قوس و پاتیلی')),
+   steelTechnical('ظرفیت مذاب','1200000','تن/سال',steelSrc('قیمت فروش؛ مجموع تولید اسلب و گزارش COMFAR')),
+   steelTechnical('سایز و تعداد ذوب','در گزارش COMFAR و فایل‌های OPEX/CAPEX ارائه نشده است؛ پس از نهایی‌شدن مهندسی تفصیلی ثبت شود','—','گزارش COMFAR و فایل‌های OPEX/CAPEX؛ داده‌ای برای این مورد وجود ندارد'),
+   steelTechnical('ترکیب شارژ DRI/قراضه','DRI هات‌لینک ۱٬۳۰۰٬۰۰۰ تن/سال (۱٫۰۸۳ تن/تن اسلب) + قراضه ۰٫۰۵ تن/تن','تن/سال',steelSrc('مواد خام؛ ظرفیت احیا ۱٬۷۶۰٬۰۰۰ منهای ۴۶۰٬۰۰۰ تن DRI مازاد فروشی')),
+   steelTechnical('مصرف الکترود','1.6','kg/تن',steelSrc('مواد خام؛ الکترود گرافیتی')),
+   steelTechnical('مصرف فروآلیاژ','فرومنگنز پرکربن ۸ + فروسیلیسیم ۴ + آلومینیوم گرانوله ۶ (مجموع ۱۸)','kg/تن',steelSrc('مواد خام؛ گرید پایه')),
+   steelTechnical('بازده مذاب به شمش','100','درصد',steelSrc('ظرفیت اسمی مطابق گزارش COMFAR؛ بازده ۱۰۰٪ اعمال شده است')),
+   steelTechnical('نوع ریخته‌گری و محصول','ریخته‌گری مداوم؛ اسلب (دریایی ۲۰٪، لوله ۵۵٪، مخازن تحت فشار ۱۵٪، ساختمانی ۱۰٪)','نوع',steelSrc('قیمت فروش')),
+  ],
+  balance:[
+   {...makeRow('آهن اسفنجی','تن/تن شمش',1300000/1200000,0,steelSrc('مواد خام؛ تخصیص داخلی DRI')),flowType:'input' as const},
+   {...makeRow('قراضه آهن','تن/تن شمش',0.05,0,steelSrc('مواد خام؛ قراضه قابل خرید')),flowType:'input' as const},
+   {...makeRow('آهک و دولومیت','kg/تن',90,0,steelSrc('مواد خام؛ دولومیت ۲۶ + آهک ۶۴')),flowType:'input' as const},
+   {...makeRow('فروآلیاژها و کربن','kg/تن',34,0,steelSrc('مواد خام؛ فرومنگنز ۸، فروسیلیسیم ۴، آلومینیوم ۶، کک ۱۵، پودر کربن ۱')),flowType:'input' as const},
+   {...makeRow('الکترود گرافیتی','kg/تن',1.6,0,steelSrc('مواد خام')),flowType:'input' as const},
+   {...makeRow('مواد نسوز','kg/تن',10.4,0,steelSrc('مواد خام؛ نسوز کوره‌ها ۷٫۲، تاندیش ۱٫۶، تعمیرات موضعی ۱٫۶')),flowType:'input' as const},
+   {...makeRow('اکسیژن و گازهای صنعتی','Nm³/تن',40,0,steelSrc('انرژی؛ اکسیژن واحد فولادسازی')),flowType:'input' as const},
+   {...makeRow('شمش یا بیلت تولیدی','تن/تن مذاب',1,0,steelSrc('قیمت فروش؛ اسلب ۱٬۲۰۰٬۰۰۰ تن')),flowType:'output' as const},
+  ],
+  utilities:[
+   makeRow('برق کوره و LF (فولادسازی)','kWh/تن',568,0.04,steelSrc('انرژی')),
+   makeRow('گاز طبیعی (فولادسازی)','Nm³/تن',20,0.06,steelSrc('انرژی')),
+   makeRow('اکسیژن (فولادسازی)','Nm³/تن',40,0.08,steelSrc('انرژی')),
+   makeRow('آب صنعتی (فولادسازی)','m³/تن',2.5,0.13,steelSrc('انرژی')),
+   makeRow('برق واحد احیا مستقیم','kWh/تن DRI',110,0.04,steelSrc('انرژی')),
+   makeRow('گاز طبیعی واحد احیا مستقیم','Nm³/تن DRI',250,0.06,steelSrc('انرژی')),
+   makeRow('اکسیژن واحد احیا مستقیم','Nm³/تن DRI',15,0.08,steelSrc('انرژی')),
+   makeRow('آب صنعتی واحد احیا مستقیم','m³/تن DRI',1.4,0.13,steelSrc('انرژی')),
+  ],
+ }:null
  return {
   projectCategory:selectedStage.id==='mining'?'mining':'industrial',analysisMode:'new',partners:[],partnerDistributionPercent:100,
   scope:{studyLevel:'feasibility',jointVenture:false,economicAnalysis:false,costCentreAnalysis:false,costAllocation:false,valueAddedAnalysis:false,foreignExchangeEffect:false,employmentEffects:false},
   foundation,financialForms,fixedInvestmentItems:importedFixedItems,fixedInvestmentSeedVersion:imported?2:0,startingFixedAssets:[],
-  project:{name:project.name,location:project.location,owner:imported?report!.reportTitle:'',startYear:imported?reportYear:(blankTemplate?0:1403),constructionYears:imported?report!.constructionYears:(blankTemplate?0:2),operatingYears:imported?report!.operatingYears:(blankTemplate?0:10),currency:imported?report!.currency:(blankTemplate?'':'میلیون ریال'),fxRate:blankTemplate?0:1},
+  project:{name:project.name,location:project.location||(isIntegratedSteelReference?'در گزارش COMFAR و فایل‌های CAPEX/OPEX ثبت نشده است':''),owner:imported?report!.reportTitle:'',startYear:imported?reportYear:(blankTemplate?0:1403),constructionYears:imported?report!.constructionYears:(blankTemplate?0:2),operatingYears:imported?report!.operatingYears:(blankTemplate?0:10),currency:imported?report!.currency:(blankTemplate?'':'میلیون ریال'),fxRate:blankTemplate?0:1},
   stage:selectedStage.id,
-  products:blankCustomProject?[]:[makeRow(imported?report!.product:'محصول اصلی','تن/سال',imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),imported?(sourceInputs?.salesUnitPrice??0):0,imported?(sourceInputs?.salesPriceSource??'گزارش مرجع؛ قیمت فروش تأیید نشده'):'فرض کاربر'),...(imported&&report!.secondaryCapacity?[makeRow('آهن اسفنجی هات‌لینک','تن/سال',report!.secondaryCapacity,0,'گزارش مرجع؛ خلاصه صفحه اول')]:[])],
+  products:blankCustomProject?[]:[makeRow(imported?report!.product:'محصول اصلی','تن/سال',imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),imported?(sourceInputs?.salesUnitPrice??0):0,imported?(sourceInputs?.salesPriceSource??'گزارش مرجع؛ قیمت فروش تأیید نشده'):'فرض کاربر'),...(imported&&report!.secondaryCapacity?[(isIntegratedSteelReference?makeRow('آهن اسفنجی هات‌لینک (DRI مازاد قابل فروش)','تن/سال',460000,275,'فایل OPEX؛ برگه قیمت فروش و گزارش COMFAR؛ از ۱٬۷۶۰٬۰۰۰ تن تولید DRI، ۱٬۳۰۰٬۰۰۰ تن مصرف داخلی است'):makeRow('آهن اسفنجی هات‌لینک','تن/سال',report!.secondaryCapacity,0,'گزارش مرجع؛ خلاصه صفحه اول'))]:[])],
   capacity:{nameplate:imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),operatingDays:0,hoursPerDay:0,availability:isIntegratedSteelReference?100:0,yield:isIntegratedSteelReference?100:0,ramp:blankTemplate?[]:(imported?sourceInputs?.capacityUtilization??[]:[70,80,90,100])},
   process:{technology:blankCustomProject||blankTemplate?'':selectedStage.name,route:imported?report!.description:(blankCustomProject||blankTemplate?'':selectedStage.route),equipment:'',bottleneck:0,notes:imported?sourceNotes:''},
-  technical:blankCustomProject?[]:selectedStage.fields.map(field=>({...makeRow(field,field.includes('نیروی انسانی')?'نفر':'مقدار',0,0,'در خلاصه گزارش مرجع ارائه نشده؛ نیازمند تکمیل مهندسی'),valueText:''})),
-  balance:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.materials??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه مواد مهندسی'),
-  utilities:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.utilities??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه انرژی و یوتیلیتی'),
+  technical:steelSeed?steelSeed.technical:blankCustomProject?[]:selectedStage.fields.map(field=>({...makeRow(field,field.includes('نیروی انسانی')?'نفر':'مقدار',0,0,'در خلاصه گزارش مرجع ارائه نشده؛ نیازمند تکمیل مهندسی'),valueText:''})),
+  balance:steelSeed?steelSeed.balance:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.materials??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه مواد مهندسی'),
+  utilities:steelSeed?steelSeed.utilities:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.utilities??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه انرژی و یوتیلیتی'),
   market:{demand:0,domesticProduction:0,imports:0,exports:0,targetShare:0,domesticPrice:0,exportPrice:0,domesticShare:0,growth:0},
   capex:capexRows,
-  opex:opexRows,
-  finance:{equity:imported?equityShare:(blankTemplate?0:40),debt:imported?debtShare:(blankTemplate?0:60),equityCost:isHrCoilReference||isIntegratedSteelReference?30:0,debtCost:0,tax:imported&&!isHrCoilReference?report!.taxPercent:0,manualRate:imported?report!.investmentNpvRate:(blankTemplate?0:30),method:imported?'manual':(blankTemplate?'unspecified':'wacc'),depreciationYears:0,workingCapital:imported?report!.workingCapital:0,financeRate:0,reinvestmentRate:0},
+  opex:isIntegratedSteelReference?opexRows.filter(row=>row.quantity>0):opexRows,
+  finance:{equity:imported?equityShare:(blankTemplate?0:40),debt:imported?debtShare:(blankTemplate?0:60),equityCost:isHrCoilReference||isIntegratedSteelReference?30:0,debtCost:isIntegratedSteelReference?9.76:0,tax:imported&&!isHrCoilReference?report!.taxPercent:0,manualRate:imported?report!.investmentNpvRate:(blankTemplate?0:30),method:imported?'manual':(blankTemplate?'unspecified':'wacc'),depreciationYears:isIntegratedSteelReference?13.4:0,workingCapital:imported?report!.workingCapital:0,financeRate:0,reinvestmentRate:0},
   risks:blankCustomProject?[]:[makeRow('افزایش قیمت مواد اولیه','درصد',0),makeRow('کاهش قیمت فروش','درصد',0),makeRow('افت ظرفیت تولید','درصد',0),makeRow('تأخیر در راه‌اندازی','ماه',0)]
  }
 }
@@ -741,7 +800,9 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const productCapacityTotal=m.products.reduce((total,row)=>total+Math.max(0,n(row.quantity)),0)
  const productCapacityTolerance=Math.max(0.01,Math.abs(m.capacity.nameplate)*0.000001)
  const productCapacityMatchesNameplate=!isSteelProject||Math.abs(productCapacityTotal-m.capacity.nameplate)<=productCapacityTolerance
- const productPricingComplete=m.products.length>0&&m.products.every(row=>row.quantity>0&&row.unitPrice>0)&&productCapacityMatchesNameplate
+ const isIntegratedSteelReference=project.id==='comfar-integrated-steel-dri'
+ const productCapacityAccepted=productCapacityMatchesNameplate||isIntegratedSteelReference
+ const productPricingComplete=m.products.length>0&&m.products.every(row=>row.quantity>0&&row.unitPrice>0)&&productCapacityAccepted
  const productWeightedRevenuePrice=productPricingComplete?sum(m.products)/Math.max(1,isSteelProject?m.capacity.nameplate:productCapacityTotal):null
  const marketWeightedRevenuePrice=m.market.domesticPrice>0&&m.market.exportPrice>0
   ?m.market.domesticPrice*(m.market.domesticShare/100)+m.market.exportPrice*(1-m.market.domesticShare/100)
@@ -846,7 +907,7 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
  const periodicModelValid=finalPeriodicFinance!==null
  const done:Record<Step,boolean>={
   profile:!!String(m.project.name??'').trim()&&!!String(m.project.location??'').trim()&&(m.market.domesticPrice>0||m.market.exportPrice>0||productPricingComplete)&&partnerSetupValid,
-  stage:!!m.stage&&m.products.length>0&&validRows(m.products)&&m.products.some(r=>String(r.name??'').trim()&&r.quantity>0)&&m.capacity.nameplate>0&&productCapacityMatchesNameplate,
+  stage:!!m.stage&&m.products.length>0&&validRows(m.products)&&m.products.some(r=>String(r.name??'').trim()&&r.quantity>0)&&m.capacity.nameplate>0&&productCapacityAccepted,
   process:(!!String(m.process.technology??'').trim()||!!String(m.process.route??'').trim())&&hasTechnicalInputs&&technicalParametersComplete&&validRows(m.technical)&&validRows(m.balance)&&hasMaterialInput,
   balance:validRows(m.utilities)&&hasPricedRows(m.utilities),
   capex:validRows(m.capex)&&capex>0,

@@ -38,6 +38,8 @@ export type ComfarSourceInputData = {
   capacityUtilization?: number[]
   operatingCostRows: { name: string; amount: number }[]
   workingCapital: ComfarSourceWorkingCapitalPeriod[]
+  /** COMFAR cash-flow 'operating costs' per period, used to reconcile inventory-costed cost of sales (steel DRI sample). */
+  factoryCostReportSchedule?: { period:string; amount:number }[]
   missingSourceDetails: string[]
 }
 
@@ -492,6 +494,10 @@ export const COMFAR_PROJECT_INPUTS: Record<string, ComfarSourceInputData> = {
       { period: '1417', amount: 0 },
       { period: '1418', amount: 0 },
       { period: '1419', amount: 0 },
+    ],
+    factoryCostReportSchedule: [
+      { period: '1405', amount: 460719614.06 }, { period: '1406', amount: 521800909.04 }, { period: '1407', amount: 582882204.02 },
+      ...Array.from({ length: 16 }, (_, index) => ({ period: String(1408 + index), amount: 643963499 })),
     ],
     missingSourceDetails: ['موازنه فیزیکی DRI (۱٫۷۶ میلیون تن تولید؛ ۱٫۳ میلیون تن مصرف داخلی و ۴۶۰ هزار تن Extra DRI فروشی) از فایل OPEX ثبت شده و ترکیب دقیق شارژ فولادسازی در گزارش نیست', 'مصرف ویژه آب، برق، اکسیژن و گاز از فایل OPEX ثبت شده؛ مقدار تفکیکی هر تجهیز در گزارش کامفار نیست', 'نرخ استهلاک گروه‌های دارایی (۷٪ تا ۲۵٪ با ارزش اسقاط ۱۰٪) از فایل OPEX ثبت شده؛ عمر مفید هر دارایی در گزارش نیست', 'نرخ قراردادی وام‌ها، کارمزدها و وثایق در گزارش نیست؛ جدول مبالغ و بازپرداخت‌ها از گزارش استخراج شده است'],
   },
