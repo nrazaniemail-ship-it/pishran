@@ -741,6 +741,8 @@ export type PeriodicProjectFinanceInput = {
   preOperatingCostIncludesCapitalizedInterest?: boolean
   /** Part of preOperatingCost that is interest/fees during construction paid in cash. COMFAR treats it as financing, so it is excluded from the before-financing project cash flow (but stays in cash, assets and equity flows). */
   preOperatingFinancingCostByPeriod?: number[]
+  /** Capitalised construction interest is rolled into the loan balance (non-cash), so it funds the matching pre-operating cost. */
+  capitalizedInterestFinancedByLoan?: boolean
   /** COMFAR convention: loan interest during construction periods is paid in cash and added to deferred pre-production assets (not expensed, loan balance unchanged). */
   capitalizeConstructionInterestToAsset?: boolean
   /** Length in years of the COMFAR 'short NPV' horizon (whole periods that end within it). */
@@ -1482,7 +1484,7 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
     const periodCashChange = revenue[index] + otherIncome + shortTermDepositInterest[index] - costOfGoodsSold - abnormalWasteExpense - periodTax.tax
       - interestExpense - principal - fixedInvestment[index] - cashPreOperatingCost - maintenanceCapex[index]
       - changeInWorkingCapital + assetSale.saleProceeds + terminalSalvage + debtDrawdown
-      + equityContribution[index] + equityWorkingCapitalContributionAmount
+      + equityContribution[index] + equityWorkingCapitalContributionAmount + (input.capitalizedInterestFinancedByLoan ? capitalizedInterest : 0)
     const closingCash = cashBalance + periodCashChange
     const fundingGap = Math.max(0, -closingCash)
     peakFundingGap = Math.max(peakFundingGap, fundingGap)

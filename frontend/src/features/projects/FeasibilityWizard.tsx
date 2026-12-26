@@ -247,7 +247,7 @@ function baseModel(project:FeasibilityProject):Model {
       :String(operationEndParts[0]+1)+'/'+String(operationEndParts[1]))
     :report.operationEnd
   foundation.planning.projectEndDate=jalaliMonthToIso(liquidationEnd,true)
-  if(isIntegratedSteelReference){
+  if(!isHrCoilReference){
    // Jalali years start on 21 March, but the Gregorian-month fiscal calendar (start month = 3) would add a partial
    // 20th period. Align to whole Gregorian-month boundaries so the calendar has exactly the report's 19 periods.
    foundation.planning.projectStartDate=foundation.planning.projectStartDate.slice(0,8)+'01'
@@ -257,13 +257,13 @@ function baseModel(project:FeasibilityProject):Model {
   foundation.planning.fiscalYearStartMonth=3
   foundation.planning.balanceDateMonth=3
   foundation.planning.balanceDateDay=20
-  foundation.planning.dayCountBasis=isHrCoilReference||isIntegratedSteelReference?365:360
-  if(isHrCoilReference||isIntegratedSteelReference) foundation.planning.cashFlowTiming='period-end'
+  foundation.planning.dayCountBasis=365
+  foundation.planning.cashFlowTiming='period-end'
   foundation.planning.valuationDate=jalaliMonthToIso(report.valuationDate,isHrCoilReference)
-  if(isIntegratedSteelReference){
-   // COMFAR discounts the first construction year at factor 1 (year t at (t-1) years), i.e. valuation at the end of period 1.
-   const startForValuation=new Date(foundation.planning.projectStartDate+'T00:00:00Z')
-   foundation.planning.valuationDate=new Date(Date.UTC(startForValuation.getUTCFullYear()+1,startForValuation.getUTCMonth(),1)-86400000).toISOString().slice(0,10)
+  if(!isHrCoilReference){
+   // COMFAR discounts the year of the valuation date at factor 1: valuation at the end of that Jalali fiscal year, i.e. the last February day.
+   const valuationYear=Number(String(report.valuationDate).split('/').pop())
+   if(Number.isFinite(valuationYear)&&valuationYear>1000)foundation.planning.valuationDate=new Date(Date.UTC(valuationYear+622,2,1)-86400000).toISOString().slice(0,10)
   }
   foundation.planning.discountConvention='period-count'
   foundation.currencies.localCurrencyCode=currencyCode
@@ -446,7 +446,7 @@ function baseModel(project:FeasibilityProject):Model {
   }
   // Construction-period working-capital balances are zero but the periodic engine needs an explicit row for every period.
   const padLeadingWcPeriods=(rows:Array<{period:string;amount:number}>)=>{
-   if(!isIntegratedSteelReference||!rows.length)return rows
+   if(!rows.length)return rows
    const first=Math.min(...rows.map(row=>Number(row.period)))
    return [...Array.from({length:Math.max(0,first-1)},(_,i)=>({period:String(i+1),amount:0})),...rows]
   }
@@ -511,6 +511,104 @@ function baseModel(project:FeasibilityProject):Model {
    makeRow('آب صنعتی واحد احیا مستقیم','m³/تن DRI',1.4,0.13,steelSrc('انرژی')),
   ],
  }:null
+
+ const rollSrc=(sheet:string)=>'فایل OPEX '+project.name.replace('طرح توسعه شرکت نورد زرین فجر گالوانیزه کاشان ـ ','')+'؛ برگه '+sheet
+ const rollTech=(name:string,valueText:string,unit:string,sheet:string)=>({...makeRow(name,unit,0,0,rollSrc(sheet)),valueText})
+ const rollIn=(name:string,unit:string,quantity:number,sheet:string)=>({...makeRow(name,unit,quantity,0,rollSrc(sheet)),flowType:'input' as const})
+ const rollOut=(name:string,unit:string,quantity:number,sheet:string)=>({...makeRow(name,unit,quantity,0,rollSrc(sheet)),flowType:'output' as const})
+ const rollingSeeds:Record<string,{technical:ReturnType<typeof rollTech>[];balance:Array<ReturnType<typeof rollIn>|ReturnType<typeof rollOut>>;utilities:ReturnType<typeof makeRow>[];finance:{equityCost:number;debtCost:number;depreciationYears:number}}>={
+  'comfar-hr-plate-250k':{
+   technical:[
+    rollTech('ابعاد و گرید اسلب ورودی','اسلب (تختال) فولادی؛ ۱٫۱۲۵ تن اسلب به ازای هر تن ورق؛ تأمین از فولاد خوزستان','نوع','مواد خام'),
+    rollTech('ظرفیت اسمی ورق','250000','تن/سال','قیمت فروش'),
+    rollTech('نیاز گاز کوره پیش‌گرم','۲۲۰۰ نرمال مترمکعب در ساعت با فشار ۱۶ بار؛ ۴۵ نرمال مترمکعب به ازای هر تن','Nm³/h','انرژی'),
+    rollTech('ضخامت ورق','۲۰ (میانگین ورق st37)','میلی‌متر','قیمت فروش'),
+    rollTech('روند تکمیل ظرفیت','سال اول ۷۰٪، دوم ۸۰٪، سوم ۹۰٪، چهارم ۱۰۰٪ (۱۷۵٬۰۰۰ تا ۲۵۰٬۰۰۰ تن)','درصد','قیمت فروش'),
+    rollTech('بازده محصول قابل فروش','۸۸٫۹ (۲۵۰٬۰۰۰ تن ورق از ۲۸۱٬۲۵۰ تن اسلب؛ ۳۱٬۲۵۰ تن ضایعات و محصول فرعی)','درصد','مواد خام و قیمت فروش'),
+    rollTech('مصرف ویژه برق و گاز','برق ۱۲۰ کیلووات‌ساعت و گاز ۴۵ نرمال مترمکعب به ازای هر تن','واحد بر تن','انرژی'),
+    rollTech('تعداد نیروی انسانی','287','نفر','نیروی انسانی'),
+   ],
+   balance:[
+    rollIn('اسلب (تختال) فولادی','تن/تن ورق',1.125,'مواد خام'),
+    rollIn('غلتک کاری','kg/تن',0.6,'مواد خام'),
+    rollIn('روغن هیدرولیک','لیتر/تن',0.06,'مواد خام'),
+    rollIn('روغن صنعتی','لیتر/تن',0.28,'مواد خام'),
+    rollIn('گریس','kg/تن',0.14,'مواد خام'),
+    rollOut('ورق فولادی','تن/تن ورق',1,'قیمت فروش'),
+    rollOut('محصولات فرعی (ضایعات پوسته، سر اسلب، سر و کنار ورق)','تن/تن ورق',0.125,'قیمت فروش'),
+   ],
+   utilities:[
+    makeRow('آب صنعتی','m³/تن',0.8,0.056221,rollSrc('انرژی')),
+    makeRow('برق مصرفی (با عوارض)','kWh/تن',120,0.0032,rollSrc('انرژی')),
+    makeRow('اکسیژن گازی','Nm³/تن',1.2,0.04,rollSrc('انرژی')),
+    makeRow('گاز طبیعی','Nm³/تن',45,0.0208,rollSrc('انرژی')),
+   ],
+   finance:{equityCost:30,debtCost:26,depreciationYears:9.9},
+  },
+  'comfar-cold-coil-200k':{
+   technical:[
+    rollTech('نوع و گرید کلاف گرم ورودی','کلاف گرم فولادی؛ ۱ تن به ازای هر تن کلاف سرد (جدول مواد خام)','نوع','مواد خام'),
+    rollTech('ظرفیت اسمی کلاف سرد','200000','تن/سال','قیمت فروش'),
+    rollTech('روند تکمیل ظرفیت','سال اول ۸۰٪، دوم ۹۰٪، سوم ۱۰۰٪ (منحنی یادگیری)','درصد','مشخصات کلی طرح'),
+    rollTech('ضایعات','۲۰٬۰۰۰ تا ۲۵٬۰۰۰ تن در سال','تن/سال','قیمت فروش'),
+    rollTech('مصرف ویژه برق و گاز','برق ۱۲۰ کیلووات‌ساعت و گاز ۴۸ نرمال مترمکعب به ازای هر تن','واحد بر تن','انرژی'),
+    rollTech('ظرفیت مورد نیاز تأسیسات','برق ۱۲ مگاوات (۳۳ کیلوولت)، گاز ۲۲۰۰ نرمال مترمکعب در ساعت (۱۶ بار)، آب ۴۵ مترمکعب در ساعت (۴ بار)','—','انرژی'),
+    rollTech('مصرف غلتک کاری و پشتیبان','کاری ۰٫۱ و پشتیبان ۰٫۰۵ کیلوگرم به ازای هر تن','kg/تن','مواد خام'),
+    rollTech('تعداد نیروی انسانی','250 (اشتغال مستقیم)','نفر','مشخصات کلی طرح'),
+   ],
+   balance:[
+    rollIn('کلاف گرم فولادی','تن/تن کلاف سرد',1,'مواد خام'),
+    rollIn('غلتک کاری','kg/تن',0.1,'مواد خام'),
+    rollIn('غلتک پشتیبان','kg/تن',0.05,'مواد خام'),
+    rollIn('روغن هیدرولیک','لیتر/تن',0.02,'مواد خام'),
+    rollIn('روغن صنعتی','لیتر/تن',0.14,'مواد خام'),
+    rollIn('گریس','kg/تن',0.07,'مواد خام'),
+    rollOut('ورق و کلاف سرد فولادی','تن/تن',1,'قیمت فروش'),
+   ],
+   utilities:[
+    makeRow('آب صنعتی','m³/تن',0.8,0.0755,rollSrc('انرژی')),
+    makeRow('برق مصرفی (با عوارض)','kWh/تن',120,0.0032,rollSrc('انرژی')),
+    makeRow('اکسیژن گازی','Nm³/تن',1.2,0.053,rollSrc('انرژی')),
+    makeRow('گاز طبیعی','Nm³/تن',48,0.0266,rollSrc('انرژی')),
+   ],
+   finance:{equityCost:25,debtCost:23,depreciationYears:10.3},
+  },
+  'comfar-hr-coil-200k':{
+   technical:[
+    rollTech('خانواده محصول','کلاف گرم فولادی (میانگین ورق ۱٫۵ میلی‌متر مبارکه)','نوع','قیمت فروش'),
+    rollTech('نوع خط نورد','خط نورد گرم با قفسه‌های رافینگ R1/R2، پایانی F1 تا F7، Edger و Pinch roll','نوع','مواد خام'),
+    rollTech('ابعاد خوراک','اسلب؛ ۱٫۰۲ تن اسلب به ازای هر تن کلاف؛ قیمت KSC مهر ۱۴۰۲','نوع','مواد خام'),
+    rollTech('ظرفیت اسمی کلاف گرم','200000','تن/سال','قیمت فروش'),
+    rollTech('روند تکمیل ظرفیت','سال اول ۷۰٪، دوم ۸۰٪، سوم ۹۰٪، چهارم ۱۰۰٪','درصد','قیمت فروش'),
+    rollTech('بازده','۹۸ (ضایعات تولید ۲٪؛ ۴٬۰۰۰ تن محصول فرعی در ظرفیت کامل)','درصد','مواد خام'),
+    rollTech('سرعت خط','۳۲٫۲۵۸ تن در ساعت (۶٬۲۰۰ ساعت مفید در سال)','تن/ساعت','انرژی'),
+    rollTech('ظرفیت مورد نیاز تأسیسات','برق ۱۵ مگاوات (۳۳ کیلوولت)، گاز ۱۵۰۰ نرمال مترمکعب در ساعت (۱۶ بار)، آب ۲۵ مترمکعب در ساعت (۴ بار)','—','انرژی'),
+    rollTech('تعداد نیروی انسانی','285 (اشتغال مستقیم)','نفر','مشخصات کلی طرح'),
+   ],
+   balance:[
+    rollIn('اسلب','تن/تن کلاف',1.02,'مواد خام'),
+    rollIn('غلتک کاری','kg/تن',0.605,'مواد خام'),
+    rollIn('غلتک پشتیبان','kg/تن',0.061,'مواد خام'),
+    rollIn('غلتک edger','kg/تن',0.016,'مواد خام'),
+    rollIn('غلتک pinch roll','kg/تن',0.008,'مواد خام'),
+    rollIn('هوای فشرده (۶ بار)','Nm³/تن',23.6,'مواد خام'),
+    rollIn('روغن هیدرولیک','لیتر/تن',0.03,'مواد خام'),
+    rollIn('روغن صنعتی','لیتر/تن',0.14,'مواد خام'),
+    rollIn('گریس','kg/تن',0.07,'مواد خام'),
+    rollOut('کلاف گرم فولادی','تن/تن',1,'قیمت فروش'),
+    rollOut('محصولات فرعی (پوسته، سر اسلب، سر و کنار ورق)','تن/تن',0.02,'قیمت فروش'),
+   ],
+   utilities:[
+    makeRow('آب صنعتی','m³/تن',0.8,0.09897854,rollSrc('انرژی')),
+    makeRow('برق مصرفی','kWh/تن',100,0.0090475,rollSrc('انرژی')),
+    makeRow('گاز طبیعی','Nm³/تن',47,0.005819,rollSrc('انرژی')),
+    makeRow('هوای فشرده','Nm³/تن',23.6,0.02,rollSrc('مواد خام')),
+   ],
+   finance:{equityCost:30,debtCost:26,depreciationYears:10.4},
+  },
+ }
+ const rollingSeed=imported?rollingSeeds[project.id]??null:null
+ const projectSeed=steelSeed??rollingSeed
  return {
   projectCategory:selectedStage.id==='mining'?'mining':'industrial',analysisMode:'new',partners:[],partnerDistributionPercent:100,
   scope:{studyLevel:'feasibility',jointVenture:false,economicAnalysis:false,costCentreAnalysis:false,costAllocation:false,valueAddedAnalysis:false,foreignExchangeEffect:false,employmentEffects:false},
@@ -520,13 +618,13 @@ function baseModel(project:FeasibilityProject):Model {
   products:blankCustomProject?[]:[makeRow(imported?report!.product:'محصول اصلی','تن/سال',imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),imported?(sourceInputs?.salesUnitPrice??0):0,imported?(sourceInputs?.salesPriceSource??'گزارش مرجع؛ قیمت فروش تأیید نشده'):'فرض کاربر'),...(imported&&report!.secondaryCapacity?[(isIntegratedSteelReference?makeRow('آهن اسفنجی هات‌لینک (DRI مازاد قابل فروش)','تن/سال',460000,275,'فایل OPEX؛ برگه قیمت فروش و گزارش COMFAR؛ از ۱٬۷۶۰٬۰۰۰ تن تولید DRI، ۱٬۳۰۰٬۰۰۰ تن مصرف داخلی است'):makeRow('آهن اسفنجی هات‌لینک','تن/سال',report!.secondaryCapacity,0,'گزارش مرجع؛ خلاصه صفحه اول'))]:[])],
   capacity:{nameplate:imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),operatingDays:0,hoursPerDay:0,availability:isIntegratedSteelReference?100:0,yield:isIntegratedSteelReference?100:0,ramp:blankTemplate?[]:(imported?sourceInputs?.capacityUtilization??[]:[70,80,90,100])},
   process:{technology:blankCustomProject||blankTemplate?'':selectedStage.name,route:imported?report!.description:(blankCustomProject||blankTemplate?'':selectedStage.route),equipment:'',bottleneck:0,notes:imported?sourceNotes:''},
-  technical:steelSeed?steelSeed.technical:blankCustomProject?[]:selectedStage.fields.map(field=>({...makeRow(field,field.includes('نیروی انسانی')?'نفر':'مقدار',0,0,'در خلاصه گزارش مرجع ارائه نشده؛ نیازمند تکمیل مهندسی'),valueText:''})),
-  balance:steelSeed?steelSeed.balance:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.materials??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه مواد مهندسی'),
-  utilities:steelSeed?steelSeed.utilities:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.utilities??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه انرژی و یوتیلیتی'),
+  technical:projectSeed?projectSeed.technical:blankCustomProject?[]:selectedStage.fields.map(field=>({...makeRow(field,field.includes('نیروی انسانی')?'نفر':'مقدار',0,0,'در خلاصه گزارش مرجع ارائه نشده؛ نیازمند تکمیل مهندسی'),valueText:''})),
+  balance:projectSeed?projectSeed.balance:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.materials??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه مواد مهندسی'),
+  utilities:projectSeed?projectSeed.utilities:blankCustomProject?[]:stageRows(stageFormDefinitions[selectedStage.id]?.utilities??[],'در گزارش مرجع مقدار فیزیکی مصرف ویژه ارائه نشده؛ نیازمند موازنه انرژی و یوتیلیتی'),
   market:{demand:0,domesticProduction:0,imports:0,exports:0,targetShare:0,domesticPrice:0,exportPrice:0,domesticShare:0,growth:0},
   capex:capexRows,
-  opex:isIntegratedSteelReference?opexRows.filter(row=>row.quantity>0):opexRows,
-  finance:{equity:imported?equityShare:(blankTemplate?0:40),debt:imported?debtShare:(blankTemplate?0:60),equityCost:isHrCoilReference||isIntegratedSteelReference?30:0,debtCost:isIntegratedSteelReference?9.76:0,tax:imported&&!isHrCoilReference?report!.taxPercent:0,manualRate:imported?report!.investmentNpvRate:(blankTemplate?0:30),method:imported?'manual':(blankTemplate?'unspecified':'wacc'),depreciationYears:isIntegratedSteelReference?13.4:0,workingCapital:imported?report!.workingCapital:0,financeRate:0,reinvestmentRate:0},
+  opex:imported?opexRows.filter(row=>row.quantity>0):opexRows,
+  finance:{equity:imported?equityShare:(blankTemplate?0:40),debt:imported?debtShare:(blankTemplate?0:60),equityCost:isIntegratedSteelReference?30:(rollingSeed?.finance.equityCost??0),debtCost:isIntegratedSteelReference?9.76:(rollingSeed?.finance.debtCost??0),tax:imported&&!isHrCoilReference?report!.taxPercent:0,manualRate:imported?report!.investmentNpvRate:(blankTemplate?0:30),method:imported?'manual':(blankTemplate?'unspecified':'wacc'),depreciationYears:isIntegratedSteelReference?13.4:(rollingSeed?.finance.depreciationYears??0),workingCapital:imported?report!.workingCapital:0,financeRate:0,reinvestmentRate:0},
   risks:blankCustomProject?[]:[makeRow('افزایش قیمت مواد اولیه','درصد',0),makeRow('کاهش قیمت فروش','درصد',0),makeRow('افت ظرفیت تولید','درصد',0),makeRow('تأخیر در راه‌اندازی','ماه',0)]
  }
 }
