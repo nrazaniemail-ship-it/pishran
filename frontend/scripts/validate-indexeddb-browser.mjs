@@ -94,10 +94,12 @@ try {
   await rankingPage.getByText('روی این دستگاه ذخیره شد').waitFor()
   await rankingPage.getByRole('heading', { name: 'رتبه‌بندی با روش مجموع وزنی (WSM)' }).waitFor()
   await rankingPage.reload()
+  // The screen lives in the URL (#/ranking), so a reload stays on the ranking module; the dashboard card only exists on '#/'.
   const rankingLauncherAfterReload = rankingPage.locator('[data-testid="open-ranking-module"]')
-  await rankingLauncherAfterReload.waitFor({ state: 'visible' })
-  await rankingLauncherAfterReload.click()
-  await rankingPage.locator('.ranking-project-open').filter({ hasText: 'پروژه آزمون IndexedDB' }).click()
+  const reopenedProject = rankingPage.locator('.ranking-project-open').filter({ hasText: 'پروژه آزمون IndexedDB' })
+  await Promise.race([rankingLauncherAfterReload.waitFor({ state: 'visible' }), reopenedProject.waitFor({ state: 'visible' })])
+  if (await rankingLauncherAfterReload.count()) await rankingLauncherAfterReload.click()
+  await reopenedProject.click()
   await rankingPage.getByLabel('امتیاز هزینه برای گزینه الف').waitFor()
   assert.equal(await rankingPage.getByLabel('امتیاز هزینه برای گزینه الف').inputValue(), '80',
     'WSM draft and scores must persist after a public-app reload')

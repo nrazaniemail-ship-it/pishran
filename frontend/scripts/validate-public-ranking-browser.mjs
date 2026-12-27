@@ -26,6 +26,17 @@ function referenceTopsis(matrix, weights, directions) {
 function activeExportRoot(page) {
   return page.locator('[data-module-export-root="true"][data-project-export-id]').last()
 }
+/**
+ * The app now keeps its screen in the URL (`#/ranking`), so after a full reload the ranking module is already open instead of
+ * the dashboard. Open it from the dashboard card when that card is shown, otherwise it is already on screen.
+ */
+async function openRankingFromAnywhere(page) {
+  const card = page.locator('[data-testid="open-ranking-module"]')
+  const heading = page.getByRole('heading', { name: 'پروژه‌های رتبه‌بندی' })
+  await Promise.race([card.waitFor({ state: 'visible' }), heading.waitFor({ state: 'visible' })])
+  if (await card.count()) await card.click()
+}
+
 async function verifyExcelExport(page, buttonName, expectedProject, excludedProject) {
   const root = activeExportRoot(page)
   await root.waitFor({ state: 'visible' })
@@ -317,7 +328,7 @@ try {
   console.log('Ranking project storage before full reload:', JSON.stringify(beforeReloadStorage))
   // Re-mount the app to verify the renamed project is recovered from IndexedDB or its fallback.
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await page.locator('[data-testid="open-ranking-module"]').click()
+  await openRankingFromAnywhere(page)
   await page.getByRole('heading', { name: 'پروژه‌های رتبه‌بندی' }).waitFor()
   // The list heading renders before its asynchronous IndexedDB read completes.
   // Wait for the create control to become enabled before asserting restored cards.
@@ -411,7 +422,7 @@ try {
   await page.getByRole('heading', { name: 'رتبه‌بندی با روش مجموع وزنی (WSM)' }).waitFor()
   await page.waitForTimeout(500)
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await page.locator('[data-testid="open-ranking-module"]').click()
+  await openRankingFromAnywhere(page)
   await page.locator('.ranking-project-open').filter({ hasText: 'پروژه آزمایش رتبه‌بندی ویرایش‌شده' }).first().click()
   assert.equal(await page.getByLabel('امتیاز هزینه آزمون زنده برای گزینه زنده الف').inputValue(), '90',
     'public WSM data must persist after reload')
@@ -490,7 +501,7 @@ try {
       page = await context.newPage()
       attachDiagnostics(page)
       await page.goto(site, { waitUntil: 'domcontentloaded' })
-      await page.locator('[data-testid="open-ranking-module"]').click()
+      await openRankingFromAnywhere(page)
       await page.locator('.ranking-project-open').filter({ hasText: 'پروژه آزمایش رتبه‌بندی ویرایش‌شده' }).first().click()
       await page.getByTestId('ranking-category-advanced').click()
       await page.getByRole('button', { name: 'BWM + TOPSIS', exact: true }).click()
@@ -563,7 +574,7 @@ try {
   await page.getByText('Calculation history (4)').waitFor()
   await page.waitForTimeout(600)
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await page.locator('[data-testid="open-ranking-module"]').click()
+  await openRankingFromAnywhere(page)
   await page.locator('.ranking-project-open').filter({ hasText: 'پروژه آزمایش رتبه‌بندی ویرایش‌شده' }).first().click()
   await page.getByTestId('ranking-category-advanced').click()
   await page.getByText('Calculation history (4)').waitFor()
@@ -636,7 +647,7 @@ try {
   await page.getByText('Sensitivity history (1)').waitFor()
   await page.waitForTimeout(600)
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await page.locator('[data-testid="open-ranking-module"]').click()
+  await openRankingFromAnywhere(page)
   await page.locator('.ranking-project-open').filter({ hasText: 'پروژه دوم مستقل' }).first().click()
   assert.equal(await page.getByLabel('گزینه اختصاصی دوم, معیار اختصاصی پروژه دوم score').inputValue(), '42',
     'second-project WSM score must survive reload before opening advanced methods')
@@ -665,7 +676,7 @@ try {
   // and module workspace create/edit persistence across a full reload.
   await page.getByRole('button', { name: 'Switch to Persian' }).click()
   await page.locator('.pl-brand-btn').click()
-  await page.locator('[data-testid="open-ranking-module"]').click()
+  await openRankingFromAnywhere(page)
   const capabilities = page.locator('details.module-capabilities-card')
   await capabilities.waitFor({ state: 'visible' })
   const capabilitySummary = capabilities.locator('summary')
@@ -695,7 +706,7 @@ try {
   await assessmentTab.waitFor({ state: 'hidden' })
 
   await page.locator('.pl-menu').getByRole('button', { name: 'پیشخوان' }).click()
-  await page.locator('[data-testid="open-ranking-module"]').click()
+  await openRankingFromAnywhere(page)
   const rankingAssessment = page.locator('.module-capabilities-disclosure')
   await rankingAssessment.waitFor({ state: 'visible' })
   const rankingAssessmentSummary = rankingAssessment.locator('summary')
