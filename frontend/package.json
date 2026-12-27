@@ -33,7 +33,15 @@
     "@capacitor/filesystem": "^7.0.0",
     "@capacitor/share": "^7.0.0",
     "tesseract.js": "latest",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "antd": "^5.27.0",
+    "@ant-design/v5-patch-for-react-19": "^1.0.3",
+    "@ant-design/icons": "^5.6.1",
+    "@refinedev/core": "^4.57.0",
+    "@refinedev/antd": "^5.46.0",
+    "@refinedev/react-router": "^1.0.1",
+    "@tanstack/react-query": "^5.62.0",
+    "react-router": "^7.1.0"
   },
   "devDependencies": {
     "vite-plugin-pwa": "latest",

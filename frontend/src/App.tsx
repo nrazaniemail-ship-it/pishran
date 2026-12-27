@@ -3,6 +3,8 @@ import { localStore } from './core/storage/localStore'
 import { applySettings, DEFAULT_SETTINGS, loadSettings, saveSettings, type AppSettings } from './core/settings/settings'
 import { createProject, deleteProject, purgeRemovedCaseProjects, seedComfarReferenceProjects, listProjects, updateProject, type FeasibilityProject } from './core/projects/projectRepository'
 import { installSpreadsheetEntry } from './core/spreadsheetPaste'
+import AppProviders from './app/providers'
+import { useProjects } from './core/projects/useProjects'
 import ModuleExportActions from './core/export/ModuleExportActions'
 import ProLayout, { type Crumb, type MenuGroup } from './core/ui/ProLayout'
 import ReadOnlyBoundary from './core/ui/ReadOnlyBoundary'
@@ -38,17 +40,17 @@ const resourceAdapters: Record<string, ResourceAdapter> = {
 const GROUP_ORDER: ResourceDef['group'][] = ['overview', 'feasibility', 'modules', 'admin', 'system']
 
 export default function App() {
-  return <AdminProvider adapters={resourceAdapters}><AppShell/></AdminProvider>
+  return <AppProviders><AdminProvider adapters={resourceAdapters}><AppShell/></AdminProvider></AppProviders>
 }
 
 function AppShell() {
   const { ready: adminReady, mode, identity, can, readOnly } = useAdmin()
   const [page, setPage] = useState<Page>('dashboard')
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
-  const [projects, setProjects] = useState<FeasibilityProject[]>([])
   const [activeProject, setActiveProject] = useState<FeasibilityProject | null>(null)
   const [storageInfo, setStorageInfo] = useState({ backend: 'در حال بررسی', items: 0 })
   const [ready, setReady] = useState(false)
+  const { projects, setProjects, reloadProjects } = useProjects(ready)
   const isEn = settings.language === 'en'
   const toggleLanguage = () => setSettings(current => ({ ...current, language: current.language === 'fa' ? 'en' : 'fa' }))
   const navigationStackRef = useRef<NavigationEntry[]>([{ page: 'dashboard', project: null }])
@@ -140,21 +142,21 @@ function AppShell() {
 
   async function handleUpdateProject(id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location'>>) {
     const updated = await updateProject(id, patch)
-    setProjects(await listProjects())
+    await reloadProjects()
     setActiveProject(current => current?.id === id ? updated : current)
   }
   void handleUpdateProject
 
   async function handleDeleteProject(id: string) {
     await deleteProject(id)
-    setProjects(await listProjects())
+    await reloadProjects()
     await refreshStorage()
   }
 
   async function refreshAfterRestore() {
     await purgeRemovedCaseProjects()
     setSettings(await loadSettings())
-    setProjects(await listProjects())
+    await reloadProjects()
     await refreshStorage()
   }
 
