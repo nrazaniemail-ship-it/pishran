@@ -191,9 +191,9 @@ try {
       assert.deepEqual(persisted.financialForms.tax.documentedAmounts.slice(4, 7).map(row => [row.period, row.amount]), [['5',4687872.25],['6',6881488.65],['7',9254024.25]])
     } else if (item.id === 'comfar-cold-coil-200k') {
       assert.equal(persisted.financialForms.tax.rates.length, 0, 'Cold rolling must use report-documented tax amounts, not inferred flat-rate rows')
-      assert.equal(persisted.financialForms.tax.documentedAmounts.length, 15, 'Cold rolling must retain all 15 COMFAR operating tax amounts')
-      assert.deepEqual(persisted.financialForms.tax.documentedAmounts.slice(0, 3).map(row => [row.period, row.amount]), [['3',354990.05],['4',451973.54],['5',555370.30]])
-      assert.equal(persisted.financialForms.tax.documentedAmounts[0].sourceVerified, true)
+      assert.equal(persisted.financialForms.tax.documentedAmounts.length, 17, 'Cold rolling must retain all 17 COMFAR tax periods (construction + 15 operating years)')
+      assert.deepEqual(persisted.financialForms.tax.documentedAmounts.slice(2, 5).map(row => [row.period, row.amount]), [['3',354990.05],['4',451973.54],['5',555370.30]])
+      assert.equal(persisted.financialForms.tax.documentedAmounts[2].sourceVerified, true)
     } else {
       assert.equal(persisted.financialForms.tax.rates.length, 0, item.id + ' must use report-documented tax amounts, not inferred flat-rate rows')
       assert.equal(persisted.financialForms.tax.documentedAmounts.length, 17, item.id + ' must retain all documented COMFAR tax amounts')
