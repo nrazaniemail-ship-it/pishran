@@ -195,7 +195,9 @@ try {
       assert.deepEqual(persisted.financialForms.tax.documentedAmounts.slice(0, 3).map(row => [row.period, row.amount]), [['3',354990.05],['4',451973.54],['5',555370.30]])
       assert.equal(persisted.financialForms.tax.documentedAmounts[0].sourceVerified, true)
     } else {
-      assert.equal(persisted.financialForms.tax.rates.length, 15, item.id + ' must include all 15 annual tax periods')
+      assert.equal(persisted.financialForms.tax.rates.length, 0, item.id + ' must use report-documented tax amounts, not inferred flat-rate rows')
+      assert.equal(persisted.financialForms.tax.documentedAmounts.length, 17, item.id + ' must retain all documented COMFAR tax amounts')
+      assert.deepEqual(persisted.financialForms.tax.documentedAmounts.slice(2, 5).map(row => [row.period, row.amount]), [['3',1387007.66],['4',798613.54],['5',1353625.43]])
     }
     if (item.id === 'comfar-integrated-steel-dri') {
       assert.equal(persisted.financialForms.sales.length, 2, 'Steel slab and Extra DRI sales must both persist')
