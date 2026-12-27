@@ -194,6 +194,15 @@ footer span{display:block}}
 .fw-kpis small{display:block;color:var(--muted,#64748b);margin-bottom:8px}
 .fw-kpis b{font-size:18px;overflow-wrap:anywhere}
 .fw-validation{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#edf0f4);font-size:13px}
+/* .fw-validation is a "label | value" row, but several forms also use it as a box around grids, <details>, buttons and hints.
+   As a plain flex row those children were squeezed to a few pixels and their text stretched the box vertically. */
+.fw-validation{flex-wrap:wrap;min-width:0}
+.fw-validation > *{min-width:0;overflow-wrap:anywhere}
+.fw-validation > .fw-grid,.fw-validation > details,.fw-validation > .fw-validation,.fw-validation > .fw-card,.fw-validation > table,.fw-validation > p,.fw-validation > h4,.fw-validation > button,.fw-validation > .secondary-button{flex:1 1 100%;max-width:100%}
+.fw-validation:has(> .fw-grid, > details, > .fw-validation, > p, > h4, > button, > .secondary-button){display:block}
+.fw-validation:has(> .fw-grid, > details, > .fw-validation, > p, > h4, > button, > .secondary-button) > *{margin-top:8px}
+.fw-validation:has(> .fw-grid, > details, > .fw-validation, > p, > h4, > button, > .secondary-button) > :first-child{margin-top:0}
+.fw-validation > details > summary{overflow-wrap:anywhere}
 .fw-validation .good{color:#16845f}
 .fw-validation .missing{color:#b7791f}
 .fw-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
@@ -1526,3 +1535,7 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 .module-capabilities-heading{display:grid;gap:4px;margin:0 0 14px}
 .module-capabilities-eyebrow{font-size:12px;font-weight:800;letter-spacing:.04em;color:#36769a}
 .module-capabilities-heading h2{margin:0;font-size:20px;color:#285f80}
+
+/* Wide tables scroll inside their card instead of sticking out of it (narrow screens). */
+table.fw-table{display:block;max-width:100%;overflow-x:auto}
+.fw-row-actions{flex-wrap:wrap;max-width:100%}

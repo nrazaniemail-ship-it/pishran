@@ -150,6 +150,48 @@ function coerce(input: CellInput, raw: string): string | null {
   return /^[\d۰-۹٠-٩.,٫٬\s-]+$/.test(t) ? toLatinDigits(t).replace(/[٬\s]/g, '').replace(/٫/g, '.') : t
 }
 
+
+/** Anything a pasted cell can land in: text/number/date inputs, drop-downs (matched by option text) and text areas. */
+type CellEl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+const PASTE_CELL = (el: Element): el is CellEl => {
+  if (el instanceof HTMLSelectElement) return !el.disabled
+  if (el instanceof HTMLTextAreaElement) return !el.disabled && !el.readOnly
+  return EDITABLE(el)
+}
+function rowCells(row: Element): CellEl[] {
+  return Array.from(row.querySelectorAll('input, select, textarea')).filter(PASTE_CELL)
+}
+const cellLabel = (i: CellEl) => `${i.type}:${i.closest('label')?.textContent?.trim() ?? i.getAttribute('aria-label') ?? ''}`
+const optionKey = (text: string) => toLatinDigits(text).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\u200d\u200e\u200f\s]+/g, '')
+
+/** The option of a drop-down a pasted cell refers to: exact value/text first, then a unique containment. */
+function matchOption(select: HTMLSelectElement, raw: string): string | null {
+  const key = optionKey(raw)
+  if (key === '') return null
+  const options = Array.from(select.options).filter(o => !o.disabled)
+  const exact = options.find(o => optionKey(o.value) === key || optionKey(o.textContent ?? '') === key)
+  if (exact) return exact.value
+  const partial = options.filter(o => { const t = optionKey(o.textContent ?? ''); return key.length >= 2 && t.length >= 2 && (t.includes(key) || key.includes(t)) })
+  return partial.length === 1 ? partial[0].value : null
+}
+
+/** The value to write for a pasted raw cell, or null when it does not fit the control. */
+function coerceCell(target: CellEl, raw: string): string | null {
+  if (target instanceof HTMLSelectElement) return matchOption(target, raw)
+  if (target instanceof HTMLTextAreaElement) return raw.trim() === '' ? null : raw.replace(/\r/g, '').trim()
+  return coerce(target, raw)
+}
+
+function setCellValue(target: CellEl, value: string) {
+  if (target instanceof HTMLInputElement) { setInputValue(target, value); return }
+  const proto = target instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLTextAreaElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+  setter ? setter.call(target, value) : (target.value = value)
+  target.dispatchEvent(new Event(target instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
+  target.classList.add('fw-pasted')
+  window.setTimeout(() => target.classList.remove('fw-pasted'), 1200)
+}
+
 const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => window.setTimeout(resolve, 0)))
 const ADD_ROW_BUTTON = /افزودن|Add\b/i
 
@@ -193,46 +235,65 @@ export async function pasteGridIntoForm(start: CellInput, grid: string[][], maxR
   if (!located) return summary
   const firstRow = located.rows[located.rowIndex]
   const firstSig = signature(firstRow)
-  const startLabels = rowInputs(firstRow).map(inputLabel)
+  const startCells = rowCells(firstRow)
+  const startLabels = startCells.map(cellLabel)
+  const startCol = Math.max(0, startCells.indexOf(start))
   const parent = firstRow.parentElement!
   // header-aware mode: the first pasted row holds column titles that are matched with the field labels of the grid
   let columnKeys: (string | null)[] | null = null
   if (looksLikeHeaderRow(grid)) {
     const keys = grid[0].map(h => matchHeader(h, startLabels))
     const matched = keys.filter(Boolean).length
-    if (matched > 0) {
+    const titled = grid[0].filter(h => h.trim() !== '').length
+    // a text-only first row is a header only when at least half of its cells name a field of this grid (otherwise it is data)
+    if (matched > 0 && matched * 2 >= titled) {
       columnKeys = keys
       summary.headerMatched = matched
       summary.headerUnmatched = grid[0].filter((h, i) => h.trim() !== '' && !keys[i])
       grid = grid.slice(1)
     }
   }
+  const rowSelector = firstRow.matches('tr') ? 'tr' : '.fw-grid, .fw-row'
+  // Forms can re-mount a whole row (or its parent) after one cell changes. Keep the original position among all rows with the
+  // same signature in the document so that the grid can be found again from scratch.
+  const globalBase = Array.from(document.querySelectorAll(rowSelector)).filter(el => signature(el) === firstSig).indexOf(firstRow)
+  const currentRows = (): Element[] => {
+    if (parent.isConnected) return Array.from(parent.children).filter(el => el.matches(rowSelector) && signature(el) === firstSig)
+    const all = Array.from(document.querySelectorAll(rowSelector)).filter(el => signature(el) === firstSig)
+    return all.slice(Math.max(0, globalBase - located.rowIndex))
+  }
   for (let r = 0; r < Math.min(grid.length, maxRows); r++) {
-    let rows = Array.from(parent.children).filter(el => el.matches(firstRow.matches('tr') ? 'tr' : '.fw-grid, .fw-row') && signature(el) === firstSig)
+    let rows = currentRows()
     let rowEl = rows[located.rowIndex + r]
     if (!rowEl) {
       const last = rows[rows.length - 1]
       const button = findAddRowButton(last)
       if (button) {
         button.click(); await nextFrame()
-        rows = Array.from(parent.children).filter(el => el.matches(firstRow.matches('tr') ? 'tr' : '.fw-grid, .fw-row') && signature(el) === firstSig)
+        rows = currentRows()
         rowEl = rows[located.rowIndex + r]
         if (rowEl) summary.addedRows++
       }
     }
     if (!rowEl) { summary.truncatedRows = grid.length - r; break }
-    const inputs = rowInputs(rowEl)
-    const byLabel = new Map<string, CellInput>()
-    inputs.forEach(i => { const k = inputLabel(i); if (!byLabel.has(k)) byLabel.set(k, i) })
-    grid[r].forEach((raw, c) => {
+    for (let c = 0; c < grid[r].length; c++) {
+      const raw = grid[r][c]
+      if (columnKeys && !columnKeys[c]) continue // an unrecognised header column is ignored (reported in the summary)
+      // the row is resolved again for every cell: a cell edit may re-render the form and replace its inputs
+      const freshRow = rowEl.isConnected ? rowEl : currentRows()[located.rowIndex + r]
+      if (!freshRow) { if (raw.trim() !== '') summary.skipped++; continue }
+      rowEl = freshRow
+      const inputs = rowCells(rowEl)
+      const byLabel = new Map<string, CellEl>()
+      inputs.forEach(i => { const k = cellLabel(i); if (!byLabel.has(k)) byLabel.set(k, i) })
       // the column is matched by its label first (rows may carry different extra fields), then by position
-      if (columnKeys && !columnKeys[c]) return // an unrecognised header column is ignored (reported in the summary)
-      const target = columnKeys ? byLabel.get(columnKeys[c]!) : byLabel.get(startLabels[located.colIndex + c] ?? '') ?? inputs[located.colIndex + c]
-      if (!target) { if (raw.trim() !== '') summary.skipped++; return }
-      const value = coerce(target, raw)
-      if (value === null) { if (raw.trim() !== '') summary.skipped++; return }
-      setInputValue(target, value); summary.filled++
-    })
+      const target = columnKeys ? byLabel.get(columnKeys[c]!) : byLabel.get(startLabels[startCol + c] ?? '') ?? inputs[startCol + c]
+      if (!target) { if (raw.trim() !== '') summary.skipped++; continue }
+      const value = coerceCell(target, raw)
+      if (value === null) { if (raw.trim() !== '') summary.skipped++; continue }
+      setCellValue(target, value); summary.filled++
+      if (!target.isConnected || !rowEl.isConnected) await nextFrame()
+    }
     // React re-renders on each row; give it a frame so that the next row's inputs are the committed ones
     await nextFrame()
   }
