@@ -365,10 +365,6 @@ function RankingMethodChooser({ language, registerBackHandler }: { language: 'fa
       navigate({ pathname: location.pathname, search: '?edit=1' })
     } else if (editing && phase === 'pushing') {
       editPhaseRef.current = 'open'
-    } else if (selectedProjectId && !editing && phase === 'open') {
-      // Back (browser or Android) left the ?edit=1 entry: close the open project.
-      editPhaseRef.current = 'idle'
-      setSelectedProjectId(null)
     } else if (!selectedProjectId && editing && phase === 'open') {
       editPhaseRef.current = 'idle'
       navigate(-1)
@@ -376,6 +372,18 @@ function RankingMethodChooser({ language, registerBackHandler }: { language: 'fa
       navigate({ pathname: location.pathname }, { replace: true }) // stale ?edit=1 after a reload
     }
   }, [selectedProjectId, location.search, location.pathname, navigate])
+  useEffect(() => {
+    if (!selectedProjectId) return
+    // Back (browser or Android) leaves the ?edit=1 entry. Listening to popstate itself, not to the router's rendered
+    // location, keeps this correct even when the router batches the push and the pop into a single render.
+    const onPop = () => {
+      if (window.location.hash.includes('edit=1')) return
+      editPhaseRef.current = 'idle'
+      setSelectedProjectId(null)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [selectedProjectId])
   const deleteRankingProject = async (projectId: string) => {
     const next = rankingProjects.filter(project => project.id !== projectId)
     await persistRankingProjects(next)
