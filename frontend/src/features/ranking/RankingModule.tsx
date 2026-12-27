@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { Check, Plus, Trash2 } from 'lucide-react'
 import { localStore } from '../../core/storage/localStore'
 import ModuleExportActions from '../../core/export/ModuleExportActions'
@@ -273,6 +274,8 @@ function RankingMethodChooser({ language, registerBackHandler }: { language: 'fa
   const isEn = language === 'en'
   const [category, setCategory] = useState<'INITIAL' | 'ADVANCED'>('INITIAL')
   const [rankingProjects, setRankingProjects] = useState<RankingWorkspaceProject[]>([])
+  const location = useLocation()
+  const navigate = useNavigate()
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [newRankingProjectName, setNewRankingProjectName] = useState('')
   const [editingRankingProjectName, setEditingRankingProjectName] = useState('')
@@ -347,16 +350,32 @@ function RankingMethodChooser({ language, registerBackHandler }: { language: 'fa
   const returnToRankingProjects = () => {
     // Creation and rename already commit the latest list and update React state.
     // Do not re-read storage here: a stale read can replace the current list and hide a saved project card.
-    setSelectedProjectId(null)
+    // The open project is a real history entry (?edit=1), so leaving it means going back one entry.
+    if (location.search.includes('edit=1')) navigate(-1)
+    else setSelectedProjectId(null)
   }
+  // Browser/Android Back is handled by the URL itself: no popstate special-casing is needed here.
+  useEffect(() => { registerBackHandler(null) }, [registerBackHandler])
+  const editPhaseRef = useRef<'idle' | 'pushing' | 'open'>('idle')
   useEffect(() => {
-    registerBackHandler(() => {
-      if (!selectedProjectId) return false
-      void returnToRankingProjects()
-      return true
-    })
-    return () => registerBackHandler(null)
-  }, [selectedProjectId, registerBackHandler])
+    const editing = location.search.includes('edit=1')
+    const phase = editPhaseRef.current
+    if (selectedProjectId && !editing && phase === 'idle') {
+      editPhaseRef.current = 'pushing'
+      navigate({ pathname: location.pathname, search: '?edit=1' })
+    } else if (editing && phase === 'pushing') {
+      editPhaseRef.current = 'open'
+    } else if (selectedProjectId && !editing && phase === 'open') {
+      // Back (browser or Android) left the ?edit=1 entry: close the open project.
+      editPhaseRef.current = 'idle'
+      setSelectedProjectId(null)
+    } else if (!selectedProjectId && editing && phase === 'open') {
+      editPhaseRef.current = 'idle'
+      navigate(-1)
+    } else if (!selectedProjectId && editing && phase === 'idle') {
+      navigate({ pathname: location.pathname }, { replace: true }) // stale ?edit=1 after a reload
+    }
+  }, [selectedProjectId, location.search, location.pathname, navigate])
   const deleteRankingProject = async (projectId: string) => {
     const next = rankingProjects.filter(project => project.id !== projectId)
     await persistRankingProjects(next)
