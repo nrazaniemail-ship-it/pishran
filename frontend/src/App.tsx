@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { localStore } from './core/storage/localStore'
 import { applySettings, DEFAULT_SETTINGS, loadSettings, saveSettings, type AppSettings } from './core/settings/settings'
 import { createProject, deleteProject, purgeRemovedCaseProjects, seedComfarReferenceProjects, listProjects, updateProject, type FeasibilityProject } from './core/projects/projectRepository'
@@ -27,7 +28,20 @@ import HeaderActions from './app/HeaderActions'
 import { resourceIcon } from './app/icons'
 
 type Page = 'dashboard' | 'projects' | 'steel-group' | 'project-wizard' | 'ranking' | 'users' | 'account' | 'settings' | 'guide'
-type NavigationEntry = { page: Page; project: FeasibilityProject | null }
+
+/** URL of every screen (hash routes: `#/projects/<id>`), so the browser / Android back key walks real history entries. */
+const PAGE_PATHS: Record<Exclude<Page, 'project-wizard'>, string> = {
+  dashboard: '/', projects: '/projects', 'steel-group': '/steel', ranking: '/ranking', users: '/users', account: '/account', settings: '/settings', guide: '/guide',
+}
+const projectPath = (id: string) => `/projects/${encodeURIComponent(id)}`
+
+function parseRoute(pathname: string): { page: Page; projectId: string | null } {
+  const clean = pathname.replace(/\/+$/, '') || '/'
+  const wizard = /^\/projects\/([^/]+)$/.exec(clean)
+  if (wizard) return { page: 'project-wizard', projectId: decodeURIComponent(wizard[1]) }
+  const entry = (Object.entries(PAGE_PATHS) as [Exclude<Page, 'project-wizard'>, string][]).find(([, path]) => path === clean)
+  return { page: entry ? entry[0] : 'dashboard', projectId: null }
+}
 
 /** Projects are exposed to the admin data provider so tables, dashboards and permission checks share one path. */
 const resourceAdapters: Record<string, ResourceAdapter> = {
@@ -45,15 +59,17 @@ export default function App() {
 
 function AppShell() {
   const { ready: adminReady, mode, identity, can, readOnly } = useAdmin()
-  const [page, setPage] = useState<Page>('dashboard')
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { page, projectId } = parseRoute(location.pathname)
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
-  const [activeProject, setActiveProject] = useState<FeasibilityProject | null>(null)
   const [storageInfo, setStorageInfo] = useState({ backend: 'در حال بررسی', items: 0 })
   const [ready, setReady] = useState(false)
   const { projects, setProjects, reloadProjects } = useProjects(ready)
+  const activeProject = useMemo(() => projectId ? projects.find(project => project.id === projectId) ?? null : null, [projects, projectId])
   const isEn = settings.language === 'en'
   const toggleLanguage = () => setSettings(current => ({ ...current, language: current.language === 'fa' ? 'en' : 'fa' }))
-  const navigationStackRef = useRef<NavigationEntry[]>([{ page: 'dashboard', project: null }])
+  const lastPathRef = useRef(location.pathname)
   const rankingBackHandlerRef = useRef<(() => boolean) | null>(null)
   const registerRankingBackHandler = useCallback((handler: (() => boolean) | null) => { rankingBackHandlerRef.current = handler }, [])
 
@@ -61,37 +77,28 @@ function AppShell() {
   useEffect(() => installSpreadsheetEntry(), [])
 
   function navigateTo(nextPage: Page, nextProject: FeasibilityProject | null = activeProject) {
-    const current = navigationStackRef.current[navigationStackRef.current.length - 1]
-    if (current.page === nextPage && current.project?.id === nextProject?.id) return
-    navigationStackRef.current.push({ page: nextPage, project: nextProject })
-    window.history.pushState({ pishranNavigation: true }, '', window.location.href)
-    setActiveProject(nextProject)
-    setPage(nextPage)
+    const target = nextPage === 'project-wizard' ? (nextProject ? projectPath(nextProject.id) : PAGE_PATHS.projects) : PAGE_PATHS[nextPage]
+    if (target === location.pathname) return
+    navigate(target)
   }
 
   function navigateBack(fallbackPage: Page) {
-    if (navigationStackRef.current.length > 1) window.history.back()
-    else navigateTo(fallbackPage)
+    // React Router stores the entry index in history.state: a real previous entry exists when idx > 0
+    if (typeof window.history.state?.idx === 'number' && window.history.state.idx > 0) navigate(-1)
+    else navigate(fallbackPage === 'project-wizard' ? PAGE_PATHS.projects : PAGE_PATHS[fallbackPage], { replace: true })
   }
 
   useEffect(() => {
-    // Each in-app navigation adds one history entry. Android's Back key therefore unwinds
-    // nested screens first; at the dashboard, native back is left untouched so the user can exit.
+    // Android's Back key and the browser button walk history entries. The ranking module may consume a Back press to close
+    // an inner view first; in that case the entry that was just left is restored.
     const handlePopState = () => {
-      if (rankingBackHandlerRef.current?.()) {
-        window.history.pushState({ pishranNavigation: true }, '', window.location.href)
-        return
-      }
-      if (navigationStackRef.current.length > 1) {
-        navigationStackRef.current.pop()
-        const previous = navigationStackRef.current[navigationStackRef.current.length - 1]
-        setPage(previous.page)
-        setActiveProject(previous.project)
-      }
+      if (rankingBackHandlerRef.current?.()) navigate(lastPathRef.current)
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
-  }, [])
+  }, [navigate])
+
+  useEffect(() => { lastPathRef.current = location.pathname }, [location.pathname])
 
   useEffect(() => {
     let alive = true
@@ -123,12 +130,13 @@ function AppShell() {
   // Signing out or switching to a lower role must never leave a forbidden page on screen.
   useEffect(() => {
     if (!identity) return
-    if (page !== 'dashboard' && !can(page, 'list')) {
-      navigationStackRef.current = [{ page: 'dashboard', project: null }]
-      setActiveProject(null)
-      setPage('dashboard')
-    }
-  }, [identity, page, can])
+    if (page !== 'dashboard' && !can(page, 'list')) navigate(PAGE_PATHS.dashboard, { replace: true })
+  }, [identity, page, can, navigate])
+
+  // A deep link to a project that no longer exists falls back to the project list.
+  useEffect(() => {
+    if (ready && page === 'project-wizard' && !activeProject) navigate(PAGE_PATHS.projects, { replace: true })
+  }, [ready, page, activeProject, navigate])
 
   async function refreshStorage() {
     setStorageInfo(await localStore.info())
@@ -141,9 +149,8 @@ function AppShell() {
   }
 
   async function handleUpdateProject(id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location'>>) {
-    const updated = await updateProject(id, patch)
+    await updateProject(id, patch)
     await reloadProjects()
-    setActiveProject(current => current?.id === id ? updated : current)
   }
   void handleUpdateProject
 

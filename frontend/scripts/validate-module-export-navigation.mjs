@@ -42,8 +42,9 @@ test('navigation is generated from the resource registry and filtered by role', 
   assert.match(app, /visibleResources\(identity\.role\)/)
   assert.match(app, /<ProLayout/)
   assert.match(layout, /aria-current=\{active \? 'page' : undefined\}/)
-  assert.match(app, /navigationStackRef/)
-  assert.match(app, /window\.history\.pushState/)
+  assert.match(app, /useNavigate\(\)/)
+  assert.match(app, /const PAGE_PATHS/)
+  assert.match(app, /window\.history\.state\?\.idx/)
 })
 
 test('a page the role cannot list is never rendered', () => {
