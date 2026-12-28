@@ -38,6 +38,16 @@ async function openRankingFromAnywhere(page) {
   if (await card.count()) await card.click()
 }
 
+/**
+ * After a navigation click the router commits the new screen asynchronously, so the module that is being left can still
+ * be on screen for a moment. Wait for the dashboard card itself instead of racing against the old module's heading.
+ */
+async function openRankingFromDashboard(page) {
+  const card = page.locator('[data-testid="open-ranking-module"]')
+  await card.waitFor({ state: 'visible' })
+  await card.click()
+}
+
 async function verifyExcelExport(page, buttonName, expectedProject, excludedProject) {
   const root = activeExportRoot(page)
   await root.waitFor({ state: 'visible' })
@@ -677,7 +687,7 @@ try {
   // and module workspace create/edit persistence across a full reload.
   await page.getByRole('button', { name: 'Switch to Persian' }).click()
   await page.locator('.pl-brand-btn').click()
-  await openRankingFromAnywhere(page)
+  await openRankingFromDashboard(page)
   const capabilities = page.locator('details.module-capabilities-card')
   await capabilities.waitFor({ state: 'visible' })
   const capabilitySummary = capabilities.locator('summary')
@@ -707,7 +717,7 @@ try {
   await assessmentTab.waitFor({ state: 'hidden' })
 
   await page.locator('.pl-menu').getByRole('button', { name: 'پیشخوان' }).click()
-  await openRankingFromAnywhere(page)
+  await openRankingFromDashboard(page)
   const rankingAssessment = page.locator('.module-capabilities-disclosure')
   await rankingAssessment.waitFor({ state: 'visible' })
   const rankingAssessmentSummary = rankingAssessment.locator('summary')
