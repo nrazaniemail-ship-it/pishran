@@ -9,7 +9,7 @@ try {
  const pageErrors = []
  page.on('pageerror', error => pageErrors.push(error.message))
  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
- await page.locator('.pl-menu').getByRole('button', { name: 'پروژه‌های امکان‌سنجی' }).click()
+ await page.locator('.pl-menu').getByRole('menuitem', { name: 'پروژه‌های امکان‌سنجی' }).click()
  // The router commits the new screen asynchronously: wait for the cards before counting them.
  await page.locator('.project-card').first().waitFor({ state: 'visible', timeout: 20000 })
  const project = page.locator('.project-card').filter({ hasText: 'خط نورد گرم کلاف' })

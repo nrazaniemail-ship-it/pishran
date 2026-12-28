@@ -8,7 +8,7 @@ const [app, ranking, exporter, pkg, layout, policies] = await Promise.all([
   read('../src/features/ranking/RankingModule.tsx'),
   read('../src/core/export/ModuleExportActions.tsx'),
   read('../package.json'),
-  read('../src/core/ui/ProLayout.tsx'),
+  read('../src/core/ui/AdminShell.tsx'),
   read('../src/core/admin/policies.ts'),
 ])
 
@@ -40,8 +40,12 @@ test('Excel export includes rendered report content, tables and current form val
 
 test('navigation is generated from the resource registry and filtered by role', () => {
   assert.match(app, /visibleResources\(identity\.role\)/)
-  assert.match(app, /<ProLayout/)
-  assert.match(layout, /aria-current=\{active \? 'page' : undefined\}/)
+  assert.match(app, /<AdminShell/)
+  assert.match(layout, /from 'antd'/)
+  assert.match(layout, /<Menu\b/)
+  assert.match(layout, /<Breadcrumb\b/)
+  assert.match(layout, /<Drawer\b/)
+  assert.match(layout, /aria-current=\{index === lastIndex \? 'page' : undefined\}/)
   assert.match(app, /useNavigate\(\)/)
   assert.match(app, /const PAGE_PATHS/)
   assert.match(app, /window\.history\.state\?\.idx/)

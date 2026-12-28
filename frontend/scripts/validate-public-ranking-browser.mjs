@@ -716,7 +716,7 @@ try {
     'MOD-10 capability disclosure must collapse when its summary is clicked')
   await assessmentTab.waitFor({ state: 'hidden' })
 
-  await page.locator('.pl-menu').getByRole('button', { name: 'پیشخوان' }).click()
+  await page.locator('.pl-menu').getByRole('menuitem', { name: 'پیشخوان' }).click()
   await openRankingFromDashboard(page)
   const rankingAssessment = page.locator('.module-capabilities-disclosure')
   await rankingAssessment.waitFor({ state: 'visible' })
@@ -733,7 +733,7 @@ try {
   assert.equal(await rankingAssessment.evaluate(element => element.open), false,
     'MOD-10 comparative assessment and market position must collapse again')
 
-  await page.locator('.pl-menu').getByRole('button', { name: 'پروژه‌ها' }).click()
+  await page.locator('.pl-menu').getByRole('menuitem', { name: 'پروژه‌ها' }).click()
   await page.getByRole('heading', { name: 'پروژه‌های امکان‌سنجی' }).waitFor()
   const publicComfarProjects = [
     { title:'خط نورد گرم کلاف ۲۰۰ هزار تن', capexName:'خرید زمین', capexAmount:'2015000', opexName:'مواد خام', opexAmount:'40901015.18' },
@@ -754,7 +754,7 @@ try {
       await page.getByRole('button', { name: 'هزینه‌های دوره بهره‌برداری' }).click()
       assert.equal(await page.locator('.fw-row').count(), 0,
         `${item.title} must keep its OPEX form blank and must not inherit another project's data`)
-      await page.locator('.pl-menu').getByRole('button', { name: 'پروژه‌ها' }).click()
+      await page.locator('.pl-menu').getByRole('menuitem', { name: 'پروژه‌ها' }).click()
       await page.getByRole('heading', { name: 'پروژه‌های امکان‌سنجی' }).waitFor()
       continue
     }
@@ -767,7 +767,7 @@ try {
     const opexIndex = opexTitles.indexOf(item.opexName)
     assert.notEqual(opexIndex, -1, `${item.title} public OPEX form must contain the report raw-material cost`)
     assert.equal(await page.locator('.fw-row').nth(opexIndex).getByLabel('مقدار').inputValue(), item.opexAmount)
-    await page.locator('.pl-menu').getByRole('button', { name: 'پروژه‌ها' }).click()
+    await page.locator('.pl-menu').getByRole('menuitem', { name: 'پروژه‌ها' }).click()
     await page.getByRole('heading', { name: 'پروژه‌های امکان‌سنجی' }).waitFor()
   }
   console.log('PASS: public PWA displays source-derived CAPEX and OPEX forms for all four COMFAR projects')

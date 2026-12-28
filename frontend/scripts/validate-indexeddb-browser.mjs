@@ -142,7 +142,7 @@ try {
 
   const feasibilityPage = await browser.newPage()
   await feasibilityPage.goto(previewUrl)
-  await feasibilityPage.locator('.pl-menu').getByRole('button', { name: 'پروژه‌های امکان‌سنجی' }).click()
+  await feasibilityPage.locator('.pl-menu').getByRole('menuitem', { name: 'پروژه‌های امکان‌سنجی' }).click()
   await feasibilityPage.locator('.project-card').first().waitFor({ state: 'visible' })
   assert.equal(await feasibilityPage.locator('.project-card').count(), 4, 'four COMFAR feasibility projects must be seeded')
   const importedProjectChecks = [
@@ -280,7 +280,7 @@ try {
       assert.equal(persisted.products[1].quantity, 460000)
     }
     console.log(`PASS: ${item.id} report-derived feasibility inputs and IndexedDB persistence`)
-    await feasibilityPage.locator('.pl-menu').getByRole('button', { name: 'پروژه‌های امکان‌سنجی' }).click()
+    await feasibilityPage.locator('.pl-menu').getByRole('menuitem', { name: 'پروژه‌های امکان‌سنجی' }).click()
     await feasibilityPage.locator('.project-card').first().waitFor({ state: 'visible' })
   }
   await feasibilityPage.close()

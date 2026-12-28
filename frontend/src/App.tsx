@@ -7,7 +7,7 @@ import { installSpreadsheetEntry } from './core/spreadsheetPaste'
 import AppProviders from './app/providers'
 import { useProjects } from './core/projects/useProjects'
 import ModuleExportActions from './core/export/ModuleExportActions'
-import ProLayout, { type Crumb, type MenuGroup } from './core/ui/ProLayout'
+import AdminShell, { type Crumb, type MenuGroup } from './core/ui/AdminShell'
 import ReadOnlyBoundary from './core/ui/ReadOnlyBoundary'
 import { AdminProvider, useAdmin } from './core/admin/AdminContext'
 import type { ResourceAdapter } from './core/admin/accountKernel'
@@ -220,7 +220,7 @@ function AppShell() {
 
   return <>
     <BackupScheduler/>
-    <ProLayout
+    <AdminShell
       language={settings.language} groups={menuGroups} activeKey={activeKey} onNavigate={navigateByResource} breadcrumb={breadcrumb}
       className={`app-page-${page}`}
       brand={<button type="button" className="pl-brand-btn" onClick={() => navigateTo('dashboard')}>
@@ -231,6 +231,6 @@ function AppShell() {
       footer={<>{isEn ? 'Pishran · Intelligent Feasibility & Investment Assessment Platform' : 'پیشران · سامانه هوشمند امکان‌سنجی و ارزیابی سرمایه‌گذاری'} <span>· {mode === 'protected' ? (isEn ? 'Sign-in required' : 'ورود الزامی است') : (isEn ? 'Open mode — no sign-in' : 'حالت باز — بدون ورود')}</span></>}
     >
       {content}
-    </ProLayout>
+    </AdminShell>
   </>
 }
