@@ -10,6 +10,8 @@ try {
  page.on('pageerror', error => pageErrors.push(error.message))
  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
  await page.locator('.pl-menu').getByRole('button', { name: 'پروژه‌های امکان‌سنجی' }).click()
+ // The router commits the new screen asynchronously: wait for the cards before counting them.
+ await page.locator('.project-card').first().waitFor({ state: 'visible', timeout: 20000 })
  const project = page.locator('.project-card').filter({ hasText: 'خط نورد گرم کلاف' })
  assert.equal(await project.count(), 1, 'the HRCR200 hot-coil project must be uniquely identified')
  await project.waitFor({ state: 'visible', timeout: 20000 })
