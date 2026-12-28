@@ -276,7 +276,8 @@ try {
     if (item.id === 'comfar-cold-coil-200k') assert.deepEqual(persisted.capacity.ramp, [81.11, 90.14, 100.14, 100])
     if (item.id === 'comfar-integrated-steel-dri') {
       assert.equal(persisted.products.length, 2)
-      assert.equal(persisted.products[1].quantity, 1760000)
+      // Sellable surplus DRI: 1,760,000 t produced minus 1,300,000 t consumed internally (OPEX workbook).
+      assert.equal(persisted.products[1].quantity, 460000)
     }
     console.log(`PASS: ${item.id} report-derived feasibility inputs and IndexedDB persistence`)
     await feasibilityPage.locator('.pl-menu').getByRole('button', { name: 'پروژه‌های امکان‌سنجی' }).click()
