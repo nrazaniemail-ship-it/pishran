@@ -71,7 +71,7 @@ function toMenuItem(entry: MenuEntry): MenuItems[number] {
     : <span className="pl-menu-label-with-badge">{entry.label}<span className="pl-menu-badge">{entry.badge}</span></span>
   const item: Record<string, unknown> = { key: entry.key, icon: entry.icon, label, className: 'pl-menu-item' }
   if (entry.children?.length) item.children = entry.children.map(toMenuItem)
-  return item as MenuItems[number]
+  return item as unknown as MenuItems[number]
 }
 
 export default function AdminShell({ groups, activeKey, onNavigate, brand, headerRight, breadcrumb = [], footer, language, children, className }: Props) {
@@ -94,7 +94,7 @@ export default function AdminShell({ groups, activeKey, onNavigate, brand, heade
 
   const menuItems: MenuItems = groups
     .filter(group => group.items.length > 0)
-    .map(group => ({ type: 'group', key: group.key, label: group.label, children: group.items.map(toMenuItem) }) as MenuItems[number])
+    .map(group => ({ type: 'group', key: group.key, label: group.label, children: group.items.map(toMenuItem) }) as unknown as MenuItems[number])
 
   const renderMenu = (inlineCollapsed: boolean) => (
     <nav className="pl-menu" aria-label={isEn ? 'Primary navigation' : 'ناوبری اصلی'}>
