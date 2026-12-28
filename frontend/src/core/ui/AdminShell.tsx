@@ -132,8 +132,7 @@ export default function AdminShell({ groups, activeKey, onNavigate, brand, heade
     </Layout.Sider>}
     {narrow && <Drawer
       open={drawerOpen} onClose={() => setDrawerOpen(false)} placement={isEn ? 'left' : 'right'} width="min(280px, 86vw)"
-      closable={false} rootClassName="pl-drawer" styles={{ body: { padding: 0, display: 'flex', flexDirection: 'column' } }}
-      aria-label={isEn ? 'Primary navigation' : 'ناوبری اصلی'}>
+      closable={false} rootClassName="pl-drawer" styles={{ body: { padding: 0, display: 'flex', flexDirection: 'column' } }}>
       <div className="pl-brand">{brand}</div>
       {renderMenu(false)}
     </Drawer>}
