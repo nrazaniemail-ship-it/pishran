@@ -32,7 +32,8 @@ function activeExportRoot(page) {
  */
 async function openRankingFromAnywhere(page) {
   const card = page.locator('[data-testid="open-ranking-module"]')
-  const heading = page.getByRole('heading', { name: 'پروژه‌های رتبه‌بندی' })
+  // The language preference survives a reload, so the list heading may be Persian or English.
+  const heading = page.getByRole('heading', { name: /پروژه‌های رتبه‌بندی|Ranking projects/ })
   await Promise.race([card.waitFor({ state: 'visible' }), heading.waitFor({ state: 'visible' })])
   if (await card.count()) await card.click()
 }
