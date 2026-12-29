@@ -48,6 +48,20 @@ async function openRankingFromDashboard(page) {
   await card.click()
 }
 
+/**
+ * A persisted draft is hydrated asynchronously after a reload, and the panel can briefly render its defaults while that
+ * happens. Poll until the input shows the expected value; a draft that really was not persisted still fails after the timeout.
+ */
+async function settledInputValue(locator, expected, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs
+  let value = await locator.inputValue()
+  while (value !== expected && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 150))
+    value = await locator.inputValue()
+  }
+  return value
+}
+
 async function verifyExcelExport(page, buttonName, expectedProject, excludedProject) {
   const root = activeExportRoot(page)
   await root.waitFor({ state: 'visible' })
@@ -608,11 +622,11 @@ try {
   assert.equal(await page.getByLabel('Other over worst زمان اجرا').inputValue(), '2',
     'BWM second others-to-worst judgment must persist after reload')
   await page.getByRole('button', { name: 'TOPSIS', exact: true }).click()
-  assert.equal(await page.getByLabel('هزینه سرمایه‌گذاری manual weight').inputValue(), '7',
+  assert.equal(await settledInputValue(page.getByLabel('هزینه سرمایه‌گذاری manual weight'), '7'), '7',
     'TOPSIS cost weight must persist after reload')
-  assert.equal(await page.getByLabel('ریسک اجرا manual weight').inputValue(), '2',
+  assert.equal(await settledInputValue(page.getByLabel('ریسک اجرا manual weight'), '2'), '2',
     'TOPSIS risk weight must persist after reload')
-  assert.equal(await page.getByLabel('زمان اجرا manual weight').inputValue(), '1',
+  assert.equal(await settledInputValue(page.getByLabel('زمان اجرا manual weight'), '1'), '1',
     'TOPSIS time weight must persist after reload')
   await page.getByRole('button', { name: 'AHP + TOPSIS', exact: true }).click()
   const persistedMatrix = [
@@ -666,11 +680,11 @@ try {
   await page.getByText('Calculation history (1)').waitFor()
   await page.getByText('Sensitivity history (1)').waitFor()
   await page.getByRole('button', { name: 'TOPSIS', exact: true }).click()
-  assert.equal(await page.getByLabel('هزینه سرمایه‌گذاری manual weight').inputValue(), '1',
+  assert.equal(await settledInputValue(page.getByLabel('هزینه سرمایه‌گذاری manual weight'), '1'), '1',
     'second-project TOPSIS cost weight must persist independently after reload')
-  assert.equal(await page.getByLabel('ریسک اجرا manual weight').inputValue(), '8',
+  assert.equal(await settledInputValue(page.getByLabel('ریسک اجرا manual weight'), '8'), '8',
     'second-project TOPSIS risk weight must persist independently after reload')
-  assert.equal(await page.getByLabel('زمان اجرا manual weight').inputValue(), '1',
+  assert.equal(await settledInputValue(page.getByLabel('زمان اجرا manual weight'), '1'), '1',
     'second-project TOPSIS time weight must persist independently after reload')
   await page.getByText('Calculation history (1)').waitFor()
   await page.getByText('Sensitivity history (1)').waitFor()
@@ -678,7 +692,7 @@ try {
   await page.locator('.ranking-project-open').filter({ hasText: 'پروژه آزمایش رتبه‌بندی ویرایش‌شده' }).first().click()
   await page.getByTestId('ranking-category-advanced').click()
   await page.getByRole('button', { name: 'TOPSIS', exact: true }).click()
-  assert.equal(await page.getByLabel('هزینه سرمایه‌گذاری manual weight').inputValue(), '7',
+  assert.equal(await settledInputValue(page.getByLabel('هزینه سرمایه‌گذاری manual weight'), '7'), '7',
     'first-project advanced inputs must remain isolated from the second project')
   await page.getByText('Calculation history (4)').waitFor()
   assert.deepEqual(pageErrors, [], 'public ranking interaction must not generate browser runtime errors')
