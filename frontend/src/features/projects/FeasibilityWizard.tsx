@@ -28,6 +28,9 @@ import FixedInvestmentPanel from './FixedInvestmentPanel'
 import { buildHorizonTransferMap, countConstructionPeriods, migratePeriodicFormData } from './planningHorizonTransfer'
 import { buildProjectCalendarPeriods, createBlankProjectFoundation, mergeProjectFoundation, type ProjectCalendarPeriod, type ProjectFoundation, type FixedInvestmentItem, type StartingFixedAssetBalance, type StartingFinancialBalanceSummary } from './projectFoundation'
 
+/** Bump when the four COMFAR sample projects' source data or completion changes: stale saved copies are rebuilt from source. */
+const COMFAR_SAMPLE_REFERENCE_VERSION=3
+
 type Row = { id:string; name:string; quantity:number; unit:string; unitPrice:number; source:string; valueText?:string; flowType?:'input'|'output' }
 const blankStartingBalanceSummary:StartingFinancialBalanceSummary={cash:0,netWorkingCapital:0,debt:0,paidInCapital:0,retainedEarnings:0,grants:0,currentAccounts:undefined}
 type Model = {
@@ -40,6 +43,7 @@ type Model = {
   financialForms: ProjectModelFinancialFormDrafts
   fixedInvestmentItems: FixedInvestmentItem[]
   fixedInvestmentSeedVersion: number
+  comfarSampleVersion?: number
   startingFixedAssets: StartingFixedAssetBalance[]
   project: { name:string; location:string; owner:string; startYear:number; constructionYears:number; operatingYears:number; currency:string; fxRate:number }
   stage: string
@@ -612,7 +616,7 @@ function baseModel(project:FeasibilityProject):Model {
  return {
   projectCategory:selectedStage.id==='mining'?'mining':'industrial',analysisMode:'new',partners:[],partnerDistributionPercent:100,
   scope:{studyLevel:'feasibility',jointVenture:false,economicAnalysis:false,costCentreAnalysis:false,costAllocation:false,valueAddedAnalysis:false,foreignExchangeEffect:false,employmentEffects:false},
-  foundation,financialForms,fixedInvestmentItems:importedFixedItems,fixedInvestmentSeedVersion:imported?2:0,startingFixedAssets:[],
+  foundation,financialForms,fixedInvestmentItems:importedFixedItems,fixedInvestmentSeedVersion:imported?2:0,comfarSampleVersion:imported?COMFAR_SAMPLE_REFERENCE_VERSION:undefined,startingFixedAssets:[],
   project:{name:project.name,location:project.location||(isIntegratedSteelReference?'در گزارش COMFAR و فایل‌های CAPEX/OPEX ثبت نشده است':''),owner:imported?report!.reportTitle:'',startYear:imported?reportYear:(blankTemplate?0:1403),constructionYears:imported?report!.constructionYears:(blankTemplate?0:2),operatingYears:imported?report!.operatingYears:(blankTemplate?0:10),currency:imported?report!.currency:(blankTemplate?'':'میلیون ریال'),fxRate:blankTemplate?0:1},
   stage:selectedStage.id,
   products:blankCustomProject?[]:[makeRow(imported?report!.product:'محصول اصلی','تن/سال',imported?report!.primaryCapacity:(blankTemplate?0:parsedCapacity),imported?(sourceInputs?.salesUnitPrice??0):0,imported?(sourceInputs?.salesPriceSource??'گزارش مرجع؛ قیمت فروش تأیید نشده'):'فرض کاربر'),...(imported&&report!.secondaryCapacity?[(isIntegratedSteelReference?makeRow('آهن اسفنجی هات‌لینک (DRI مازاد قابل فروش)','تن/سال',460000,275,'فایل OPEX؛ برگه قیمت فروش و گزارش COMFAR؛ از ۱٬۷۶۰٬۰۰۰ تن تولید DRI، ۱٬۳۰۰٬۰۰۰ تن مصرف داخلی است'):makeRow('آهن اسفنجی هات‌لینک','تن/سال',report!.secondaryCapacity,0,'گزارش مرجع؛ خلاصه صفحه اول'))]:[])],
@@ -762,6 +766,15 @@ export default function FeasibilityWizard({project,onBack,language='fa'}:{projec
   localStore.get<Model>(key).then(v=>{
    if(!alive)return
    if(!v){setM(baseModel(project));setLoaded(true);return}
+   if(project.templateId==='comfar-import'&&COMFAR_PROJECT_INPUTS[project.id]&&(Number(v.comfarSampleVersion)||0)<COMFAR_SAMPLE_REFERENCE_VERSION){
+    // This device holds a copy saved by an older release. Keep it as a backup and rebuild the reference project from the COMFAR source.
+    const advancedKey='feasibility:advanced-finance:'+project.id
+    void Promise.all([
+     localStore.set(key+':backup-before-reference-v'+COMFAR_SAMPLE_REFERENCE_VERSION,v),
+     localStore.get<unknown>(advancedKey).then(old=>old?localStore.set(advancedKey+':backup-before-reference-v'+COMFAR_SAMPLE_REFERENCE_VERSION,old):undefined).then(()=>localStore.remove(advancedKey)),
+    ]).catch(()=>undefined).then(()=>{if(!alive)return;setM(baseModel(project));setLoaded(true)})
+    return
+   }
    const defaults=baseModel(project)
      const imported=project.templateId==='comfar-import'&&!!project.sourceReport
    const hasPositiveRows=(rows:Row[]|undefined)=>Array.isArray(rows)&&rows.some(row=>Number(row.quantity)>0&&Number(row.unitPrice)>0)
