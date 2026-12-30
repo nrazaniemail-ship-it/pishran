@@ -52,7 +52,8 @@ export default function ComfarOutputReport({ language, projectName, model, resul
   const rows = result?.valid ? result.rows : []
   const statements = useMemo<PeriodicFinancialStatement[]>(() => (result?.valid ? buildPeriodicThreeFinancialStatements(result, {}, 0.02) : []), [result])
   const labels = rows.map(row => String(row.period))
-  const col = (pick: (row: (typeof rows)[number]) => number | null | undefined) => rows.map(pick)
+  const col = (pick: (row: (typeof rows)[number]) => number | null | undefined): number[] => rows.map(row => pick(row) ?? 0)
+  const colN = (pick: (row: (typeof rows)[number]) => number | null | undefined): (number | null)[] => rows.map(row => pick(row) ?? null)
   const stm = (section: 'incomeStatement' | 'cashFlowStatement' | 'balanceSheet', key: string): number[] =>
     statements.map(statement => (statement[section] as unknown as Record<string, number>)[key])
   const hasStatements = statements.length === rows.length && rows.length > 0
@@ -304,7 +305,7 @@ export default function ComfarOutputReport({ language, projectName, model, resul
 
     <Section id="debt" title={'۹. ' + t('بدهی‌ها و مانده بدهی', 'Debts and outstanding balance')}>
       {result?.valid && Object.entries(result.loanSchedules).map(([loanId, schedule]) => <div key={loanId}>
-        <h4 className="dr-sub">{(forms.loans.find(l => l.id === loanId)?.metadata?.description) ?? loanId}</h4>
+        <h4 className="dr-sub">{(forms.loans.find(l => l.id === loanId)?.name) || loanId}</h4>
         <Matrix periods={schedule.map(r => String(r.period))} totalLabel={t('کل', 'Total')} rows={[
           { label: t('مانده ابتدای دوره', 'Opening balance'), values: schedule.map(r => r.openingBalance), noTotal: true },
           { label: t('برداشت', 'Drawdown'), values: schedule.map(r => r.drawdown) },
@@ -326,7 +327,7 @@ export default function ComfarOutputReport({ language, projectName, model, resul
     <Section id="plan" title={'۱۰. ' + t('جریانات نقدی برای برنامه‌ریزی مالی', 'Cash flow for financial planning')}>
       <Matrix periods={labels} totalLabel={t('کل', 'Total')} rows={[
         { label: t('جریان نقدی قابل‌دسترس برای خدمت بدهی (CFADS)', 'CFADS'), values: col(r => r.cfads), noTotal: true },
-        { label: t('نسبت پوشش خدمت بدهی (DSCR)', 'DSCR'), values: col(r => r.dscr), digits: 2, noTotal: true },
+        { label: t('نسبت پوشش خدمت بدهی (DSCR)', 'DSCR'), values: colN(r => r.dscr), digits: 2, noTotal: true },
         { label: t('خالص گردش وجوه — کل سرمایه', 'Net cash flow — project'), values: projectFlows, strong: true },
         { label: t('خالص گردش وجوه — تجمعی', 'Net cash flow — cumulative'), values: cumulative(projectFlows), noTotal: true },
         { label: t('خالص گردش وجوه — حقوق صاحبان سهام', 'Net cash flow — equity'), values: equityFlows, strong: true },
@@ -418,7 +419,7 @@ export default function ComfarOutputReport({ language, projectName, model, resul
           { label: t('حقوق صاحبان سهام به کل بدهی‌ها', 'Equity / total debt'), values: stm('balanceSheet', 'totalEquity').map((e, i) => ratio(e, stm('balanceSheet', 'debt')[i]) ?? 0), digits: 2 },
           { label: t('بدهی‌ها به ثروت خالص', 'Debt / net worth'), values: stm('balanceSheet', 'debt').map((d, i) => ratio(d, stm('balanceSheet', 'totalEquity')[i]) ?? 0), digits: 2 },
         ] : []),
-        { label: t('نسبت پوشش خدمت بدهی (DSCR)', 'DSCR'), values: col(r => r.dscr), digits: 2, noTotal: true },
+        { label: t('نسبت پوشش خدمت بدهی (DSCR)', 'DSCR'), values: colN(r => r.dscr), digits: 2, noTotal: true },
         { label: t('نسبت فروش به سرمایه‌گذاری تجمعی', 'Sales / cumulative investment'), values: rows.map((r, i) => ratio(r.revenue, cumulative(investmentTotal)[i]) ?? 0), digits: 3, noTotal: true },
         { label: t('خالص جریان نقدی به کل فروش (%)', 'Net cash flow / sales (%)'), values: rows.map((r, i) => (ratio(projectFlows[i], r.revenue) ?? 0) * 100), digits: 2, noTotal: true },
       ]}/>

@@ -148,11 +148,10 @@ function AppShell() {
     await refreshStorage()
   }
 
-  async function handleUpdateProject(id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location'>>) {
+  async function handleUpdateProject(id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location' | 'capacity'>>) {
     await updateProject(id, patch)
     await reloadProjects()
   }
-  void handleUpdateProject
 
   async function handleDeleteProject(id: string) {
     await deleteProject(id)
@@ -207,7 +206,7 @@ function AppShell() {
       {page === 'account' && <AccountPage language={settings.language}/>}
       {page === 'ranking' && <ReadOnlyBoundary active={readOnly} language={settings.language}><RankingModule language={settings.language} registerBackHandler={registerRankingBackHandler} onBack={() => navigateBack('dashboard')}/></ReadOnlyBoundary>}
       {(page === 'projects' || page === 'steel-group' || page === 'project-wizard' || page === 'guide' || page === 'settings') && <ReadOnlyBoundary active={readOnly && page !== 'guide'} language={settings.language}><div className={`app-shell app-page-${page}`}>
-        {page === 'projects' && <ProjectsView language={settings.language} projects={projects} storageInfo={storageInfo} onCreate={handleCreateProject} onDelete={handleDeleteProject} confirmBeforeDelete={settings.confirmBeforeDelete} onOpenProject={project => navigateTo('project-wizard', project)}/>}
+        {page === 'projects' && <ProjectsView language={settings.language} projects={projects} storageInfo={storageInfo} onCreate={handleCreateProject} onDelete={handleDeleteProject} onUpdate={handleUpdateProject} confirmBeforeDelete={settings.confirmBeforeDelete} onOpenProject={project => navigateTo('project-wizard', project)}/>}
         {page === 'guide' && <Guide language={settings.language}/>}
         {page === 'settings' && <SettingsView settings={settings} storageInfo={storageInfo} onChange={setSettings} onRestored={refreshAfterRestore}/>}
         {page === 'steel-group' && <SteelGroupWorkspace language={settings.language}/>}

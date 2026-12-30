@@ -217,7 +217,7 @@ export async function createProject(input: Pick<FeasibilityProject, 'name' | 'in
   return project
 }
 
-export async function updateProject(id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location'>>): Promise<FeasibilityProject> {
+export async function updateProject(id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location' | 'capacity'>>): Promise<FeasibilityProject> {
   const projects = await listProjects()
   const existing = projects.find(project => project.id === id)
   if (!existing) throw new Error('Project not found')

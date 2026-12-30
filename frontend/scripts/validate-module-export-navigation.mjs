@@ -55,3 +55,24 @@ test('a page the role cannot list is never rendered', () => {
   assert.match(app, /const forbidden = page !== 'dashboard' && !can\(page, 'list'\)/)
   assert.match(app, /No access/)
 })
+
+test('feasibility project cards: edit/delete top corner, PDF/Word/Excel whole-report exports, enter button, progress bar', async () => {
+  const [view, exportLib, wizard, css] = await Promise.all([
+    read('../src/features/projects/ProjectsView.tsx'),
+    read('../src/core/export/reportExport.ts'),
+    read('../src/features/projects/FeasibilityWizard.tsx'),
+    read('../src/style.css'),
+  ])
+  assert.match(view, /project-card-actions/)
+  assert.match(view, /t\('ویرایش پروژه'/)
+  assert.match(view, /\(\['pdf', 'word', 'excel'\] as ReportFormat\[\]\)/)
+  assert.match(view, /project-enter[\s\S]{0,200}t\('ورود'/)
+  assert.doesNotMatch(view, /ادامه تکمیل پیش/, 'the draft-continue button was replaced by the enter button')
+  assert.match(view, /role="progressbar"/)
+  assert.match(view, /feasibility:progress:/)
+  assert.match(wizard, /feasibility:progress:/, 'the wizard publishes its progress for the card')
+  assert.match(wizard, /readPendingReportExport/)
+  assert.match(exportLib, /export function exportReportRoot/)
+  assert.match(exportLib, /application\/msword/)
+  assert.match(css, /\.project-progress-track/)
+})

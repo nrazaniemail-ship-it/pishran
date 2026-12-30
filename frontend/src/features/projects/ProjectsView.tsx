@@ -1,5 +1,8 @@
-import { useState } from 'react'
-import { Factory, Plus, Trash2, FolderOpen } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Factory, Plus, Trash2, FolderOpen, Pencil, Check, X, LogIn } from 'lucide-react'
+import { localStore } from '../../core/storage/localStore'
+import { FormatIcon, FORMAT_LABELS } from '../../core/export/ExportIcons'
+import { requestReportExport, type ReportFormat } from '../../core/export/reportExport'
 import type { FeasibilityProject } from '../../core/projects/projectRepository'
 
 interface Props {
@@ -7,6 +10,7 @@ interface Props {
   storageInfo: { backend: string }
   onCreate: (input: Pick<FeasibilityProject, 'name' | 'industry' | 'projectType' | 'capacity' | 'location' | 'steelStage' | 'templateId'>) => Promise<void>
   onDelete: (id: string) => Promise<void>
+  onUpdate?: (id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location' | 'capacity'>>) => Promise<void>
   confirmBeforeDelete: boolean
   onOpenProject: (project: FeasibilityProject) => void
   language?: 'fa' | 'en'
@@ -28,7 +32,7 @@ const STEEL_PROJECT_OPTIONS = [
   { name: 'سایر', stage: 'سایر' },
 ]
 
-export default function ProjectsView({ projects, storageInfo, onCreate, onDelete, confirmBeforeDelete, onOpenProject, language = 'fa' }: Props) {
+export default function ProjectsView({ projects, storageInfo, onCreate, onDelete, onUpdate, confirmBeforeDelete, onOpenProject, language = 'fa' }: Props) {
   const en = language === 'en'
   const t = (fa: string, english: string) => en ? english : fa
   const projectNames: Record<string, string> = { 'معدن سنگ آهن':'Iron Ore Mining', 'کنستانتره':'Iron Ore Concentration', 'گندله سازی':'Pelletizing', 'احیاء':'Direct Reduction', 'ذوب و ریخته گری':'Steelmaking & Casting', 'نورد ورق گرم- تولید پلیت':'Hot-Rolled Plate', 'نورد ورق گرم- تولید کلاف':'Hot-Rolled Coil', 'نورد سرد ورق':'Cold Rolling', 'نورد میلگرد':'Rebar Rolling', 'نورد نبشی':'Angle Rolling', 'نورد تیرآهن':'Beam Rolling', 'سایر':'Other' }
@@ -41,6 +45,28 @@ export default function ProjectsView({ projects, storageInfo, onCreate, onDelete
   const [industry, setIndustry] = useState(STEEL_INDUSTRY)
   const [capacity, setCapacity] = useState('')
   const [location, setLocation] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editLocation, setEditLocation] = useState('')
+  const [editCapacity, setEditCapacity] = useState('')
+  const [progress, setProgress] = useState<Record<string, { steps: number; total: number; started: boolean }>>({})
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all(projects.map(async project => {
+      const record = await localStore.get<{ steps?: number; total?: number }>('feasibility:progress:' + project.id).catch(() => null)
+      return [project.id, record && Number.isFinite(record.steps) && Number.isFinite(record.total) && (record.total ?? 0) > 0 ? { steps: record.steps as number, total: record.total as number, started: true } : { steps: 0, total: 10, started: false }] as const
+    })).then(entries => { if (!cancelled) setProgress(Object.fromEntries(entries)) })
+    return () => { cancelled = true }
+  }, [projects])
+  const startEdit = (project: FeasibilityProject) => { setEditingId(project.id); setEditName(project.name); setEditLocation(project.location ?? ''); setEditCapacity(project.capacity ?? '') }
+  async function saveEdit(project: FeasibilityProject) {
+    const nextName = editName.trim()
+    if (!nextName || !onUpdate) { setEditingId(null); return }
+    await onUpdate(project.id, { name: nextName, location: editLocation.trim(), capacity: editCapacity.trim() })
+    setEditingId(null)
+  }
+  const exportFromCard = (project: FeasibilityProject, format: ReportFormat) => { requestReportExport(project.id, format); onOpenProject(project) }
+  const digits = (value: number) => value.toLocaleString(en ? 'en-US' : 'fa-IR')
   const isSteel = industry === STEEL_INDUSTRY
   const isEnergy = industry === 'انرژی و نیروگاه'
 
@@ -104,7 +130,44 @@ export default function ProjectsView({ projects, storageInfo, onCreate, onDelete
       <div className="form-actions"><button type="submit" className="primary">{t('ذخیره پروژه','Save Project')}</button><button type="button" className="secondary-button" onClick={() => setShowForm(false)}>{t('انصراف','Cancel')}</button></div>
     </form>}
     {projects.length === 0 ? <div className="empty-state"><div className="empty-icon"><FolderOpen size={30}/></div><h3>{t('هنوز پروژه‌ای ثبت نشده است','No projects yet')}</h3><p>{t('اولین پروژه امکان‌سنجی خود را ایجاد کنید. اطلاعات فقط روی همین دستگاه ذخیره می‌شود.','Create your first feasibility project. Data is stored on this device only.')}</p><button className="primary" onClick={() => setShowForm(true)}><Plus size={17}/> {t('ایجاد اولین پروژه','Create First Project')}</button></div> :
-      <div className="project-grid">{projects.map(project => <article className="project-card" key={project.id} onClick={() => onOpenProject(project)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') onOpenProject(project) }}><div className="project-card-top"><div className="module-icon"><Factory size={21}/></div><button className="icon-button" title={t('حذف پروژه','Delete project')} onClick={event => { event.stopPropagation(); if (!confirmBeforeDelete || window.confirm(t('این پروژه حذف شود؟','Delete this project?'))) void onDelete(project.id) }}><Trash2 size={17}/></button></div><h3>{project.name}</h3><p>{project.steelStage ? `${en ? (industryNames[project.industry] ?? project.industry) : project.industry} · ${en ? (stageNames[project.steelStage] ?? project.steelStage) : project.steelStage}` : project.projectType ? `${en ? (industryNames[project.industry] ?? project.industry) : project.industry} · ${project.projectType}` : (en ? (industryNames[project.industry] ?? project.industry) : project.industry)}</p><small className="draft-pill">{project.templateId === 'comfar-import' ? t('ورود از گزارش مرجع','Imported from reference report') : t('قالب خام','Blank Template')}</small><div className="project-meta"><span>{project.capacity || t('ظرفیت ثبت نشده','Capacity not set')}</span><span>{project.location || t('موقعیت ثبت نشده','Location not set')}</span></div><div className="project-footer"><button type="button" className="draft-pill draft-action" onClick={event => { event.stopPropagation(); onOpenProject(project) }} aria-label={`${t('ادامه تکمیل پیش‌نویس','Continue draft')} ${project.name}`}>{t('ادامه تکمیل پیش‌نویس','Continue draft')} <span aria-hidden="true">←</span></button><small>{t('ایجاد شده در','Created')} {new Date(project.createdAt).toLocaleDateString(en ? 'en-US' : 'fa-IR')}</small></div></article>)}</div>}
+      <div className="project-grid">{projects.map(project => {
+        const editing = editingId === project.id
+        const info = progress[project.id] ?? { steps: 0, total: 10, started: false }
+        const percent = Math.max(0, Math.min(100, Math.round(info.steps / info.total * 100)))
+        const subtitle = project.steelStage ? `${en ? (industryNames[project.industry] ?? project.industry) : project.industry} · ${en ? (stageNames[project.steelStage] ?? project.steelStage) : project.steelStage}` : project.projectType ? `${en ? (industryNames[project.industry] ?? project.industry) : project.industry} · ${project.projectType}` : (en ? (industryNames[project.industry] ?? project.industry) : project.industry)
+        return <article className="project-card" key={project.id} onClick={() => { if (!editing) onOpenProject(project) }} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget && !editing) onOpenProject(project) }}>
+          <div className="project-card-actions" onClick={event => event.stopPropagation()}>
+            {editing ? <>
+              <button type="button" className="icon-button" title={t('ذخیره تغییرات','Save changes')} aria-label={t('ذخیره تغییرات','Save changes')} onClick={() => void saveEdit(project)}><Check size={17}/></button>
+              <button type="button" className="icon-button" title={t('انصراف','Cancel')} aria-label={t('انصراف','Cancel')} onClick={() => setEditingId(null)}><X size={17}/></button>
+            </> : <>
+              <button type="button" className="icon-button" title={t('ویرایش پروژه','Edit project')} aria-label={t('ویرایش پروژه','Edit project')} onClick={() => startEdit(project)}><Pencil size={17}/></button>
+              <button type="button" className="icon-button" title={t('حذف پروژه','Delete project')} aria-label={t('حذف پروژه','Delete project')} onClick={() => { if (!confirmBeforeDelete || window.confirm(t('این پروژه حذف شود؟','Delete this project?'))) void onDelete(project.id) }}><Trash2 size={17}/></button>
+            </>}
+          </div>
+          <div className="project-card-top"><div className="module-icon"><Factory size={21}/></div></div>
+          {editing ? <div className="project-edit-fields" onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void saveEdit(project) } if (event.key === 'Escape') setEditingId(null) }}>
+            <label>{t('نام پروژه','Project name')}<input value={editName} onChange={e => setEditName(e.target.value)} autoFocus/></label>
+            <label>{t('ظرفیت','Capacity')}<input value={editCapacity} onChange={e => setEditCapacity(e.target.value)}/></label>
+            <label>{t('موقعیت','Location')}<input value={editLocation} onChange={e => setEditLocation(e.target.value)}/></label>
+          </div> : <>
+            <h3>{project.name}</h3>
+            <p>{subtitle}</p>
+            <small className="draft-pill">{project.templateId === 'comfar-import' ? t('ورود از گزارش مرجع','Imported from reference report') : t('قالب خام','Blank Template')}</small>
+            <div className="project-meta"><span>{project.capacity || t('ظرفیت ثبت نشده','Capacity not set')}</span><span>{project.location || t('موقعیت ثبت نشده','Location not set')}</span></div>
+          </>}
+          <div className="project-footer">
+            <div className="project-exports" role="group" aria-label={t('خروجی کل گزارش نهایی','Full final report export')} onClick={event => event.stopPropagation()}>
+              {(['pdf', 'word', 'excel'] as ReportFormat[]).map(format => <button key={format} type="button" className="project-export-button" title={FORMAT_LABELS[format][en ? 'en' : 'fa']} aria-label={FORMAT_LABELS[format][en ? 'en' : 'fa']} onClick={() => exportFromCard(project, format)}><FormatIcon format={format}/></button>)}
+            </div>
+            <button type="button" className="primary project-enter project-card-open" onClick={event => { event.stopPropagation(); onOpenProject(project) }}><LogIn size={16}/> {t('ورود','Enter')}</button>
+          </div>
+          <div className="project-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('پیشرفت کار پروژه','Project progress')}>
+            <div className="project-progress-label"><span>{t('پیشرفت کار','Progress')}</span><b dir={en ? 'ltr' : 'rtl'}>{digits(percent)}{en ? '%' : '٪'}</b><small>{info.started ? `${digits(info.steps)} ${t('از','of')} ${digits(info.total)} ${t('گام','steps')}` : t('هنوز باز نشده','Not opened yet')}</small></div>
+            <div className="project-progress-track"><span className={percent >= 100 ? 'complete' : undefined} style={{ width: percent + '%' }}/></div>
+          </div>
+        </article>
+      })}</div>}
     <section className="investment-control-center">
       <div className="section-head"><div><h2>{t('مرکز کنترل سرمایه‌گذاری','Investment Control Center')}</h2></div><span className="muted">{t('نسخه ۱.۰.۱','Version 1.0.1')}</span></div>
       <div className="kpis">

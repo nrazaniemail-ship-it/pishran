@@ -1539,3 +1539,29 @@ body.module-export-printing .module-export-print-target button,body.module-expor
 /* Wide tables scroll inside their card instead of sticking out of it (narrow screens). */
 table.fw-table{display:block;max-width:100%;overflow-x:auto}
 .fw-row-actions{flex-wrap:wrap;max-width:100%}
+
+/* Project card: actions top corner (left in RTL), format exports bottom start (right in RTL), enter button, progress bar at the bottom. */
+.project-card{position:relative;display:flex;flex-direction:column;gap:6px;padding-top:16px}
+.project-card-actions{position:absolute;inset-block-start:10px;inset-inline-end:10px;display:flex;gap:4px;z-index:2}
+.project-card-actions .icon-button{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;border:1px solid var(--line);background:#fff}
+.project-card-actions .icon-button:hover{border-color:#16845f}
+.project-card-top{justify-content:flex-start}
+.project-edit-fields{display:grid;gap:8px;margin:12px 0 4px}
+.project-edit-fields label{display:grid;gap:3px;font-size:11px;color:var(--muted)}
+.project-edit-fields input{min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:#fff;color:inherit}
+.project-card .project-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.project-exports{display:flex;gap:6px;align-items:center}
+.project-export-button{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:#fff;cursor:pointer;transition:transform .12s,border-color .12s}
+.project-export-button:hover{transform:translateY(-1px);border-color:#16845f}
+.project-export-button:focus-visible,.project-card-actions .icon-button:focus-visible,.project-enter:focus-visible{outline:2px solid #16845f;outline-offset:2px}
+.project-enter{display:inline-flex;align-items:center;gap:6px;padding:8px 18px;border-radius:10px;font-weight:700}
+.project-progress{margin-top:10px}
+.project-progress-label{display:flex;align-items:baseline;gap:8px;font-size:11px;color:var(--muted);margin-bottom:5px}
+.project-progress-label b{font-size:12px;color:inherit}
+.project-progress-label small{margin-inline-start:auto}
+.project-progress-track{height:8px;border-radius:999px;background:#e2e8e6;overflow:hidden}
+.project-progress-track span{display:block;height:100%;border-radius:999px;background:#d97706;transition:width .4s ease}
+.project-progress-track span.complete{background:#16845f}
+.fw-export-bar{display:flex;align-items:center;gap:8px;margin:8px 0}
+.fw-export-bar>span{font-size:12px;color:var(--muted)}
+@media print{.project-card-actions,.project-exports,.project-enter,.fw-export-bar{display:none!important}}
