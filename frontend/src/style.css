@@ -1594,3 +1594,16 @@ table.fw-table{display:block;max-width:100%;overflow-x:auto}
 .fw-step-help{display:flex;justify-content:flex-end;margin:6px 0}
 .fw-step-help button{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer;font:inherit;font-size:12px;color:#0f6b4b}
 @media print{.fw-step-help{display:none!important}}
+
+/* risk analysis panel */
+.risk-panel{margin-block:12px}
+.risk-row{display:grid;grid-template-columns:130px 1fr 190px;gap:8px;align-items:center;margin-block:5px;font-size:.82rem}
+.risk-bar{position:relative;height:16px;background:rgba(127,127,127,.12);border-radius:4px}
+.risk-bar i{position:absolute;top:0;bottom:0}
+.risk-bar i.pos{background:#2e8b57}.risk-bar i.neg{background:#c0392b}
+.risk-bar b{position:absolute;inset-block:-2px;inset-inline-start:50%;width:2px;background:currentColor;opacity:.6}
+.risk-val{font-variant-numeric:tabular-nums;direction:ltr;text-align:end;overflow-wrap:anywhere}
+.risk-hist{display:flex;align-items:flex-end;gap:3px;height:120px;margin-top:10px;direction:ltr}
+.risk-hist div{flex:1;min-height:2px;border-radius:2px 2px 0 0}
+.risk-hist .pos{background:#2e8b57}.risk-hist .neg{background:#c0392b}
+@media(max-width:640px){.risk-row{grid-template-columns:1fr}.risk-val{text-align:start}}

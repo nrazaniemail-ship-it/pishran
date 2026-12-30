@@ -11,6 +11,7 @@ import { buildCostCentreAllocation, buildCostCentreSchedule, ALLOCATION_KEYS, ty
 import type { ProjectCostCentre } from './projectFoundation'
 import { runParametricAnalysis, isParametricApplicable, PARAMETRIC_APPLICABILITY, PARAMETRIC_CHART_LABELS, PARAMETRIC_VARIABLE_LABELS, type ParametricChart, type ParametricVariable } from '../steel/parametricAnalysis'
 import { useEffect, useMemo, useState } from 'react'
+import RiskAnalysisPanel from './RiskAnalysisPanel'
 import { COMFAR_PROJECT_INPUTS } from './comfarProjectInputData'
 import { Plus, Trash2, RefreshCw } from 'lucide-react'
 import { localStore } from '../../core/storage/localStore'
@@ -1322,6 +1323,7 @@ export default function AdvancedFinancePanel(props: Props) {
     <p className="fw-hint">{tr('ردیف‌ها تغییر حجم/ظرفیت و ستون‌ها تغییر قیمت فروش را نشان می‌دهند. مقادیر NPV پروژه با همان برنامه وام، مالیات و سرمایه در گردش دوباره محاسبه می‌شوند.')}</p>
     {salesTaxLedgerActive&&<p className="fw-hint" role="status">{t('تحلیل حساسیت و سناریوها موقتاً غیرفعال است؛ تغییر قیمت/حجم باید دفتر مالیات خروجی، اعتبار ورودی و پرداخت‌ها را دوباره محاسبه کند تا نتایج نادرست تولید نشود.','Sensitivity and scenarios are temporarily disabled: price/volume changes must recalculate output tax, input credits and remittances before producing valid results.')}</p>}
     <div style={{overflowX:'auto'}}><table className="fw-table"><thead><tr><th>{tr('حجم \\ قیمت')}</th>{[-20,-10,0,10,20].map(v=><th key={v}>{v}%</th>)}</tr></thead><tbody>{sensitivity.map((row,i)=><tr key={i}><th>{[-20,-10,0,10,20][i]}%</th>{row.map((cell,j)=><td key={j}>{cell.npv==null?'—':money(cell.npv)}</td>)}</tr>)}</tbody></table></div>
+    {periodicFinanceInput&&periodicFinanceResult?.valid&&!salesTaxLedgerActive&&!hasUnpostedStageInventoryData&&<RiskAnalysisPanel input={periodicFinanceInput} language={props.language??'fa'}/>}
     <h4>{t('هدف‌یابی بازده مطلوب (COMFAR: Desired IRR / NPV)','Desired IRR / NPV goal seek (COMFAR)')}</h4>
     {periodicFinanceInput&&periodicFinanceResult?.valid&&!salesTaxLedgerActive&&!hasUnpostedStageInventoryData?<div className="fw-validation" style={{padding:10}}>
      <div className="fw-grid">
