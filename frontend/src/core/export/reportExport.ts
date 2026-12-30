@@ -39,7 +39,7 @@ function tableToRows(table: HTMLTableElement): (string | number)[][] {
 function sectionRows(section: Element): (string | number)[][] {
   const rows: (string | number)[][] = []
   const heading = section.querySelector('.dr-title, h3, h2')
-  if (heading) rows.push([cellText(heading)], [])
+  if (heading) rows.push([stripNumber(cellText(heading))], [])
   Array.from(section.children).forEach(child => {
     if (child === heading) return
     if (child.matches('h4')) { rows.push([], [cellText(child)]); return }
@@ -53,11 +53,31 @@ function sectionRows(section: Element): (string | number)[][] {
   return rows
 }
 
-const sheetName = (title: string, _index: number, used: Set<string>) => {
-  const base = title.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 28) || 'Sheet'
+/** Excel sheet names equal the section title (31-character limit, no characters Excel forbids). Long titles use a shortened wording that keeps the same meaning. */
+const SHEET_TITLES: Record<string, [string, string]> = {
+  'dr-summary': ['جدول خلاصه عملکرد پروژه', 'Performance summary'],
+  'dr-fixed': ['هزینه‌های ثابت سرمایه‌گذاری', 'Fixed investment costs'],
+  'dr-preprod': ['مخارج پیش از تولید', 'Pre-production expenditure'],
+  'dr-wc': ['سرمایه در گردش خالص', 'Net working capital'],
+  'dr-invest': ['هزینه‌ها و کل سرمایه‌گذاری', 'Total investment'],
+  'dr-cost': ['بهای تمام‌شده سالانه محصولات', 'Annual product cost'],
+  'dr-sales': ['برنامه فروش و تولید', 'Sales and production'],
+  'dr-fincash': ['جریانات نقدی مالی', 'Financial cash flow'],
+  'dr-debt': ['بدهی‌ها و مانده بدهی', 'Debts and balance'],
+  'dr-plan': ['جریان نقدی برنامه‌ریزی مالی', 'Planning cash flow'],
+  'dr-disc': ['وجوه نقد تنزیل‌شده و NPV', 'Discounted cash flow and NPV'],
+  'dr-equity': ['تنزیل‌شده حقوق صاحبان سهام', 'Discounted equity flows'],
+  'dr-pnl': ['صورتحساب سود و زیان', 'Income statement'],
+  'dr-bs': ['ترازنامه پیش‌بینی‌شده', 'Projected balance sheet'],
+  'dr-ratios': ['نسبت‌های مالی و کارایی', 'Financial ratios'],
+  'dr-notes': ['یادداشت‌ها و منابع', 'Notes and sources'],
+}
+const stripNumber = (title: string) => title.replace(/^[\s\d۰-۹٠-٩]+[.\-–)]\s*/, '').trim()
+const sheetName = (preferred: string, used: Set<string>) => {
+  const base = preferred.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Sheet'
   let name = base
   let n = 1
-  while (used.has(name.toLowerCase())) name = base.slice(0, 26) + '-' + (++n)
+  while (used.has(name.toLowerCase())) { n += 1; name = base.slice(0, 31 - String(n).length - 1) + '-' + n }
   used.add(name.toLowerCase())
   return name
 }
@@ -68,13 +88,14 @@ export function buildReportWorkbook(root: HTMLElement, title: string, language: 
   const toc = Array.from(root.querySelectorAll('.dr-toc li')).map(li => cellText(li))
   const cover = XLSX.utils.aoa_to_sheet([[title], [language === 'en' ? 'COMFAR-ordered output report' : 'گزارش خروجی به ترتیب کامفار'], [new Date().toISOString().slice(0, 10)], [], [language === 'en' ? 'Contents' : 'فهرست'], ...toc.map(item => [item])])
   cover['!cols'] = [{ wch: 70 }]
-  XLSX.utils.book_append_sheet(wb, cover, sheetName(language === 'en' ? 'Contents' : 'فهرست', 0, used))
-  Array.from(root.querySelectorAll('.dr-section')).forEach((section, index) => {
+  XLSX.utils.book_append_sheet(wb, cover, sheetName(language === 'en' ? 'Contents' : 'فهرست', used))
+  Array.from(root.querySelectorAll('.dr-section')).forEach(section => {
     const rows = sectionRows(section)
     const sheet = XLSX.utils.aoa_to_sheet(rows)
     const widest = rows.reduce((max, row) => Math.max(max, row.length), 0)
     sheet['!cols'] = Array.from({ length: widest }, (_, column) => ({ wch: column === 0 ? 42 : 16 }))
-    XLSX.utils.book_append_sheet(wb, sheet, sheetName(cellText(section.querySelector('.dr-title') ?? section).slice(0, 28), index, used))
+    const mapped = SHEET_TITLES[section.id]
+    XLSX.utils.book_append_sheet(wb, sheet, sheetName(mapped ? mapped[language === 'en' ? 1 : 0] : stripNumber(cellText(section.querySelector('.dr-title') ?? section)), used))
   })
   if (language === 'fa') wb.Workbook = { Views: wb.SheetNames.map(() => ({ RTL: true })) }
   return wb

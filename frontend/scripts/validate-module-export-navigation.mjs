@@ -105,3 +105,11 @@ test('wide report matrices are split into blocks for PDF and Word so no period i
   assert.match(lib, /splitWideMatrices\(clone\)/)
   assert.match(report, /data-fixed=\{totalLabel \? 2 : 1\}/)
 })
+
+test('Excel sheets are named after the section title (31-character safe)', async () => {
+  const lib = await read('../src/core/export/reportExport.ts')
+  assert.match(lib, /SHEET_TITLES/)
+  const names = [...lib.matchAll(/'dr-[a-z]+': \['([^']+)', '([^']+)'\]/g)]
+  assert.ok(names.length >= 16, 'every report section has a sheet name')
+  for (const [, fa, en] of names) { assert.ok([...fa].length <= 31 && [...en].length <= 31, `sheet name too long: ${fa}`); assert.doesNotMatch(fa + en, /[\\/?*[\]:]/) }
+})
