@@ -83,12 +83,68 @@ export function buildReportWorkbook(root: HTMLElement, title: string, language: 
 export function buildWordHtml(root: HTMLElement, title: string, language: 'fa' | 'en'): string {
   const clone = root.cloneNode(true) as HTMLElement
   clone.querySelectorAll('.dr-bars, .dr-toc a').forEach(element => { if (element.matches('.dr-bars')) element.remove(); else element.replaceWith(...Array.from(element.childNodes)) })
+  clone.querySelectorAll<HTMLElement>('table.dr-matrix[style]').forEach(table => table.removeAttribute('style'))
+  // detached clone: split first (the originals are removed afterwards)
+  const blocksCreated = splitWideMatrices(clone)
+  void blocksCreated
+  clone.querySelectorAll('table.dr-matrix').forEach(table => { if ((table as HTMLElement).style.display === 'none') table.remove() })
   clone.querySelectorAll('[style]').forEach(element => element.removeAttribute('style'))
   const dir = language === 'en' ? 'ltr' : 'rtl'
   const css = `@page WordSection1{size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:36pt}div.WordSection1{page:WordSection1}
 body{font-family:Vazirmatn,Tahoma,Arial,sans-serif;direction:${dir};font-size:10pt}h2{font-size:18pt}h3{font-size:13pt;border-bottom:1px solid #444;margin-top:18pt}h4{font-size:11pt}
 table{border-collapse:collapse;margin:6pt 0}th,td{border:1px solid #999;padding:2pt 4pt;font-size:8pt;text-align:${language === 'en' ? 'left' : 'right'}}th{background:#e8eef0}tr.dr-strong td,tr.dr-strong th{font-weight:bold}section{page-break-before:always}header+section{page-break-before:auto}`
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title><style>${css}</style></head><body dir="${dir}"><div class="WordSection1">${clone.innerHTML}</div></body></html>`
+}
+
+
+/** Period columns per printed/Word table. Wider matrices are split into consecutive blocks that repeat the label (and total) columns, so no period is cut off by the paper width. */
+export const PERIODS_PER_BLOCK = 10
+
+function splitMatrixTable(table: HTMLTableElement, perBlock: number): HTMLTableElement[] | null {
+  const headRow = table.tHead?.rows[0]
+  if (!headRow) return null
+  const fixed = Number(table.dataset.fixed ?? '1')
+  const periods = headRow.cells.length - fixed
+  if (periods <= perBlock) return null
+  const blocks: HTMLTableElement[] = []
+  for (let start = 0; start < periods; start += perBlock) {
+    const end = Math.min(periods, start + perBlock)
+    const block = table.cloneNode(false) as HTMLTableElement
+    block.removeAttribute('id')
+    block.dataset.splitBlock = 'true'
+    const keep = (row: HTMLTableRowElement) => {
+      const copy = row.cloneNode(false) as HTMLTableRowElement
+      Array.from(row.cells).forEach((cell, index) => { if (index < fixed || (index >= fixed + start && index < fixed + end)) copy.appendChild(cell.cloneNode(true)) })
+      return copy
+    }
+    const caption = document.createElement('caption')
+    caption.className = 'dr-block-caption'
+    caption.textContent = (headRow.cells[fixed + start]?.textContent ?? '') + ' – ' + (headRow.cells[fixed + end - 1]?.textContent ?? '')
+    block.appendChild(caption)
+    const head = document.createElement('thead')
+    head.appendChild(keep(headRow))
+    block.appendChild(head)
+    const body = document.createElement('tbody')
+    Array.from(table.tBodies[0]?.rows ?? []).forEach(row => body.appendChild(keep(row)))
+    block.appendChild(body)
+    blocks.push(block)
+  }
+  return blocks
+}
+
+/** Splits every wide matrix inside `root` into blocks. Returns an undo function (print) — for a detached clone (Word) the change is simply kept. */
+export function splitWideMatrices(root: HTMLElement, perBlock = PERIODS_PER_BLOCK): () => void {
+  const undo: (() => void)[] = []
+  Array.from(root.querySelectorAll<HTMLTableElement>('table.dr-matrix')).forEach(table => {
+    const blocks = splitMatrixTable(table, perBlock)
+    if (!blocks) return
+    const previous = table.style.display
+    table.style.display = 'none'
+    let anchor: Element = table
+    blocks.forEach(block => { anchor.after(block); anchor = block })
+    undo.push(() => { blocks.forEach(block => block.remove()); table.style.display = previous })
+  })
+  return () => undo.forEach(fn => fn())
 }
 
 function download(blob: Blob, fileName: string) {
@@ -111,9 +167,11 @@ function printRoot(root: HTMLElement, title: string, projectId: string) {
   printId.textContent = projectId ? 'Project ID: ' + projectId : ''
   root.prepend(printId)
   root.prepend(printTitle)
+  const undoSplit = splitWideMatrices(root)
   root.classList.add('module-export-print-target')
   document.body.classList.add('module-export-printing')
   const cleanup = () => {
+    undoSplit()
     root.classList.remove('module-export-print-target')
     document.body.classList.remove('module-export-printing')
     printTitle.remove()

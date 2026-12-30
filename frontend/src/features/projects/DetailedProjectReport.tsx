@@ -76,7 +76,7 @@ export function Table({ head, rows, foot }: { head: string[]; rows: ReactNode[][
 export type MatrixRow = { label: string; values: (number | null | undefined)[]; strong?: boolean; digits?: number; noTotal?: boolean }
 export function Matrix({ periods, rows, totalLabel }: { periods: string[]; rows: MatrixRow[]; totalLabel?: string }) {
   if (!periods.length) return <p className="dr-empty">—</p>
-  return <div className="dr-scroll"><table className="dr-table dr-matrix">
+  return <div className="dr-scroll"><table className="dr-table dr-matrix" data-fixed={totalLabel ? 2 : 1}>
     <thead><tr><th>{''}</th>{totalLabel && <th>{totalLabel}</th>}{periods.map(period => <th key={period}>{period}</th>)}</tr></thead>
     <tbody>{rows.map(row => <tr key={row.label} className={row.strong ? 'dr-strong' : undefined}>
       <th scope="row">{row.label}</th>

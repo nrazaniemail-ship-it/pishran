@@ -96,3 +96,12 @@ test('guide glossary covers all ten wizard steps; the wizard links to it; projec
   assert.match(view, /information/, 'card progress is the information completion')
   assert.ok(view.indexOf('project-enter') < view.indexOf('project-exports" role="group"'), 'enter button precedes the export icons (right side in RTL)')
 })
+
+test('wide report matrices are split into blocks for PDF and Word so no period is cut off', async () => {
+  const lib = await read('../src/core/export/reportExport.ts')
+  const report = await read('../src/features/projects/DetailedProjectReport.tsx')
+  assert.match(lib, /export function splitWideMatrices/)
+  assert.match(lib, /const undoSplit = splitWideMatrices\(root\)/)
+  assert.match(lib, /splitWideMatrices\(clone\)/)
+  assert.match(report, /data-fixed=\{totalLabel \? 2 : 1\}/)
+})
