@@ -51,20 +51,20 @@ type Props = {
 
 const isEnglish = () => typeof document !== 'undefined' && document.documentElement.lang === 'en'
 const locale = () => (isEnglish() ? 'en-US' : 'fa-IR')
-const num = (value: number | null | undefined, digits = 0): string =>
+export const num = (value: number | null | undefined, digits = 0): string =>
   value === null || value === undefined || !Number.isFinite(value) ? '—' : value.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits })
-const text = (value: unknown): string => (value === null || value === undefined || value === '' ? '—' : String(value))
+export const text = (value: unknown): string => (value === null || value === undefined || value === '' ? '—' : String(value))
 const yesNo = (value: unknown, en: boolean) => (value ? (en ? 'Yes' : 'بله') : (en ? 'No' : 'خیر'))
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return <section className="dr-section" id={'dr-' + id}><h3 className="dr-title">{title}</h3>{children}</section>
 }
 
-function KeyValues({ rows }: { rows: [string, ReactNode][] }) {
+export function KeyValues({ rows }: { rows: [string, ReactNode][] }) {
   return <dl className="dr-kv">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 }
 
-function Table({ head, rows, foot }: { head: string[]; rows: ReactNode[][]; foot?: ReactNode[] }) {
+export function Table({ head, rows, foot }: { head: string[]; rows: ReactNode[][]; foot?: ReactNode[] }) {
   if (!rows.length) return <p className="dr-empty">—</p>
   return <div className="dr-scroll"><table className="dr-table">
     <thead><tr>{head.map((cell, index) => <th key={index}>{cell}</th>)}</tr></thead>
@@ -73,14 +73,14 @@ function Table({ head, rows, foot }: { head: string[]; rows: ReactNode[][]; foot
   </table></div>
 }
 
-type MatrixRow = { label: string; values: (number | null | undefined)[]; strong?: boolean; digits?: number }
-function Matrix({ periods, rows, totalLabel }: { periods: string[]; rows: MatrixRow[]; totalLabel?: string }) {
+export type MatrixRow = { label: string; values: (number | null | undefined)[]; strong?: boolean; digits?: number; noTotal?: boolean }
+export function Matrix({ periods, rows, totalLabel }: { periods: string[]; rows: MatrixRow[]; totalLabel?: string }) {
   if (!periods.length) return <p className="dr-empty">—</p>
   return <div className="dr-scroll"><table className="dr-table dr-matrix">
     <thead><tr><th>{''}</th>{totalLabel && <th>{totalLabel}</th>}{periods.map(period => <th key={period}>{period}</th>)}</tr></thead>
     <tbody>{rows.map(row => <tr key={row.label} className={row.strong ? 'dr-strong' : undefined}>
       <th scope="row">{row.label}</th>
-      {totalLabel && <td>{num(row.values.reduce<number>((sum, value) => sum + (Number.isFinite(value as number) ? (value as number) : 0), 0), row.digits ?? 0)}</td>}
+      {totalLabel && <td>{row.noTotal ? '' : num(row.values.reduce<number>((sum, value) => sum + (Number.isFinite(value as number) ? (value as number) : 0), 0), row.digits ?? 0)}</td>}
       {periods.map((period, index) => <td key={period}>{num(row.values[index], row.digits ?? 0)}</td>)}
     </tr>)}</tbody>
   </table></div>

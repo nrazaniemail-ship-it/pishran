@@ -929,6 +929,10 @@ export type PeriodicProjectFinanceResult = {
   closingAutomaticOverdraft: number
   /** COMFAR-style separate recovery column (period n+1): residual value of fixed assets + terminal working-capital release. NPV/IRR discount it with the last production period. */
   recoveryColumn: { salvageValue: number; workingCapitalRelease: number; total: number; discountedWithPeriod: number }
+  /** Per-period discount factors used for the project NPV (empty when no discount rate is set); reported so printed discounted-flow tables reproduce the NPV exactly. */
+  discountFactors: number[]
+  /** Per-period discount factors used for the equity NPV (empty when no equity/project discount rate is set). */
+  equityDiscountFactors: number[]
   warnings: string[]
 }
 
@@ -1143,7 +1147,7 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
     valid: false, rows: [], loanSchedules: {}, npvProject: null, presentValueInvestment: null, npvrProject: null, simplePaybackYears: null, dynamicPaybackYears: null, shortNpvYears: null, shortNpvProject: null, shortNpvEquity: null, irrProject: null, mirrProject: null,
     npvEquity: null, irrEquity: null, mirrEquity: null, totalDebtDrawdown: 0,
     totalEquityContribution: 0, totalCapitalizedInterest: 0, peakWorkingCapital: 0, peakFundingGap: 0, openingCash: input.openingCash ?? 0,
-    automaticFundingSchedule:[],totalAutomaticEquity:0,peakAutomaticOverdraft:0,closingAutomaticOverdraft:0,recoveryColumn:{salvageValue:0,workingCapitalRelease:0,total:0,discountedWithPeriod:0},warnings
+    automaticFundingSchedule:[],totalAutomaticEquity:0,peakAutomaticOverdraft:0,closingAutomaticOverdraft:0,recoveryColumn:{salvageValue:0,workingCapitalRelease:0,total:0,discountedWithPeriod:0},discountFactors:[],equityDiscountFactors:[],warnings
   })
   if (input.minimumDscr != null && (!validFinite(input.minimumDscr) || input.minimumDscr <= 0)) warnings.push('Minimum DSCR covenant must be a positive finite multiple.')
   if (!periods.length || (input.salvageValue != null && (!validFinite(input.salvageValue) || input.salvageValue < 0)) ||
@@ -1568,6 +1572,8 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
   }
   const discountFactors = discountRate == null ? null : projectFlows.map((_, index) =>
     calculatePeriodicNpv(projectFlows.map((__, other) => other === index ? 1 : 0),calcPeriods,discountRate,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1))
+  const equityDiscountFactorsList = (discountRate == null && input.equityDiscountRatePercent == null) ? [] : projectFlows.map((_, index) =>
+    calculatePeriodicNpv(projectFlows.map((__, other) => other === index ? 1 : 0),calcPeriods,(input.equityDiscountRatePercent ?? discountRate) as number,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1))
   const simplePaybackYears = paybackYears(projectFlows)
   const dynamicPaybackYears = discountFactors ? paybackYears(projectFlows.map((flow, index) => flow * discountFactors[index])) : null
   const shortNpvYears = input.shortNpvYears != null && Number.isFinite(input.shortNpvYears) && input.shortNpvYears >= 1 ? Math.floor(input.shortNpvYears) : null
@@ -1599,7 +1605,7 @@ function calculateIntegratedPeriodicFinanceCore(input: PeriodicProjectFinanceInp
     mirrProject,npvEquity,irrEquity:calculatePeriodicIrr(equityFlows,calcPeriods,dayCountBasis,cashFlowTiming,input.valuationDate,input.discountConvention??'actual-days',input.discountPeriodsPerYear??1),mirrEquity,
     totalDebtDrawdown,totalEquityContribution,totalCapitalizedInterest,
     peakWorkingCapital:Math.max(0,...input.workingCapitalByPeriod),peakFundingGap,openingCash:input.openingCash??0,
-    automaticFundingSchedule,totalAutomaticEquity,peakAutomaticOverdraft,closingAutomaticOverdraft,recoveryColumn,warnings
+    automaticFundingSchedule,totalAutomaticEquity,peakAutomaticOverdraft,closingAutomaticOverdraft,recoveryColumn,discountFactors:discountFactors??[],equityDiscountFactors:equityDiscountFactorsList,warnings
   }
 }
 
