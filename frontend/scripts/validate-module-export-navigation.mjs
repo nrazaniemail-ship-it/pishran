@@ -76,3 +76,23 @@ test('feasibility project cards: edit/delete top corner, PDF/Word/Excel whole-re
   assert.match(exportLib, /application\/msword/)
   assert.match(css, /\.project-progress-track/)
 })
+
+test('guide glossary covers all ten wizard steps; the wizard links to it; project list has no control center', async () => {
+  const [glossary, guide, wizard, view] = await Promise.all([
+    read('../src/features/guide/glossaryData.ts'),
+    read('../src/features/guide/Guide.tsx'),
+    read('../src/features/projects/FeasibilityWizard.tsx'),
+    read('../src/features/projects/ProjectsView.tsx'),
+  ])
+  const ids = ['profile', 'stage', 'process', 'balance', 'capex', 'opex', 'finance', 'cashflow', 'results', 'reports']
+  for (const id of ids) {
+    assert.match(glossary, new RegExp(`id: '${id}', number: ${ids.indexOf(id) + 1}`), `glossary step ${id}`)
+    assert.match(wizard, new RegExp(`\\['${id}'`), `wizard step ${id}`)
+  }
+  assert.ok((glossary.match(/\bT\('/g) ?? []).length >= 120, 'glossary should define at least 120 terms')
+  assert.match(guide, /<StepGlossary/)
+  assert.match(wizard, /#\/guide\?step=/)
+  assert.doesNotMatch(view, /investment-control-center/)
+  assert.match(view, /information/, 'card progress is the information completion')
+  assert.ok(view.indexOf('project-enter') < view.indexOf('project-exports" role="group"'), 'enter button precedes the export icons (right side in RTL)')
+})

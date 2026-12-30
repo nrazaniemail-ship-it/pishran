@@ -49,12 +49,12 @@ export default function ProjectsView({ projects, storageInfo, onCreate, onDelete
   const [editName, setEditName] = useState('')
   const [editLocation, setEditLocation] = useState('')
   const [editCapacity, setEditCapacity] = useState('')
-  const [progress, setProgress] = useState<Record<string, { steps: number; total: number; started: boolean }>>({})
+  const [progress, setProgress] = useState<Record<string, { percent: number; readiness: number; started: boolean }>>({})
   useEffect(() => {
     let cancelled = false
     void Promise.all(projects.map(async project => {
-      const record = await localStore.get<{ steps?: number; total?: number }>('feasibility:progress:' + project.id).catch(() => null)
-      return [project.id, record && Number.isFinite(record.steps) && Number.isFinite(record.total) && (record.total ?? 0) > 0 ? { steps: record.steps as number, total: record.total as number, started: true } : { steps: 0, total: 10, started: false }] as const
+      const record = await localStore.get<{ information?: number; readiness?: number }>('feasibility:progress:' + project.id).catch(() => null)
+      return [project.id, record && Number.isFinite(record.information) ? { percent: record.information as number, readiness: Number.isFinite(record.readiness) ? record.readiness as number : 0, started: true } : { percent: 0, readiness: 0, started: false }] as const
     })).then(entries => { if (!cancelled) setProgress(Object.fromEntries(entries)) })
     return () => { cancelled = true }
   }, [projects])
@@ -132,8 +132,8 @@ export default function ProjectsView({ projects, storageInfo, onCreate, onDelete
     {projects.length === 0 ? <div className="empty-state"><div className="empty-icon"><FolderOpen size={30}/></div><h3>{t('هنوز پروژه‌ای ثبت نشده است','No projects yet')}</h3><p>{t('اولین پروژه امکان‌سنجی خود را ایجاد کنید. اطلاعات فقط روی همین دستگاه ذخیره می‌شود.','Create your first feasibility project. Data is stored on this device only.')}</p><button className="primary" onClick={() => setShowForm(true)}><Plus size={17}/> {t('ایجاد اولین پروژه','Create First Project')}</button></div> :
       <div className="project-grid">{projects.map(project => {
         const editing = editingId === project.id
-        const info = progress[project.id] ?? { steps: 0, total: 10, started: false }
-        const percent = Math.max(0, Math.min(100, Math.round(info.steps / info.total * 100)))
+        const info = progress[project.id] ?? { percent: 0, readiness: 0, started: false }
+        const percent = Math.max(0, Math.min(100, Math.round(info.percent)))
         const subtitle = project.steelStage ? `${en ? (industryNames[project.industry] ?? project.industry) : project.industry} · ${en ? (stageNames[project.steelStage] ?? project.steelStage) : project.steelStage}` : project.projectType ? `${en ? (industryNames[project.industry] ?? project.industry) : project.industry} · ${project.projectType}` : (en ? (industryNames[project.industry] ?? project.industry) : project.industry)
         return <article className="project-card" key={project.id} onClick={() => { if (!editing) onOpenProject(project) }} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget && !editing) onOpenProject(project) }}>
           <div className="project-card-actions" onClick={event => event.stopPropagation()}>
@@ -157,25 +157,16 @@ export default function ProjectsView({ projects, storageInfo, onCreate, onDelete
             <div className="project-meta"><span>{project.capacity || t('ظرفیت ثبت نشده','Capacity not set')}</span><span>{project.location || t('موقعیت ثبت نشده','Location not set')}</span></div>
           </>}
           <div className="project-footer">
+            <button type="button" className="primary project-enter project-card-open" onClick={event => { event.stopPropagation(); onOpenProject(project) }}><LogIn size={16}/> {t('ورود','Enter')}</button>
             <div className="project-exports" role="group" aria-label={t('خروجی کل گزارش نهایی','Full final report export')} onClick={event => event.stopPropagation()}>
               {(['pdf', 'word', 'excel'] as ReportFormat[]).map(format => <button key={format} type="button" className="project-export-button" title={FORMAT_LABELS[format][en ? 'en' : 'fa']} aria-label={FORMAT_LABELS[format][en ? 'en' : 'fa']} onClick={() => exportFromCard(project, format)}><FormatIcon format={format}/></button>)}
             </div>
-            <button type="button" className="primary project-enter project-card-open" onClick={event => { event.stopPropagation(); onOpenProject(project) }}><LogIn size={16}/> {t('ورود','Enter')}</button>
           </div>
-          <div className="project-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('پیشرفت کار پروژه','Project progress')}>
-            <div className="project-progress-label"><span>{t('پیشرفت کار','Progress')}</span><b dir={en ? 'ltr' : 'rtl'}>{digits(percent)}{en ? '%' : '٪'}</b><small>{info.started ? `${digits(info.steps)} ${t('از','of')} ${digits(info.total)} ${t('گام','steps')}` : t('هنوز باز نشده','Not opened yet')}</small></div>
+          <div className="project-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('پیشرفت تکمیل اطلاعات پروژه','Project information completion')}>
+            <div className="project-progress-label"><span>{t('پیشرفت تکمیل اطلاعات','Information completion')}</span><b dir={en ? 'ltr' : 'rtl'}>{digits(percent)}{en ? '%' : '٪'}</b><small>{info.started ? `${t('آمادگی محاسبات','Calculation readiness')} ${digits(Math.round(info.readiness))}${en ? '%' : '٪'}` : t('هنوز باز نشده','Not opened yet')}</small></div>
             <div className="project-progress-track"><span className={percent >= 100 ? 'complete' : undefined} style={{ width: percent + '%' }}/></div>
           </div>
         </article>
       })}</div>}
-    <section className="investment-control-center">
-      <div className="section-head"><div><h2>{t('مرکز کنترل سرمایه‌گذاری','Investment Control Center')}</h2></div><span className="muted">{t('نسخه ۱.۰.۱','Version 1.0.1')}</span></div>
-      <div className="kpis">
-        <article className="kpi"><span>{t('پروژه‌های ثبت‌شده','Registered projects')}</span><b>{projects.length.toLocaleString(en ? 'en-US' : 'fa-IR')}</b><small>{t('ذخیره‌شده روی این دستگاه','Stored on this device')}</small></article>
-        <article className="kpi"><span>{t('مدل‌های مالی','Financial models')}</span><b>{en ? '0' : '۰'}</b><small>{t('محاسبات قابل ثبت و نسخه‌بندی','Traceable and versioned calculations')}</small></article>
-        <article className="kpi"><span>{t('سناریوهای مقایسه‌شده','Compared scenarios')}</span><b>{en ? '0' : '۰'}</b><small>{t('پایه‌ای برای تحلیل عدم‌قطعیت','A foundation for uncertainty analysis')}</small></article>
-        <article className="kpi"><span>{t('وضعیت ذخیره‌سازی','Storage status')}</span><b className="live">{en && storageInfo.backend === 'در حال بررسی' ? 'Checking...' : storageInfo.backend}</b><small>{t('اطلاعات روی دستگاه نگهداری می‌شود','Data is kept on this device')}</small></article>
-      </div>
-    </section>
   </section>
 }
