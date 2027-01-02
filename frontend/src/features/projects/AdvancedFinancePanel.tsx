@@ -12,6 +12,7 @@ import type { ProjectCostCentre } from './projectFoundation'
 import { runParametricAnalysis, isParametricApplicable, PARAMETRIC_APPLICABILITY, PARAMETRIC_CHART_LABELS, PARAMETRIC_VARIABLE_LABELS, type ParametricChart, type ParametricVariable } from '../steel/parametricAnalysis'
 import { useEffect, useMemo, useState } from 'react'
 import RiskAnalysisPanel from './RiskAnalysisPanel'
+import { buildTaxAllowanceIntegration, applyDepreciationAdjustments } from './taxAllowanceIntegration'
 import { COMFAR_PROJECT_INPUTS } from './comfarProjectInputData'
 import { Plus, Trash2, RefreshCw } from 'lucide-react'
 import { localStore } from '../../core/storage/localStore'
@@ -145,6 +146,8 @@ type Props = {
   /** COMFAR inflation/escalation, revaluation and automatic working capital derived from the foundation. */
   periodicAdjustments?: PeriodicAdjustments | null
   periodicAdjustmentIssues?: string[]
+  /** Help-driven COMFAR VII.S rows (investment allowances, depreciation adjustments). */
+  taxAllowanceRows?: { allowances: { id: string; values: Record<string, unknown> }[]; depreciation: { id: string; values: Record<string, unknown> }[] }
   /** Cost centres of the project foundation (only passed when cost-centre analysis is active). */
   costCentres?: ProjectCostCentre[]
   /** Display name stored with the periodic snapshot used by incremental analysis. */
@@ -310,11 +313,20 @@ export default function AdvancedFinancePanel(props: Props) {
   const sourceDepreciationSchedule = props.comfarDepreciationSchedule?.length===years &&
     props.comfarDepreciationSchedule.every(value=>Number.isFinite(value)&&value>=0)
       ? props.comfarDepreciationSchedule : undefined
-  const periodDepreciationSchedule = sourceDepreciationSchedule&&sourceDepreciationSchedule.length===projectPeriods.length
+  const basePeriodDepreciationSchedule = sourceDepreciationSchedule&&sourceDepreciationSchedule.length===projectPeriods.length
     ? sourceDepreciationSchedule
     : comfarCalendarLifecycle
       ? comfarCalendarLifecycle.depreciation.periods.map(row=>row.depreciation)
       : undefined
+  const taxAllowances = useMemo(()=>props.taxAllowanceRows&&projectPeriods.length
+    ? buildTaxAllowanceIntegration(props.taxAllowanceRows.allowances,props.taxAllowanceRows.depreciation,projectPeriods,props.projectFoundation?.currencies.localCurrencyCode?.trim()||props.currency)
+    : null,[JSON.stringify(props.taxAllowanceRows??null),JSON.stringify(projectPeriods),props.currency,props.projectFoundation?.currencies.localCurrencyCode])
+  const depreciationAdjusted = useMemo(()=>{
+    if(!taxAllowances?.hasDepreciationAdjustment) return {schedule:basePeriodDepreciationSchedule,issues:[] as string[]}
+    if(!basePeriodDepreciationSchedule) return {schedule:basePeriodDepreciationSchedule,issues:['Depreciation adjustments require the period depreciation schedule of the fixed-investment register.']}
+    return applyDepreciationAdjustments(basePeriodDepreciationSchedule,taxAllowances.depreciationAdjustments)
+  },[basePeriodDepreciationSchedule,taxAllowances])
+  const periodDepreciationSchedule = depreciationAdjusted.schedule
   const periodAssetSaleSchedule = comfarCalendarLifecycle
     ? projectPeriods.map((period,index)=>{
         const rows=comfarCalendarLifecycle.sales.filter(sale=>sale.period===index+1)
@@ -597,6 +609,7 @@ export default function AdvancedFinancePanel(props: Props) {
       workingCapitalByPeriod:periodicWorkingCapitalByPeriod,rawMaterialsInventoryByPeriod,workInProgressInventoryByPeriod,finishedGoodsInventoryByPeriod,
       cashInHandByPeriod,shortTermDepositsByPeriod,
       openingWorkingCapital:props.openingWorkingCapitalBalance??0,openingCash:props.openingCashBalance??0,loans:periodLoans,loanScheduleOverrides:loanDraftIntegration?.valid?loanDraftIntegration.loanScheduleOverrides:undefined,foreignExchangeLossByPeriod:loanDraftIntegration?.valid?loanDraftIntegration.foreignExchangeLossByPeriod:undefined,
+      taxableDeductionsByPeriod:taxAllowances?.valid&&taxAllowances.hasInvestmentAllowance?taxAllowances.taxableDeductions:undefined,
       taxRatesByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxRatesByPeriod:Array(periods.length).fill(Number.NaN)):(periodTaxRateDatesMatch()?state.periodTaxRates:undefined),taxAmountOverridesByPeriod:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountOverridesByPeriod??undefined:undefined,taxAmountSourceReference:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxAmountSourceReference??undefined:undefined,taxableDeductionsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxableDeductionsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,taxCreditsByPeriod:projectTaxSchedule?.active?(projectTaxSchedule.valid?projectTaxSchedule.taxCreditsByPeriod:Array(periods.length).fill(Number.NaN)):undefined,openingTaxLoss:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLoss:undefined,openingTaxLossVintages:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.openingTaxLossVintages:undefined,taxLossCarryForwardEnabled:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardEnabled:undefined,taxLossCarryForwardYears:projectTaxSchedule?.active&&projectTaxSchedule.valid?projectTaxSchedule.taxLossCarryForwardYears:undefined,
       projectCashFlowTaxBasis:state.projectTaxActual?'actual':undefined,
       projectCashFlowIncludesCapitalizedInterest:capInterestInProjectCf?true:undefined,
@@ -610,7 +623,7 @@ export default function AdvancedFinancePanel(props: Props) {
       discountPeriodsPerYear:periodsPerYear,
       mirrFinanceRatePercent:props.mirrFinanceRate??null,mirrReinvestmentRatePercent:props.mirrReinvestmentRate??null
     }
-    if(props.periodicAdjustmentIssues?.length){
+    if(props.periodicAdjustmentIssues?.length||(taxAllowances&&!taxAllowances.valid)||depreciationAdjusted.issues.length){
       const blockedInput={...periodicInput,annualTaxRates:Array(years).fill(Number.NaN)}
       return {result:calculateIntegratedPeriodicFinance(blockedInput),input:blockedInput}
     }
@@ -663,7 +676,7 @@ export default function AdvancedFinancePanel(props: Props) {
       return {result:calculateIntegratedPeriodicFinance(invalidInput),input:invalidInput}
     }
     return {result:calculateIntegratedPeriodicFinance(withFinishedGoods),input:withFinishedGoods}
-  },[JSON.stringify(input),state.terminalRecoveryValue??0,state.projectTaxActual??false,capInterestInProjectCf,JSON.stringify(props.periodicAdjustments??null),JSON.stringify(assetRevaluation.factors),JSON.stringify(props.periodicAdjustmentIssues??[]),JSON.stringify(props.equityClasses??[]),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),JSON.stringify(props.comfarCashFlowOpexByPeriod??[]),JSON.stringify(props.comfarCashFlowFixedCostByPeriod??[]),props.initialWorkingCapital,productOperatingSchedule,scalarWorkingCapitalSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
+  },[JSON.stringify(input),state.terminalRecoveryValue??0,state.projectTaxActual??false,capInterestInProjectCf,JSON.stringify(props.periodicAdjustments??null),JSON.stringify(assetRevaluation.factors),JSON.stringify(taxAllowances??null),JSON.stringify(depreciationAdjusted),JSON.stringify(props.periodicAdjustmentIssues??[]),JSON.stringify(props.equityClasses??[]),JSON.stringify(props.projectPeriods??[]),props.fiscalYearStartMonth,props.dayCountBasis,props.cashFlowTiming,props.periodFrequency,props.valuationDate,props.discountConvention,props.terminalPeriods,props.recoverTerminalWorkingCapital,JSON.stringify(props.periodOtherIncomeByPeriod??[]),props.periodOtherIncomeSourceReference,props.periodOtherIncomeSourceReference,JSON.stringify(state.loans),JSON.stringify(state.periodTaxRates),JSON.stringify(state.periodTaxRateDates),JSON.stringify(workingCapitalPolicy),JSON.stringify(equityContributions),JSON.stringify(equityWorkingCapitalContributions),JSON.stringify(taxRates),JSON.stringify(maintenanceCapexSchedule),JSON.stringify(fixedInvestmentSchedule),JSON.stringify(activePreOperatingSchedule),JSON.stringify(assetSaleSchedule),JSON.stringify(periodDepreciationSchedule),JSON.stringify(periodAssetSaleSchedule),JSON.stringify(props.workingCapitalDrafts??[]),JSON.stringify(props.productFinancialDrafts??null),JSON.stringify(props.cppCpsTraceItems??[]),JSON.stringify(props.comfarCashFlowOpexByPeriod??[]),JSON.stringify(props.comfarCashFlowFixedCostByPeriod??[]),props.initialWorkingCapital,productOperatingSchedule,scalarWorkingCapitalSchedule,projectTaxSchedule,loanDraftIntegration,salesTaxLedgerActive,salesTaxLedgerResult,props.openingWorkingCapitalBalance,props.openingCashBalance,JSON.stringify(props.salesTaxLedgerDraft??null)])
   const periodicFinanceResult=periodicFinanceBundle?.result??null
   // Suggested equity per construction year: what the typed equity already covers plus the shortfall that the COMFAR XI.N
   // automatic-funding rule had to cover (investment + cash-paid construction interest - loan drawdowns - typed equity).
@@ -1649,6 +1662,7 @@ export default function AdvancedFinancePanel(props: Props) {
         <p className="fw-hint">{t('طبق COMFAR فقط اثر مالیات بر درآمد لحاظ می‌شود؛ سرمایه در گردش، کسری/مازاد نقدی و بهرهٔ پرداختنی تغییر نمی‌کنند. برای اثر کامل از تحلیل حساسیت چندمتغیره استفاده کنید.','As in COMFAR only the income-tax effect is carried; working capital, cash deficits and interest are not re-derived. Use the multivariable sensitivity for full effects.')}</p>
       </div>}
       {(props.periodicAdjustmentIssues?.length??0)>0&&<div className="fw-validation" role="alert">{props.periodicAdjustmentIssues!.map(x=><div key={x}>{x}</div>)}</div>}
+      {((taxAllowances?.issues.length??0)+depreciationAdjusted.issues.length)>0&&<div className="fw-validation" role="alert">{[...(taxAllowances?.issues??[]),...depreciationAdjusted.issues].map(x=><div key={x}>{x}</div>)}</div>}
       {props.equityClasses&&props.equityClasses.length>0&&periodicFinanceResult&&<div style={{overflowX:'auto'}}><h5>{t('NPV سهامدار به تفکیک گروه سهام','Equity NPV by equity class')}</h5><table className="fw-table"><thead><tr><th>{t('گروه','Class')}</th><th>{t('سهم %','Share %')}</th><th>{t('نرخ تنزیل %','Discount rate %')}</th><th>NPV</th></tr></thead><tbody>{props.equityClasses.map((row,i)=><tr key={i}><td>{row.name}</td><td>{row.sharePercent}</td><td>{row.ratePercent}</td><td>{row.ratePercent==null?'—':money(calculatePeriodicNpv(periodicFinanceResult.rows.map(r=>r.equityFreeCashFlow),props.projectPeriods??[],row.ratePercent,props.dayCountBasis??365,props.cashFlowTiming==='mid-period'?'mid-period':'period-end',props.valuationDate||undefined,props.discountConvention??'actual-days',periodsPerYear))}</td></tr>)}</tbody></table></div>}
       {productOperatingSchedule?.valid&&<><h5>{t('تسهیم هزینهٔ غیرمستقیم بین محصولات (COMFAR)','Indirect-cost allocation between products (COMFAR)')}</h5>
       <div className="fw-grid"><label className="fw-field"><span>{t('کل هزینهٔ غیرمستقیم دوره‌های پروژه','Total indirect cost over the project')}</span><input type="number" min={0} value={indirect.total} onChange={e=>setIndirect({...indirect,total:e.target.value})}/></label><label className="fw-field"><span>{t('مبنای تسهیم','Allocation key')}</span><select value={indirect.key} onChange={e=>setIndirect({...indirect,key:e.target.value as typeof indirect.key})}><option value="direct-cost">{t('هزینهٔ مستقیم','Direct cost')}</option><option value="sales-revenue">{t('درآمد فروش','Sales revenue')}</option><option value="equal-products">{t('مساوی بین محصولات','Equal per product')}</option><option value="user-defined">{t('درصد دلخواه','User-defined %')}</option></select></label></div>

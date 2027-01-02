@@ -113,9 +113,9 @@ export function buildProjectLoanDraftIntegration(
     if(loan.openingBalance===null||!Number.isFinite(loan.openingBalance)||loan.openingBalance<0)
       issues.push(prefix+'enter the opening principal balance explicitly (use zero for a new facility).')
     if(loan.interestConvention===null)issues.push(prefix+'select an interest day-count convention.')
-    if(loan.capitalizedInterestPercent!==0&&loan.capitalizedInterestPercent!==100)
-      issues.push(prefix+'only 0% or 100% interest capitalization is supported; partial capitalization requires a separate split schedule.')
-    if(loan.capitalizedInterestPercent===100&&!loan.capitalizeUntilDate)
+    if(loan.capitalizedInterestPercent===null||!Number.isFinite(loan.capitalizedInterestPercent)||loan.capitalizedInterestPercent<0||loan.capitalizedInterestPercent>100)
+      issues.push(prefix+'enter an interest capitalization percentage between 0 and 100.')
+    if((loan.capitalizedInterestPercent??0)>0&&!loan.capitalizeUntilDate)
       issues.push(prefix+'enter the capitalization end date.')
     if(loan.capitalizedInterestPercent===0&&loan.capitalizeUntilDate)
       issues.push(prefix+'remove the capitalization end date when interest capitalization is zero.')
@@ -183,7 +183,7 @@ export function buildProjectLoanDraftIntegration(
       repaymentMethod=loan.loanType==='constant-principal'?'equal-principal':'annuity'
     }
     const firstPrincipalIndex=repaymentStartPeriod-1+gracePeriods
-    if(loan.capitalizedInterestPercent===100){
+    if((loan.capitalizedInterestPercent??0)>0){
       const priorEnd=periods[firstPrincipalIndex-1]?.endDate
       const firstPeriod=periods[firstPrincipalIndex]
       const insideFirstRepaymentPeriod=!!firstPeriod&&loan.capitalizeUntilDate>=firstPeriod.startDate&&loan.capitalizeUntilDate<=firstPeriod.endDate
@@ -193,8 +193,9 @@ export function buildProjectLoanDraftIntegration(
     const input:PeriodicLoanInput={
       annualRatePercent:loan.annualRatePercent??Number.NaN,drawdowns,
       repaymentMethod,repaymentStartPeriod,gracePeriods,termPeriods,
-      capitalizeInterest:loan.capitalizedInterestPercent===100,
-      capitalizeUntilDate:loan.capitalizedInterestPercent===100?loan.capitalizeUntilDate:undefined,
+      capitalizeInterest:(loan.capitalizedInterestPercent??0)>0,
+      capitalizedInterestPercent:(loan.capitalizedInterestPercent??0)>0&&(loan.capitalizedInterestPercent??0)<100?loan.capitalizedInterestPercent??undefined:undefined,
+      capitalizeUntilDate:(loan.capitalizedInterestPercent??0)>0?loan.capitalizeUntilDate:undefined,
       rateConversion:'effective-annual-by-actual-days',periodsPerYear:frequency??1,
       openingBalance:loan.openingBalance??Number.NaN,
       datedDrawdowns,

@@ -61,8 +61,25 @@ assert.equal(noFee.loans[0].input.fees,undefined,'no fee input when no fee rate 
 const untypedFee=adapter.buildProjectLoanDraftIntegration([{...localLoan,fees:[{id:'fee',type:null,ratePercent:1,currencyCode:'IRR'}]}],periods,365,'annual',foundation)
 assert.equal(untypedFee.valid,false)
 assert.ok(untypedFee.issues.some(issue=>issue.includes('select the type of every loan fee')))
-const unsupportedPartialCapitalization=adapter.buildProjectLoanDraftIntegration([{...localLoan,capitalizedInterestPercent:50}],periods,365,'annual',foundation)
-assert.equal(unsupportedPartialCapitalization.valid,false)
+// COMFAR VII.R.2: "Capitalize interest" % is added to the loan, the rest is paid; needs an end date.
+const partialNoDate=adapter.buildProjectLoanDraftIntegration([{...localLoan,capitalizedInterestPercent:50}],periods,365,'annual',foundation)
+assert.equal(partialNoDate.valid,false)
+assert.ok(partialNoDate.issues.some(issue=>issue.includes('enter the capitalization end date')))
+const badPercent=adapter.buildProjectLoanDraftIntegration([{...localLoan,capitalizedInterestPercent:150,capitalizeUntilDate:'2025-12-31'}],periods,365,'annual',foundation)
+assert.equal(badPercent.valid,false)
+const capRows=percent=>{
+  const r=adapter.buildProjectLoanDraftIntegration([{...localLoan,capitalizedInterestPercent:percent,capitalizeUntilDate:percent>0?'2025-12-31':''}],periods,365,'annual',foundation)
+  assert.equal(r.valid,true,percent+'%: '+r.issues.join('; '))
+  return engine_.calculatePeriodicLoanSchedule(r.loans[0].input,periods,365).rows
+}
+const engine_=await import(engine)
+const full=capRows(100),half=capRows(50),none=capRows(0)
+assert.ok(full[0].capitalizedInterest>0)
+assert.ok(Math.abs(half[0].capitalizedInterest-full[0].capitalizedInterest/2)<1e-9,'50% capitalises half of the first-period interest')
+assert.ok(Math.abs(half[0].interestExpense-full[0].capitalizedInterest/2)<1e-9,'the other half is paid')
+assert.equal(none[0].capitalizedInterest,0)
+assert.ok(Math.abs(half[0].closingBalance-(100+full[0].capitalizedInterest/2))<1e-9,'only the capitalised share enters the balance')
+assert.ok(Math.abs(full[0].interestExpense)<1e-9)
 const wrongFrequency=adapter.buildProjectLoanDraftIntegration([{...localLoan,repaymentInterval:'monthly'}],periods,365,'annual',foundation)
 assert.equal(wrongFrequency.valid,false)
 const documentedManualLoan={

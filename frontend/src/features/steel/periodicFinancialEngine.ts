@@ -303,6 +303,8 @@ export type PeriodicLoanInput = {
   gracePeriods: number
   termPeriods: number
   capitalizeInterest: boolean
+  /** COMFAR VII.R.2 "Capitalize interest" percentage (0-100, default 100): this share of accrued interest is added to the loan, the rest is paid. */
+  capitalizedInterestPercent?: number
   /** COMFAR start-up capitalisation: when the date falls inside a period, interest accrued up to it (pro rata by days) is capitalised and the rest is paid in cash. */
   capitalizeUntilDate?: string
   rateConversion?: 'effective-annual-by-actual-days' | 'effective-annual-divided-by-frequency'
@@ -400,6 +402,8 @@ export function calculatePeriodicLoanSchedule(
     issues.push('Unsupported periodic repayment method.')
   if (typeof input.capitalizeInterest !== 'boolean')
     issues.push('Capitalized-interest option must be explicitly true or false.')
+  if (input.capitalizedInterestPercent != null && (!validFinite(input.capitalizedInterestPercent) || input.capitalizedInterestPercent < 0 || input.capitalizedInterestPercent > 100))
+    issues.push('Capitalized-interest percentage must be between 0 and 100.')
   const rateConversion = input.rateConversion ?? 'effective-annual-by-actual-days'
   if (!['effective-annual-by-actual-days', 'effective-annual-divided-by-frequency'].includes(rateConversion))
     issues.push('Unsupported period interest-rate conversion convention.')
@@ -632,6 +636,7 @@ export function calculatePeriodicLoanSchedule(
         : Math.max(0, Math.round((Date.parse(input.capitalizeUntilDate) - Date.parse(periods[index].startDate)) / 86400000) + 1)
       capitalizedInterest = datedCapitalized !== null ? Math.min(interestAccrued, datedCapitalized) : interestAccrued * Math.min(1, capDays / spanDays)
     }
+    if (capitalizedInterest > 0 && input.capitalizedInterestPercent != null) capitalizedInterest *= input.capitalizedInterestPercent / 100
     const interestExpense = Math.max(0, interestAccrued - capitalizedInterest)
     const availableBalance = openingBalance + drawdown + capitalizedInterest + capitalizedFinancingFees
     // Period-end capitalized interest becomes outstanding facility utilization

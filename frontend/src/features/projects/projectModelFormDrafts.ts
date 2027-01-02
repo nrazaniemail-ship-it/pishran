@@ -369,6 +369,8 @@ export function listUnintegratedFinancialDraftInputs(value:ProjectModelFinancial
  const descriptiveProjectFields=new Set(['title','description','dateTime','status','projectType','analysisLevel'])
  for(const section of HELP_FORM_SECTIONS)for(const row of value.helpDriven?.sections?.[section.id]??[])for(const field of section.fields){
   if(section.id==='project-identification'&&descriptiveProjectFields.has(field.key))continue
+  // Integrated through taxAllowanceIntegration.ts: investment allowances and depreciation adjustments (COMFAR VII.S/XI.R).
+  if(section.id==='depreciation-adjustments'||(section.id==='tax-allowances'&&row.values?.type==='investment-allowance'))continue
   if(hasEnteredValue(row.values?.[field.key]))issues.push(section.id+'.'+row.id+'.'+field.key)
  }
  const collections:[string,unknown[]][]=[['financialForms.assets',value.assets]]
