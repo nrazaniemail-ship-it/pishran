@@ -282,3 +282,53 @@ export async function purgeRemovedCaseProjects(): Promise<FeasibilityProject[]> 
   ])
   return remaining
 }
+
+
+/** Portable single-project file (COMFAR "Save project as" / load equivalent). */
+export const PROJECT_FILE_SCHEMA = 'pishran-project/v1'
+export type ProjectFile = { schema: typeof PROJECT_FILE_SCHEMA; exportedAt: string; project: FeasibilityProject; records: { key: string; value: unknown }[] }
+
+const newProjectId = () => crypto.randomUUID?.() ?? `project-${Date.now()}`
+const rekey = <T,>(value: T, from: string, to: string): T => JSON.parse(JSON.stringify(value).split(from).join(to)) as T
+
+async function projectRecords(id: string) {
+  return (await localStore.list()).filter(record => record.key.startsWith('feasibility:') && record.key.includes(id))
+}
+
+export async function exportProjectFile(id: string): Promise<ProjectFile> {
+  const project = (await listProjects()).find(item => item.id === id)
+  if (!project) throw new Error('Project not found')
+  const records = (await projectRecords(id)).map(record => ({ key: record.key, value: record.value }))
+  return { schema: PROJECT_FILE_SCHEMA, exportedAt: new Date().toISOString(), project, records }
+}
+
+async function insertProjectCopy(file: ProjectFile, name: string): Promise<FeasibilityProject> {
+  const from = file.project.id, to = newProjectId(), now = new Date().toISOString()
+  const copy: FeasibilityProject = { ...rekey(file.project, from, to), id: to, name, status: 'draft', createdAt: now, updatedAt: now }
+  for (const record of file.records) {
+    if (typeof record.key !== 'string' || !record.key.startsWith('feasibility:') || !record.key.includes(from)) continue
+    await localStore.set(record.key.split(from).join(to), rekey(record.value, from, to))
+  }
+  await localStore.set(PROJECTS_KEY, [copy, ...(await listProjects())])
+  return copy
+}
+
+export async function duplicateProject(id: string, suffix = ' (کپی)'): Promise<FeasibilityProject> {
+  const file = await exportProjectFile(id)
+  return insertProjectCopy(file, file.project.name + suffix)
+}
+
+export function parseProjectFile(text: string): ProjectFile {
+  let data: unknown
+  try { data = JSON.parse(text) } catch { throw new Error('invalid-json') }
+  const file = data as Partial<ProjectFile>
+  if (!file || file.schema !== PROJECT_FILE_SCHEMA || !file.project || typeof file.project.id !== 'string' ||
+      typeof file.project.name !== 'string' || !Array.isArray(file.records)) throw new Error('invalid-project-file')
+  return file as ProjectFile
+}
+
+/** Imports always create a new project id so an existing project is never overwritten. */
+export async function importProjectFile(text: string): Promise<FeasibilityProject> {
+  const file = parseProjectFile(text)
+  return insertProjectCopy(file, file.project.name)
+}

@@ -47,3 +47,11 @@ const panel=await read('../src/features/projects/RiskAnalysisPanel.tsx'), adv=aw
 assert.match(adv,/<RiskAnalysisPanel input=\{periodicFinanceInput\}/)
 assert.match(panel,/calculateTornado/);assert.match(panel,/runMonteCarlo/)
 console.log('risk analysis validation passed',{baseNpv:t.baseNpv,mcMean:a.mean,p10:a.p10,p90:a.p90})
+// project file + charts static checks
+const repo=await read('../src/core/projects/projectRepository.ts'), view=await read('../src/features/projects/ProjectsView.tsx'), rep=await read('../src/features/projects/ComfarOutputReport.tsx'), exp=await read('../src/core/export/reportExport.ts')
+assert.match(repo,/PROJECT_FILE_SCHEMA = 'pishran-project\/v1'/);assert.match(repo,/export async function duplicateProject/);assert.match(repo,/export async function importProjectFile/)
+assert.match(repo,/Imports always create a new project id/)
+assert.match(view,/onDuplicate/);assert.match(view,/data-testid="import-project-file"/);assert.match(view,/downloadProjectFile/)
+assert.match(rep,/<Section id="charts"/);assert.match(rep,/LineChart/);assert.match(rep,/mirrProject/);assert.match(rep,/shortNpvProject/)
+assert.match(exp,/'dr-charts'/)
+console.log('project file + charts static checks passed')

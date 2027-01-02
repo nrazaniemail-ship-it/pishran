@@ -70,6 +70,7 @@ const SHEET_TITLES: Record<string, [string, string]> = {
   'dr-pnl': ['صورتحساب سود و زیان', 'Income statement'],
   'dr-bs': ['ترازنامه پیش‌بینی‌شده', 'Projected balance sheet'],
   'dr-ratios': ['نسبت‌های مالی و کارایی', 'Financial ratios'],
+  'dr-charts': ['نمودارهای مالی', 'Financial charts'],
   'dr-notes': ['یادداشت‌ها و منابع', 'Notes and sources'],
 }
 const stripNumber = (title: string) => title.replace(/^[\s\d۰-۹٠-٩]+[.\-–)]\s*/, '').trim()
@@ -90,6 +91,7 @@ export function buildReportWorkbook(root: HTMLElement, title: string, language: 
   cover['!cols'] = [{ wch: 70 }]
   XLSX.utils.book_append_sheet(wb, cover, sheetName(language === 'en' ? 'Contents' : 'فهرست', used))
   Array.from(root.querySelectorAll('.dr-section')).forEach(section => {
+    if (section.id === 'dr-charts') return // charts are images; their data lives in the cash-flow, income-statement and ratio sheets
     const rows = sectionRows(section)
     const sheet = XLSX.utils.aoa_to_sheet(rows)
     const widest = rows.reduce((max, row) => Math.max(max, row.length), 0)
@@ -103,7 +105,7 @@ export function buildReportWorkbook(root: HTMLElement, title: string, language: 
 
 export function buildWordHtml(root: HTMLElement, title: string, language: 'fa' | 'en'): string {
   const clone = root.cloneNode(true) as HTMLElement
-  clone.querySelectorAll('.dr-bars, .dr-toc a').forEach(element => { if (element.matches('.dr-bars')) element.remove(); else element.replaceWith(...Array.from(element.childNodes)) })
+  clone.querySelectorAll('.dr-bars, .dr-chart, .dr-toc a').forEach(element => { if (element.matches('.dr-bars, .dr-chart')) element.remove(); else element.replaceWith(...Array.from(element.childNodes)) })
   clone.querySelectorAll<HTMLElement>('table.dr-matrix[style]').forEach(table => table.removeAttribute('style'))
   // detached clone: split first (the originals are removed afterwards)
   const blocksCreated = splitWideMatrices(clone)

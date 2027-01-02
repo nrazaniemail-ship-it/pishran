@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { localStore } from './core/storage/localStore'
 import { applySettings, DEFAULT_SETTINGS, loadSettings, saveSettings, type AppSettings } from './core/settings/settings'
-import { createProject, deleteProject, purgeRemovedCaseProjects, seedComfarReferenceProjects, listProjects, updateProject, type FeasibilityProject } from './core/projects/projectRepository'
+import { createProject, deleteProject, purgeRemovedCaseProjects, seedComfarReferenceProjects, listProjects, updateProject, duplicateProject, importProjectFile, type FeasibilityProject } from './core/projects/projectRepository'
 import { installSpreadsheetEntry } from './core/spreadsheetPaste'
 import AppProviders from './app/providers'
 import { useProjects } from './core/projects/useProjects'
@@ -153,6 +153,18 @@ function AppShell() {
     await reloadProjects()
   }
 
+  async function handleDuplicateProject(id: string) {
+    await duplicateProject(id, settings.language === 'en' ? ' (copy)' : ' (کپی)')
+    await reloadProjects()
+    await refreshStorage()
+  }
+
+  async function handleImportProject(text: string) {
+    await importProjectFile(text)
+    await reloadProjects()
+    await refreshStorage()
+  }
+
   async function handleDeleteProject(id: string) {
     await deleteProject(id)
     await reloadProjects()
@@ -206,7 +218,7 @@ function AppShell() {
       {page === 'account' && <AccountPage language={settings.language}/>}
       {page === 'ranking' && <ReadOnlyBoundary active={readOnly} language={settings.language}><RankingModule language={settings.language} registerBackHandler={registerRankingBackHandler} onBack={() => navigateBack('dashboard')}/></ReadOnlyBoundary>}
       {(page === 'projects' || page === 'steel-group' || page === 'project-wizard' || page === 'guide' || page === 'settings') && <ReadOnlyBoundary active={readOnly && page !== 'guide'} language={settings.language}><div className={`app-shell app-page-${page}`}>
-        {page === 'projects' && <ProjectsView language={settings.language} projects={projects} storageInfo={storageInfo} onCreate={handleCreateProject} onDelete={handleDeleteProject} onUpdate={handleUpdateProject} confirmBeforeDelete={settings.confirmBeforeDelete} onOpenProject={project => navigateTo('project-wizard', project)}/>}
+        {page === 'projects' && <ProjectsView language={settings.language} projects={projects} storageInfo={storageInfo} onCreate={handleCreateProject} onDelete={handleDeleteProject} onUpdate={handleUpdateProject} onDuplicate={handleDuplicateProject} onImport={handleImportProject} confirmBeforeDelete={settings.confirmBeforeDelete} onOpenProject={project => navigateTo('project-wizard', project)}/>}
         {page === 'guide' && <Guide language={settings.language}/>}
         {page === 'settings' && <SettingsView settings={settings} storageInfo={storageInfo} onChange={setSettings} onRestored={refreshAfterRestore}/>}
         {page === 'steel-group' && <SteelGroupWorkspace language={settings.language}/>}

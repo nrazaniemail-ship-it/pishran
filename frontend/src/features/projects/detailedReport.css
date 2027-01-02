@@ -47,3 +47,8 @@
 
 .dr-block-caption{caption-side:top;text-align:start;font-size:11px;color:var(--muted,#64748b);padding:2px 0}
 @media print{@page{size:A4 landscape;margin:8mm}.dr-matrix[data-split-block]{break-inside:avoid;margin-bottom:8px}.dr-block-caption{color:#333}}
+
+.dr-chart{margin:6px 0 20px;break-inside:avoid}
+.dr-chart svg{width:100%;height:auto;max-height:260px;color:inherit}
+.dr-legend-static{position:static;display:flex;flex-wrap:wrap;gap:14px;list-style:none;margin:4px 0 0;padding:0;font-size:.75rem}
+.dr-legend-static i{display:inline-block;width:10px;height:10px;margin-inline-end:4px}

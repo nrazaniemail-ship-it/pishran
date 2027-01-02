@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Factory, Plus, Trash2, FolderOpen, Pencil, Check, X, LogIn } from 'lucide-react'
+import { Factory, Plus, Trash2, FolderOpen, Pencil, Check, X, LogIn, Copy, Upload, Download } from 'lucide-react'
 import { localStore } from '../../core/storage/localStore'
 import { FormatIcon, FORMAT_LABELS } from '../../core/export/ExportIcons'
 import { requestReportExport, type ReportFormat } from '../../core/export/reportExport'
-import type { FeasibilityProject } from '../../core/projects/projectRepository'
+import { exportProjectFile, type FeasibilityProject } from '../../core/projects/projectRepository'
 
 interface Props {
   projects: FeasibilityProject[]
   storageInfo: { backend: string }
   onCreate: (input: Pick<FeasibilityProject, 'name' | 'industry' | 'projectType' | 'capacity' | 'location' | 'steelStage' | 'templateId'>) => Promise<void>
   onDelete: (id: string) => Promise<void>
+  onDuplicate?: (id: string) => Promise<void>
+  onImport?: (text: string) => Promise<void>
   onUpdate?: (id: string, patch: Partial<Pick<FeasibilityProject, 'name' | 'location' | 'capacity'>>) => Promise<void>
   confirmBeforeDelete: boolean
   onOpenProject: (project: FeasibilityProject) => void
@@ -32,7 +34,7 @@ const STEEL_PROJECT_OPTIONS = [
   { name: 'سایر', stage: 'سایر' },
 ]
 
-export default function ProjectsView({ projects, storageInfo, onCreate, onDelete, onUpdate, confirmBeforeDelete, onOpenProject, language = 'fa' }: Props) {
+export default function ProjectsView({ projects, storageInfo, onCreate, onDelete, onUpdate, onDuplicate, onImport, confirmBeforeDelete, onOpenProject, language = 'fa' }: Props) {
   const en = language === 'en'
   const t = (fa: string, english: string) => en ? english : fa
   const projectNames: Record<string, string> = { 'معدن سنگ آهن':'Iron Ore Mining', 'کنستانتره':'Iron Ore Concentration', 'گندله سازی':'Pelletizing', 'احیاء':'Direct Reduction', 'ذوب و ریخته گری':'Steelmaking & Casting', 'نورد ورق گرم- تولید پلیت':'Hot-Rolled Plate', 'نورد ورق گرم- تولید کلاف':'Hot-Rolled Coil', 'نورد سرد ورق':'Cold Rolling', 'نورد میلگرد':'Rebar Rolling', 'نورد نبشی':'Angle Rolling', 'نورد تیرآهن':'Beam Rolling', 'سایر':'Other' }
@@ -101,8 +103,27 @@ export default function ProjectsView({ projects, storageInfo, onCreate, onDelete
     setName(''); setProjectType(''); setSteelStage(''); setCapacity(''); setLocation(''); setShowForm(false)
   }
 
+  const [notice, setNotice] = useState('')
+  async function downloadProjectFile(project: FeasibilityProject) {
+    try {
+      const file = await exportProjectFile(project.id)
+      const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url; link.download = project.name.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) + '.pishran.json'
+      document.body.appendChild(link); link.click(); link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch { setNotice(t('خروجی فایل پروژه ممکن نشد.', 'Could not export the project file.')) }
+  }
+  async function importFile(file: File | undefined) {
+    if (!file || !onImport) return
+    try { await onImport(await file.text()); setNotice(t('پروژه وارد شد (با شناسه جدید؛ پروژه‌های موجود تغییری نکردند).', 'Project imported as a new project; existing projects were not changed.')) }
+    catch { setNotice(t('فایل پروژه معتبر نیست.', 'The file is not a valid Pishran project file.')) }
+  }
+
   return <section className="projects-page">
-    <div className="page-heading"><div><h1>{t('پروژه‌های امکان‌سنجی','Feasibility Projects')}</h1><p>{t('پروژه‌ها و مطالعات سرمایه‌گذاری خود را روی همین دستگاه مدیریت کنید.','Manage your projects and investment studies on this device.')}</p></div><div className="projects-head-actions"><button className="primary projects-head-create" onClick={() => setShowForm(v => !v)}><Plus size={17}/> {t('پروژه جدید','New Project')}</button></div></div>
+    <div className="page-heading"><div><h1>{t('پروژه‌های امکان‌سنجی','Feasibility Projects')}</h1><p>{t('پروژه‌ها و مطالعات سرمایه‌گذاری خود را روی همین دستگاه مدیریت کنید.','Manage your projects and investment studies on this device.')}</p></div><div className="projects-head-actions">{onImport && <label className="secondary-button projects-head-import" title={t('ورود پروژه از فایل', 'Import project file')}><Upload size={16}/> {t('ورود از فایل', 'Import file')}<input type="file" accept=".json,application/json" hidden data-testid="import-project-file" onChange={event => { void importFile(event.target.files?.[0]); event.target.value = '' }}/></label>} <button className="primary projects-head-create" onClick={() => setShowForm(v => !v)}><Plus size={17}/> {t('پروژه جدید','New Project')}</button></div></div>
+    {notice && <p className="fw-hint" role="status">{notice}</p>}
     {showForm && <form className="project-form" onSubmit={submit}>
       <h3>{t('تعریف پروژه جدید','Create New Project')}</h3>
       <div className="form-grid">
@@ -142,6 +163,8 @@ export default function ProjectsView({ projects, storageInfo, onCreate, onDelete
               <button type="button" className="icon-button" title={t('انصراف','Cancel')} aria-label={t('انصراف','Cancel')} onClick={() => setEditingId(null)}><X size={17}/></button>
             </> : <>
               <button type="button" className="icon-button" title={t('ویرایش پروژه','Edit project')} aria-label={t('ویرایش پروژه','Edit project')} onClick={() => startEdit(project)}><Pencil size={17}/></button>
+              {onDuplicate && <button type="button" className="icon-button" title={t('کپی پروژه','Duplicate project')} aria-label={t('کپی پروژه','Duplicate project')} onClick={() => { void onDuplicate(project.id); setNotice(project.templateId === 'comfar-import' ? t('کپی ساخته شد. نمونه‌های مرجع کامفار قواعد ویژه‌ی وابسته به شناسه‌ی خود را دارند؛ نتایج کپی ممکن است اندکی با نمونه‌ی اصلی تفاوت داشته باشد.', 'Copy created. COMFAR reference samples use id-specific rules, so the copy may differ slightly from the original.') : '') }}><Copy size={17}/></button>}
+              <button type="button" className="icon-button" title={t('ذخیره فایل پروژه','Save project file')} aria-label={t('ذخیره فایل پروژه','Save project file')} onClick={() => void downloadProjectFile(project)}><Download size={17}/></button>
               <button type="button" className="icon-button" title={t('حذف پروژه','Delete project')} aria-label={t('حذف پروژه','Delete project')} onClick={() => { if (!confirmBeforeDelete || window.confirm(t('این پروژه حذف شود؟','Delete this project?'))) void onDelete(project.id) }}><Trash2 size={17}/></button>
             </>}
           </div>

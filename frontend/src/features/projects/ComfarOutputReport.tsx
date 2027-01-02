@@ -44,6 +44,31 @@ function Bars({ labels, series, names }: { labels: string[]; series: number[][];
   </div>
 }
 
+function LineChart({ labels, series, names, threshold, kind = 'line' }: { labels: string[]; series: number[][]; names: string[]; threshold?: number; kind?: 'line' | 'bar' }) {
+  const W = 720, H = 220, padL = 56, padR = 12, padT = 12, padB = 26
+  const all = series.flat().filter(Number.isFinite).concat(threshold === undefined ? [] : [threshold])
+  const lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1
+  const n = Math.max(1, labels.length)
+  const x = (i: number) => padL + (n === 1 ? 0 : i * (W - padL - padR) / (n - 1))
+  const y = (v: number) => padT + (hi - v) / span * (H - padT - padB)
+  const colors = ['#2563eb', '#f59e0b', '#10b981', '#ef4444']
+  const ticks = [0, .25, .5, .75, 1].map(f => lo + span * f)
+  const step = Math.max(1, Math.ceil(n / 12))
+  const bw = Math.max(3, (W - padL - padR) / n / (kind === 'bar' ? series.length + 1 : 1) - 2)
+  return <figure className="dr-chart">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={names.join(' / ')} direction="ltr">
+      {ticks.map((tv, k) => <g key={k}><line x1={padL} x2={W - padR} y1={y(tv)} y2={y(tv)} stroke="currentColor" opacity=".12"/><text x={padL - 6} y={y(tv) + 3} fontSize="9" textAnchor="end" fill="currentColor">{Math.abs(tv) >= 1e6 ? num(tv / 1e6, 1) + 'M' : Math.abs(tv) >= 1e3 ? num(tv / 1e3, 0) + 'K' : num(tv, 2)}</text></g>)}
+      <line x1={padL} x2={W - padR} y1={y(0)} y2={y(0)} stroke="currentColor" opacity=".5"/>
+      {threshold !== undefined && <line x1={padL} x2={W - padR} y1={y(threshold)} y2={y(threshold)} stroke="#ef4444" strokeDasharray="4 3"/>}
+      {series.map((sr, k) => kind === 'bar'
+        ? sr.map((v, i) => <rect key={k + '-' + i} x={x(i) - (series.length * bw) / 2 + k * bw} y={Math.min(y(v), y(0))} width={bw} height={Math.abs(y(v) - y(0))} fill={colors[k % 4]}><title>{names[k] + ' ' + labels[i] + ': ' + num(v, 2)}</title></rect>)
+        : <polyline key={k} fill="none" stroke={colors[k % 4]} strokeWidth="2" points={sr.map((v, i) => x(i) + ',' + y(Number.isFinite(v) ? v : 0)).join(' ')}/>)}
+      {labels.map((l, i) => i % step === 0 ? <text key={i} x={x(i)} y={H - 8} fontSize="9" textAnchor="middle" fill="currentColor">{l}</text> : null)}
+    </svg>
+    <figcaption><ul className="dr-legend dr-legend-static">{names.map((name, k) => <li key={name}><i style={{ background: colors[k % 4] }}/>{name}</li>)}</ul></figcaption>
+  </figure>
+}
+
 export default function ComfarOutputReport({ language, projectName, model, result, displayNpv, displayIrr, discountRatePercent, equityRatePercent, sourceReport, missingSourceDetails }: Props) {
   const en = language === 'en'
   const t = (fa: string, english: string) => (en ? english : fa)
@@ -204,6 +229,9 @@ export default function ComfarOutputReport({ language, projectName, model, resul
         [t('نرخ بازده داخلی سرمایه‌گذاری (IRR)', 'Project IRR'), pctRaw(displayIrr)],
         [t('خالص ارزش فعلی حقوق صاحبان سهام', 'Equity NPV'), num(result?.npvEquity ?? null)],
         [t('نرخ بازده داخلی حقوق صاحبان سهام (IRRE)', 'Equity IRR'), pctRaw(result?.irrEquity ?? null)],
+        ...(result?.mirrProject != null ? [[t('نرخ بازده داخلی اصلاح‌شده کل سرمایه (MIRR)', 'Project MIRR'), pctRaw(result.mirrProject)] as [string, string]] : []),
+        ...(result?.mirrEquity != null ? [[t('نرخ بازده داخلی اصلاح‌شده حقوق صاحبان سهام (MIRR)', 'Equity MIRR'), pctRaw(result.mirrEquity)] as [string, string]] : []),
+        ...(result?.shortNpvProject != null ? [[t('NPV کوتاه‌مدت کل سرمایه', 'Project short NPV') + ' (' + num(result.shortNpvYears ?? null, 0) + ' ' + t('سال', 'years') + ')', num(result.shortNpvProject)] as [string, string]] : []),
         [t('دوره بازگشت ساده / تنزیل‌شده (سال)', 'Payback simple / discounted (years)'), num(result?.simplePaybackYears ?? null, 2) + ' / ' + num(result?.dynamicPaybackYears ?? null, 2)],
       ]}/>
     </Section>
@@ -426,7 +454,18 @@ export default function ComfarOutputReport({ language, projectName, model, resul
       <p className="dr-note">{t('نسبت جاری، گردش موجودی کالا و نسبت پرسنلی کامفار به داده‌های ترازنامه تفصیلی نیاز دارد و در این گزارش محاسبه نمی‌شود.', 'Current ratio, stock turnover and personnel ratios of COMFAR need a detailed balance sheet and are not computed here.')}</p>
     </Section>
 
-    <Section id="notes" title={'۱۶. ' + t('یادداشت‌ها و منابع', 'Notes and sources')}>
+    <Section id="charts" title={'۱۶. ' + t('نمودارهای مالی', 'Financial charts')}>
+      <h4 className="dr-sub">{t('جریان نقد خالص تجمعی', 'Cumulative net cash flow')}</h4>
+      <LineChart labels={labels} series={[cumulative(projectFlows), cumulative(equityFlows)]} names={[t('کل سرمایه', 'Total capital'), t('حقوق صاحبان سهام', 'Equity')]}/>
+      <h4 className="dr-sub">{t('درآمد، هزینه تولید و سود خالص', 'Revenue, production cost and net profit')}</h4>
+      <LineChart labels={labels} series={[rows.map(r => r.revenue), rows.map(r => r.productionCost), rows.map((_, i) => netAt(i))]} names={[t('درآمد فروش', 'Sales revenue'), t('هزینه تولید', 'Production cost'), t('سود خالص', 'Net profit')]}/>
+      {colN(r => r.dscr).some(v => v !== null && v > 0) && <>
+        <h4 className="dr-sub">{t('نسبت پوشش خدمت بدهی (DSCR)', 'Debt service coverage ratio (DSCR)')}</h4>
+        <LineChart kind="bar" labels={labels} series={[colN(r => r.dscr).map(v => v ?? 0)]} names={['DSCR']} threshold={1}/>
+      </>}
+    </Section>
+
+    <Section id="notes" title={'۱۷. ' + t('یادداشت‌ها و منابع', 'Notes and sources')}>
       <KeyValues rows={[
         [t('گزارش مرجع', 'Reference report'), sourceReport ? sourceReport.reportFile + ' — ' + sourceReport.reportTitle : '—'],
         [t('توضیحات', 'Description'), sourceReport?.description ?? '—'],
