@@ -1,6 +1,7 @@
 import type { ProjectCalendarPeriod, ProjectFoundation, ProjectPeriodFrequency } from './projectFoundation'
 import type { LoanFacilityFormDraft } from './projectModelFormDrafts'
 import { calculatePeriodicLoanSchedule, type PeriodicLoanInput, type PeriodicLoanRow, type PeriodicProjectLoan } from '../steel/periodicFinancialEngine'
+import { buildLoanFeeEvents } from '../steel/loanFees'
 import { buildRelativeInflationExchangeRates } from './periodicAdjustmentsIntegration'
 import { resolveLoanFacilityCurrency, translatePeriodicForeignCurrencyLoan, type PeriodicForeignCurrencyDebtResult } from '../steel/foreignCurrencyTranslation'
 
@@ -118,7 +119,7 @@ export function buildProjectLoanDraftIntegration(
       issues.push(prefix+'enter the capitalization end date.')
     if(loan.capitalizedInterestPercent===0&&loan.capitalizeUntilDate)
       issues.push(prefix+'remove the capitalization end date when interest capitalization is zero.')
-    if(loan.fees.length)issues.push(prefix+'fee rates need explicit fee amounts, dates and fee bases before they can enter cash flow.')
+    if(loan.fees.some(fee=>fee.type===null))issues.push(prefix+'select the type of every loan fee (agency, guarantee, commitment or other).')
     if(loan.interestPaymentMonth!==null)issues.push(prefix+'intra-period interest payment month is not yet modeled; use the project-period interest settlement convention or leave this field blank.')
     if(loan.marketOrigin===null||loan.loanType===null)issues.push(prefix+'select the loan type and currency origin.')
     const currencyResolution=resolveLoanFacilityCurrency(loan,foundation)
@@ -203,8 +204,17 @@ export function buildProjectLoanDraftIntegration(
       principalAtPeriodStart:loan.loanType==='profile'&&loan.principalAtPeriodStart===true?true:undefined,
       principalTimingFraction:loan.loanType==='profile'&&typeof loan.principalTimingFraction==='number'&&loan.principalTimingFraction>=0&&loan.principalTimingFraction<=1?loan.principalTimingFraction:undefined,
     }
-    const schedule=calculatePeriodicLoanSchedule(input,periods,dayCountBasis)
+    let schedule=calculatePeriodicLoanSchedule(input,periods,dayCountBasis)
     if(!schedule.valid){issues.push(...schedule.issues.map(item=>prefix+item));continue}
+    if(loan.fees.some(fee=>fee.ratePercent!==null&&fee.ratePercent>0)){
+      // COMFAR Table 11: fee bases come from the fee-free schedule; fees are expensed when due and never capitalised.
+      const feeEvents=buildLoanFeeEvents(loan.fees,periods,schedule.rows,datedDrawdowns,dayCountBasis,loan.openingBalance??0)
+      if(feeEvents.length){
+        input.fees=feeEvents
+        schedule=calculatePeriodicLoanSchedule(input,periods,dayCountBasis)
+        if(!schedule.valid){issues.push(...schedule.issues.map(item=>prefix+item));continue}
+      }
+    }
     loans.push({id:loan.id,input})
     if(loan.marketOrigin==='foreign'&&currencyResolution.currency){
       const translation=translatePeriodicForeignCurrencyLoan({
